@@ -61,3 +61,25 @@ jobs:
           name: rafeeq-student-apk
           path: mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+  publish-apk:
+    name: Publish installable APK
+    needs: build-android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: release
+      - name: Update stable APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv release/app-release.apk release/Rafeeq.apk
+          if gh release view apk-3 --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload apk-3 release/Rafeeq.apk --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create apk-3 release/Rafeeq.apk --title "Rafeeq Android APK" --notes "Latest tested Android build." --repo "$GITHUB_REPOSITORY"
+          fi
