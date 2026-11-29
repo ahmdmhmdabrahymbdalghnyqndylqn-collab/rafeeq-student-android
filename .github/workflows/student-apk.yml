@@ -13,8 +13,9 @@ permissions:
 
 jobs:
   build-android:
-    # Ubuntu 24.04 retains KVM support required by the Android Emulator smoke test.
-    runs-on: ubuntu-24.04
+    # The GitHub Linux images no longer expose a CPU accelerator to the emulator.
+    # This public repository can use the standard Intel macOS runner at no charge.
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: mobile
