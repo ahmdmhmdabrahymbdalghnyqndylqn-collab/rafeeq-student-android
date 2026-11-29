@@ -11,7 +11,7 @@
       "package": "com.rafeeq.admin",
       "adaptiveIcon": {
         "foregroundImage": "./rafeeq-admin-icon.png",
-        "backgroundColor": "#092E72"
+        "backgroundColor": "#063C36"
       }
     },
     "plugins": ["expo-router", "expo-secure-store"],

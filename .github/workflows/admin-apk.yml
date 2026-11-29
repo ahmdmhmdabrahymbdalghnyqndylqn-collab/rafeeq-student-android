@@ -21,6 +21,11 @@ jobs:
     defaults:
       run:
         working-directory: mobile
+    # The dashboard shares the Rafeeq backend but only receives publishable
+    # client configuration. Admin authorization remains enforced by Supabase.
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.RAFEEQ_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.RAFEEQ_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

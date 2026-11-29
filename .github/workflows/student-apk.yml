@@ -19,6 +19,12 @@ jobs:
     defaults:
       run:
         working-directory: mobile
+    # These are publishable client values, never service-role or database keys.
+    # Define the two repository variables before a production build to enable
+    # Supabase Auth, profiles, library events and live competition.
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.RAFEEQ_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.RAFEEQ_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
