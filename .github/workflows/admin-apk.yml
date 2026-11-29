@@ -40,6 +40,19 @@ jobs:
       - run: pnpm --filter @rafeeq/admin exec expo prebuild --platform android --no-install
       - run: ./gradlew :app:assembleRelease --no-daemon
         working-directory: mobile/apps/admin/android
+      - name: Install and launch admin APK on Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            adb install -r "$GITHUB_WORKSPACE/mobile/apps/admin/android/app/build/outputs/apk/release/app-release.apk"
+            adb shell cmd package resolve-activity --brief com.rafeeq.admin | grep -q 'com.rafeeq.admin'
+            adb shell monkey -p com.rafeeq.admin -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof com.rafeeq.admin | grep -Eq '^[0-9]+$'
       - uses: actions/upload-artifact@v4
         with:
           name: rafeeq-admin-apk
