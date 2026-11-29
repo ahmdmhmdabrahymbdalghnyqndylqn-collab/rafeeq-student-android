@@ -63,3 +63,25 @@ jobs:
           name: rafeeq-admin-apk
           path: mobile/apps/admin/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+  publish-dashboard-apk:
+    name: Publish dashboard APK
+    needs: build-android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-admin-apk
+          path: release
+      - name: Update stable dashboard download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv release/app-release.apk release/Rafeeq-Dashboard.apk
+          if gh release view dashboard-apk-1 --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload dashboard-apk-1 release/Rafeeq-Dashboard.apk --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create dashboard-apk-1 release/Rafeeq-Dashboard.apk --title "Rafeeq Dashboard APK" --notes "Latest tested administrator dashboard build." --repo "$GITHUB_REPOSITORY"
+          fi
