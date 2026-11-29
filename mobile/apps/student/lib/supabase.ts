@@ -1,10 +1,11 @@
 import 'react-native-url-polyfill/auto';
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
-import { createRafeeqSupabaseClient } from '@rafeeq/core';
+import { createRafeeqSupabaseClient, rafeeqPublicConfig } from '@rafeeq/core';
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL || rafeeqPublicConfig.supabaseUrl;
+const publishableKey =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || rafeeqPublicConfig.supabasePublishableKey;
 
 export const supabase = url && publishableKey
   ? createRafeeqSupabaseClient(
@@ -24,3 +25,4 @@ if (supabase && Platform.OS !== 'web') {
     else supabase.auth.stopAutoRefresh();
   });
 }
+

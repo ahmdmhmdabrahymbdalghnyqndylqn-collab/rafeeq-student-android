@@ -11,7 +11,7 @@ function corsHeaders() {
   return {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "content-type, x-rafeeq-ingest-key, x-rafeeq-competition-key",
+    "access-control-allow-headers": "authorization, content-type, x-rafeeq-ingest-key, x-rafeeq-competition-key",
     "content-type": "application/json; charset=utf-8",
   };
 }
@@ -60,8 +60,8 @@ async function embeddings(env, values) {
   return vectors;
 }
 
-async function rateLimit(request, env) {
-  const key = request.headers.get("cf-connecting-ip") || "unknown";
+async function rateLimit(request, env, identity) {
+  const key = identity || request.headers.get("cf-connecting-ip") || "unknown";
   const now = Date.now();
   const windowStart = now - (now % 3600000);
   const row = await env.DB.prepare("SELECT window_start, count FROM rate_limits WHERE client_key = ?").bind(key).first();
@@ -140,8 +140,15 @@ function parseQuestionSet(value, count) {
 }
 
 async function competition(request, env) {
-  if (!sameSecret(request.headers.get("x-rafeeq-competition-key"), env.COMPETITION_KEY)) return json({ error: "Unauthorized." }, 401);
   const body = await request.json();
+  const roomId = text(body?.roomId, 80);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(roomId)) {
+    return json({ error: "Invalid competition room." }, 400);
+  }
+  const trustedServer = sameSecret(request.headers.get("x-rafeeq-competition-key"), env.COMPETITION_KEY);
+  const playerId = trustedServer ? null : await verifiedCompetitionPlayer(request, env, roomId);
+  if (!trustedServer && !playerId) return json({ error: "Unauthorized." }, 401);
+  await rateLimit(request, env, playerId ? `competition:${playerId}` : `competition:${roomId}`);
   const count = Number(body?.questionCount);
   const difficulty = text(body?.difficulty, 20);
   const subject = text(body?.subject, 100) || "جميع المواد";
@@ -162,6 +169,31 @@ async function competition(request, env) {
   });
   const raw = output?.response ?? output?.choices?.[0]?.message?.content;
   return json({ questions: parseQuestionSet(raw, count) });
+}
+
+async function verifiedCompetitionPlayer(request, env, roomId) {
+  const baseUrl = text(env.SUPABASE_URL, 300).replace(/\/$/u, "");
+  const publishableKey = text(env.SUPABASE_PUBLISHABLE_KEY, 400);
+  const authorization = request.headers.get("authorization") || "";
+  if (!baseUrl || !publishableKey || !/^Bearer\s+\S+$/iu.test(authorization)) return null;
+  const headers = { apikey: publishableKey, authorization };
+  const userResponse = await fetch(`${baseUrl}/auth/v1/user`, { headers });
+  if (!userResponse.ok) return null;
+  const user = await userResponse.json().catch(() => null);
+  const userId = text(user?.id, 80);
+  if (!/^[0-9a-f-]{36}$/iu.test(userId)) return null;
+  const roomFilter = encodeURIComponent(roomId);
+  const userFilter = encodeURIComponent(userId);
+  const [playerResponse, roomResponse] = await Promise.all([
+    fetch(`${baseUrl}/rest/v1/competition_players?room_id=eq.${roomFilter}&user_id=eq.${userFilter}&select=room_id`, { headers }),
+    fetch(`${baseUrl}/rest/v1/competition_rooms?id=eq.${roomFilter}&status=eq.active&select=id`, { headers }),
+  ]);
+  if (!playerResponse.ok || !roomResponse.ok) return null;
+  const [players, rooms] = await Promise.all([
+    playerResponse.json().catch(() => []),
+    roomResponse.json().catch(() => []),
+  ]);
+  return Array.isArray(players) && players.length && Array.isArray(rooms) && rooms.length ? userId : null;
 }
 
 async function chat(request, env) {
@@ -251,3 +283,4 @@ export default {
     }
   },
 };
+

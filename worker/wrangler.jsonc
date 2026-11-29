@@ -12,5 +12,10 @@
   ],
   "vectorize": [
     { "binding": "VECTOR_INDEX", "index_name": "rafeeq-knowledge" }
-  ]
+  ],
+  "vars": {
+    "SUPABASE_URL": "https://ivjqorxkqnipyelnjlqp.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_nplKway4Sl6M39aa3jjSkA_oqjlOGBA"
+  }
 }
+

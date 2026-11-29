@@ -27,9 +27,11 @@ Deno.serve(async (request) => {
   const url = Deno.env.get('SUPABASE_URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const generatorUrl = Deno.env.get('COMPETITION_GENERATOR_URL');
+  const generatorUrl =
+    Deno.env.get('COMPETITION_GENERATOR_URL') ??
+    'https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/competition';
   const generatorKey = Deno.env.get('COMPETITION_GENERATOR_KEY');
-  if (!url || !anonKey || !serviceRoleKey || !generatorUrl || !generatorKey)
+  if (!url || !anonKey || !serviceRoleKey)
     return reply({ error: 'Competition service is not configured.' }, 503);
   const authorization = request.headers.get('Authorization') ?? '';
   const userClient = createClient(url, anonKey, {
@@ -97,8 +99,13 @@ Deno.serve(async (request) => {
     }
     const generator = await fetch(generatorUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-rafeeq-competition-key': generatorKey },
+      headers: {
+        'content-type': 'application/json',
+        authorization,
+        ...(generatorKey ? { 'x-rafeeq-competition-key': generatorKey } : {}),
+      },
       body: JSON.stringify({
+        roomId,
         subject,
         difficulty: claimed.difficulty,
         questionCount: claimed.max_questions,
@@ -164,3 +171,4 @@ Deno.serve(async (request) => {
     return reply({ error: 'Competition questions could not be prepared. Please try again.' }, 503);
   }
 });
+
