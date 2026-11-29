@@ -1,0 +1,166 @@
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+
+const corsHeaders = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type',
+  'content-type': 'application/json; charset=utf-8',
+};
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+
+type GeneratedQuestion = { prompt: string; options: string[]; answerIndex: number };
+function reply(value: unknown, status = 200) {
+  return new Response(JSON.stringify(value), { status, headers: corsHeaders });
+}
+function readRoomId(value: unknown): string | null {
+  return typeof value === 'string' && uuidPattern.test(value) ? value : null;
+}
+async function sha256(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  if (request.method !== 'POST') return reply({ error: 'Method not allowed.' }, 405);
+  const url = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const generatorUrl = Deno.env.get('COMPETITION_GENERATOR_URL');
+  const generatorKey = Deno.env.get('COMPETITION_GENERATOR_KEY');
+  if (!url || !anonKey || !serviceRoleKey || !generatorUrl || !generatorKey)
+    return reply({ error: 'Competition service is not configured.' }, 503);
+  const authorization = request.headers.get('Authorization') ?? '';
+  const userClient = createClient(url, anonKey, {
+    global: { headers: { Authorization: authorization } },
+  });
+  const { data: auth, error: authError } = await userClient.auth.getUser();
+  if (authError || !auth.user) return reply({ error: 'Authentication is required.' }, 401);
+  let body: { roomId?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return reply({ error: 'Invalid JSON body.' }, 400);
+  }
+  const roomId = readRoomId(body.roomId);
+  if (!roomId) return reply({ error: 'Invalid room id.' }, 400);
+  const { data: player } = await userClient
+    .from('competition_players')
+    .select('room_id')
+    .eq('room_id', roomId)
+    .eq('user_id', auth.user.id)
+    .maybeSingle();
+  if (!player) return reply({ error: 'Only a competition player can prepare this room.' }, 403);
+
+  const admin = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: room, error: roomError } = await admin
+    .from('competition_rooms')
+    .select(
+      'id, subject_id, match_scope, difficulty, max_questions, status, question_generation_started_at',
+    )
+    .eq('id', roomId)
+    .maybeSingle();
+  if (roomError || !room) return reply({ error: 'Competition room was not found.' }, 404);
+  if (room.status !== 'active') return reply({ error: 'Competition is not active yet.' }, 409);
+  const { count: existingCount } = await admin
+    .from('competition_questions')
+    .select('id', { count: 'exact', head: true })
+    .eq('room_id', roomId);
+  if ((existingCount ?? 0) > 0) return reply({ state: 'ready' });
+  if (room.question_generation_started_at) return reply({ state: 'preparing' }, 202);
+
+  const { data: claimed } = await admin
+    .from('competition_rooms')
+    .update({
+      question_generation_started_at: new Date().toISOString(),
+      question_generation_error: null,
+    })
+    .eq('id', roomId)
+    .eq('status', 'active')
+    .is('question_generation_started_at', null)
+    .select('id, subject_id, match_scope, difficulty, max_questions')
+    .maybeSingle();
+  if (!claimed) return reply({ state: 'preparing' }, 202);
+
+  try {
+    let subject = 'جميع المواد';
+    if (claimed.subject_id) {
+      const { data: subjectRow } = await admin
+        .from('subjects')
+        .select('name_ar')
+        .eq('id', claimed.subject_id)
+        .maybeSingle();
+      subject = subjectRow?.name_ar || subject;
+    }
+    const generator = await fetch(generatorUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-rafeeq-competition-key': generatorKey },
+      body: JSON.stringify({
+        subject,
+        difficulty: claimed.difficulty,
+        questionCount: claimed.max_questions,
+      }),
+    });
+    const generated: unknown = await generator.json().catch(() => null);
+    const questions =
+      generated &&
+      typeof generated === 'object' &&
+      Array.isArray((generated as { questions?: unknown }).questions)
+        ? (generated as { questions: GeneratedQuestion[] }).questions
+        : [];
+    if (!generator.ok || questions.length !== claimed.max_questions)
+      throw new Error('Question generator returned an invalid result.');
+    const prepared = await Promise.all(
+      questions.map(async (question, index) => {
+        const id = crypto.randomUUID();
+        if (
+          !question ||
+          typeof question.prompt !== 'string' ||
+          !Array.isArray(question.options) ||
+          question.options.length !== 4 ||
+          !Number.isInteger(question.answerIndex) ||
+          question.answerIndex < 0 ||
+          question.answerIndex > 3
+        )
+          throw new Error('Question generator returned an invalid question.');
+        const prompt = question.prompt.trim();
+        const options = question.options.map((option) =>
+          typeof option === 'string' ? option.trim() : '',
+        );
+        if (
+          !prompt ||
+          prompt.length > 4000 ||
+          options.some((option) => !option || option.length > 800) ||
+          new Set(options.map((option) => option.toLocaleLowerCase('ar'))).size !== 4
+        )
+          throw new Error('Question generator returned an invalid question.');
+        return {
+          id,
+          ordinal: index + 1,
+          prompt,
+          options,
+          answer_hash: await sha256(`${roomId}:${id}:${question.answerIndex}`),
+        };
+      }),
+    );
+    const { error: storeRoundError } = await admin.rpc('store_competition_round', {
+      requested_room_id: roomId,
+      requested_questions: prepared,
+    });
+    if (storeRoundError) throw storeRoundError;
+    return reply({ state: 'ready' });
+  } catch (error) {
+    console.error('Competition generation failed', error);
+    await admin
+      .from('competition_rooms')
+      .update({
+        question_generation_started_at: null,
+        question_generation_error: 'تعذر تحضير الأسئلة الآن. حاول مرة أخرى بعد قليل.',
+      })
+      .eq('id', roomId);
+    return reply({ error: 'Competition questions could not be prepared. Please try again.' }, 503);
+  }
+});

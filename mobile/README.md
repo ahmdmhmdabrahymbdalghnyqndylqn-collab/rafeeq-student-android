@@ -33,6 +33,10 @@ The repository contains migrations only; none have been applied from this worksp
 
 The student profile trigger creates the profile from verified signup metadata. Google users are forced through the in-app profile-completion screen to choose country, track, and a validated Egyptian or Jordanian number before accessing student screens.
 
+### Competition server secrets
+
+The competition round is intentionally server-side. Deploy `supabase/functions/competition-round` only after setting these server secrets in Supabase: `COMPETITION_GENERATOR_URL` (the private-teacher Worker URL) and a high-entropy `COMPETITION_GENERATOR_KEY`. Set the same key as the Cloudflare Worker secret `COMPETITION_KEY`; it protects `/competition` from public use. The function uses Supabase's built-in service-role secret only inside the Edge runtime to store hashed answer keys in the `private` schema. Neither secret belongs in `.env`, GitHub source, or the APK.
+
 ## Android APKs
 
 For a local debug run use `pnpm android:student` or `pnpm android:admin`.

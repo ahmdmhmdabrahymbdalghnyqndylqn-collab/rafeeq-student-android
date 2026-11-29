@@ -5,12 +5,13 @@ const MAX_CONTEXT_CHARS = 3200;
 const MAX_INGEST_ITEMS = 30;
 const MAX_INGEST_TEXT = 4200;
 const MAX_REQUESTS_PER_HOUR = 30;
+const MAX_COMPETITION_QUESTIONS = 40;
 
 function corsHeaders() {
   return {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "content-type, x-rafeeq-ingest-key",
+    "access-control-allow-headers": "content-type, x-rafeeq-ingest-key, x-rafeeq-competition-key",
     "content-type": "application/json; charset=utf-8",
   };
 }
@@ -121,6 +122,48 @@ function systemPrompt(subject, unit, chunks) {
 ${references}`;
 }
 
+function parseQuestionSet(value, count) {
+  const content = text(value, 15000).replace(/^```(?:json)?\s*/iu, "").replace(/\s*```$/u, "");
+  const start = content.indexOf("{");
+  const end = content.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("Competition questions were not valid JSON.");
+  let parsed;
+  try { parsed = JSON.parse(content.slice(start, end + 1)); } catch { throw new Error("Competition questions were not valid JSON."); }
+  if (!Array.isArray(parsed?.questions) || parsed.questions.length !== count) throw new Error("Competition question count is invalid.");
+  return parsed.questions.map((question) => {
+    const prompt = text(question?.prompt, 1400);
+    const options = Array.isArray(question?.options) ? question.options.map((option) => text(option, 300)).filter(Boolean) : [];
+    const answerIndex = Number(question?.answerIndex);
+    if (!prompt || options.length !== 4 || !Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex > 3) throw new Error("Competition question format is invalid.");
+    return { prompt, options, answerIndex };
+  });
+}
+
+async function competition(request, env) {
+  if (!sameSecret(request.headers.get("x-rafeeq-competition-key"), env.COMPETITION_KEY)) return json({ error: "Unauthorized." }, 401);
+  const body = await request.json();
+  const count = Number(body?.questionCount);
+  const difficulty = text(body?.difficulty, 20);
+  const subject = text(body?.subject, 100) || "جميع المواد";
+  if (!Number.isInteger(count) || count < 5 || count > MAX_COMPETITION_QUESTIONS) return json({ error: "Invalid question count." }, 400);
+  if (!["easy", "medium", "hard"].includes(difficulty)) return json({ error: "Invalid difficulty." }, 400);
+
+  const chunks = await relevantChunks(env, `${subject} أسئلة اختيار من متعدد ${difficulty}`, subject === "جميع المواد" ? "" : subject);
+  const references = chunks.map((chunk) => `[${chunk.book_title} - صفحة ${chunk.page}]\n${chunk.text}`).join("\n\n").slice(0, MAX_CONTEXT_CHARS) || "لا يوجد مرجع مطابق؛ اكتب سؤالًا منهجيًا عامًا فقط.";
+  const difficultyLabel = { easy: "سهل", medium: "متوسط", hard: "قوي" }[difficulty];
+  const output = await env.AI.run(CHAT_MODEL, {
+    messages: [
+      { role: "system", content: `أنت مولّد أسئلة تنافسية لتطبيق رفيق للثانوية. أنشئ ${count} سؤال اختيار من متعدد في ${subject}، بمستوى ${difficultyLabel}. استخدم المراجع حين تناسبها ولا تختلق أرقام صفحات. أعد JSON فقط بلا Markdown وفق هذا الشكل: {"questions":[{"prompt":"...","options":["...","...","...","..."],"answerIndex":0}]}. لكل سؤال أربع خيارات مختلفة وإجابة واحدة مؤكدة.\n\nالمراجع:\n${references}` },
+      { role: "user", content: "أنشئ مجموعة المنافسة الآن." },
+    ],
+    max_completion_tokens: Math.min(8000, Math.max(1200, count * 220)),
+    chat_template_kwargs: { enable_thinking: false },
+    temperature: 0.15,
+  });
+  const raw = output?.response ?? output?.choices?.[0]?.message?.content;
+  return json({ questions: parseQuestionSet(raw, count) });
+}
+
 async function chat(request, env) {
   const body = await request.json();
   const message = text(body.message);
@@ -198,6 +241,7 @@ export default {
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
+      if (url.pathname === "/competition") return await competition(request, env);
       if (url.pathname !== "/chat") return json({ error: "Not found." }, 404);
       return await chat(request, env);
     } catch (error) {

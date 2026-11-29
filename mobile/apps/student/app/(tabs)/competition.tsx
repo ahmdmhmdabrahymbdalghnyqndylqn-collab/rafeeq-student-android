@@ -1,16 +1,70 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { AppSurface, palette } from '../../components/AppSurface';
 import { useLocale } from '../../lib/locale';
 import { supabase } from '../../lib/supabase';
 
 type Subject = { id: string; name_ar: string; name_en: string };
-type Room = { id: string; status: 'waiting' | 'active' | 'finished' | 'cancelled'; max_questions: number; started_at: string | null; finished_at: string | null };
+type Room = {
+  id: string;
+  status: 'waiting' | 'active' | 'finished' | 'cancelled';
+  max_questions: number;
+  started_at: string | null;
+  finished_at: string | null;
+  answer_deadline_at: string | null;
+  question_generation_error: string | null;
+};
 type RoomMessage = { id: string; sender_id: string; content: string; created_at: string };
+type Question = { id: string; ordinal: number; prompt: string; options: string[] };
+type Player = { user_id: string; score: number };
+
+function roomFrom(value: unknown): Room | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Partial<Room>;
+  return typeof row.id === 'string' &&
+    typeof row.status === 'string' &&
+    typeof row.max_questions === 'number'
+    ? {
+        id: row.id,
+        status: row.status as Room['status'],
+        max_questions: row.max_questions,
+        started_at: row.started_at ?? null,
+        finished_at: row.finished_at ?? null,
+        answer_deadline_at: row.answer_deadline_at ?? null,
+        question_generation_error: row.question_generation_error ?? null,
+      }
+    : null;
+}
+function questionsFrom(value: unknown): Question[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const row = entry as { id?: unknown; ordinal?: unknown; prompt?: unknown; options?: unknown };
+    const options = Array.isArray(row.options)
+      ? row.options.filter((option): option is string => typeof option === 'string')
+      : [];
+    return typeof row.id === 'string' &&
+      typeof row.ordinal === 'number' &&
+      typeof row.prompt === 'string' &&
+      options.length === 4
+      ? [{ id: row.id, ordinal: row.ordinal, prompt: row.prompt, options }]
+      : [];
+  });
+}
 
 export default function CompetitionScreen() {
   const { direction, locale, t } = useLocale();
-  const [state, setState] = useState<'loading' | 'unconfigured' | 'signed-out' | 'ready' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'unconfigured' | 'signed-out' | 'ready' | 'error'>(
+    'loading',
+  );
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [scope, setScope] = useState<'subject' | 'all'>('subject');
   const [subjectId, setSubjectId] = useState('');
@@ -18,21 +72,55 @@ export default function CompetitionScreen() {
   const [questionCount, setQuestionCount] = useState<10 | 15 | 20>(10);
   const [room, setRoom] = useState<Room | null>(null);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [userId, setUserId] = useState('');
   const [chatInput, setChatInput] = useState('');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
+  const [submittingQuestion, setSubmittingQuestion] = useState('');
+  const generationRequestedForRoom = useRef<string | null>(null);
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const roomId = room?.id;
 
   const load = useCallback(async () => {
-    if (!supabase) { setState('unconfigured'); return; }
+    if (!supabase) {
+      setState('unconfigured');
+      return;
+    }
     setState('loading');
     const { data: sessionData } = await supabase.auth.getSession();
-    if (!sessionData.session) { setState('signed-out'); return; }
-    const { data: profile, error: profileError } = await supabase.from('profiles').select('country_code, study_track').eq('id', sessionData.session.user.id).single();
-    if (profileError || !profile) { setFeedback(locale === 'ar' ? 'أكمل بيانات الطالب أولًا قبل دخول المنافسة.' : 'Complete your student profile before joining a competition.'); setState('error'); return; }
-    const { data: subjectRows, error: subjectError } = await supabase.from('subjects').select('id, name_ar, name_en').eq('country_code', profile.country_code).eq('study_track', profile.study_track).eq('active', true).order('name_ar');
-    if (subjectError) { setFeedback(subjectError.message); setState('error'); return; }
+    if (!sessionData.session) {
+      setState('signed-out');
+      return;
+    }
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('country_code, study_track')
+      .eq('id', sessionData.session.user.id)
+      .single();
+    if (profileError || !profile) {
+      setFeedback(
+        locale === 'ar'
+          ? 'أكمل بيانات الطالب أولًا قبل دخول المنافسة.'
+          : 'Complete your student profile before joining a competition.',
+      );
+      setState('error');
+      return;
+    }
+    const { data: subjectRows, error: subjectError } = await supabase
+      .from('subjects')
+      .select('id, name_ar, name_en')
+      .eq('country_code', profile.country_code)
+      .eq('study_track', profile.study_track)
+      .eq('active', true)
+      .order('name_ar');
+    if (subjectError) {
+      setFeedback(subjectError.message);
+      setState('error');
+      return;
+    }
     const available = (subjectRows ?? []) as Subject[];
     setSubjects(available);
     setSubjectId((current) => current || available[0]?.id || '');
@@ -40,7 +128,9 @@ export default function CompetitionScreen() {
   }, [locale]);
 
   useEffect(() => {
-    const timer = setTimeout(() => { void load(); }, 0);
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
     return () => clearTimeout(timer);
   }, [load]);
 
@@ -49,52 +139,864 @@ export default function CompetitionScreen() {
     if (!client || !roomId) return;
     let active = true;
     const fetchRoom = async () => {
-      const [{ data: nextRoom }, { data: roomMessages }] = await Promise.all([
-        client.from('competition_rooms').select('id, status, max_questions, started_at, finished_at').eq('id', roomId).single(),
-        client.from('competition_messages').select('id, sender_id, content, created_at').eq('room_id', roomId).order('created_at'),
+      const [
+        { data: nextRoom },
+        { data: roomMessages },
+        { data: questionRows },
+        { data: playerRows },
+        { data: userData },
+      ] = await Promise.all([
+        client
+          .from('competition_rooms')
+          .select(
+            'id, status, max_questions, started_at, finished_at, answer_deadline_at, question_generation_error',
+          )
+          .eq('id', roomId)
+          .single(),
+        client
+          .from('competition_messages')
+          .select('id, sender_id, content, created_at')
+          .eq('room_id', roomId)
+          .order('created_at'),
+        client
+          .from('competition_questions')
+          .select('id, ordinal, prompt, options')
+          .eq('room_id', roomId)
+          .order('ordinal'),
+        client
+          .from('competition_players')
+          .select('user_id, score')
+          .eq('room_id', roomId)
+          .order('joined_at'),
+        client.auth.getUser(),
       ]);
-      if (active && nextRoom) setRoom(nextRoom as Room);
-      if (active) setMessages((roomMessages ?? []) as RoomMessage[]);
+      const next = roomFrom(nextRoom);
+      if (!active) return;
+      if (next) setRoom(next);
+      setMessages((roomMessages ?? []) as RoomMessage[]);
+      setQuestions(questionsFrom(questionRows));
+      setPlayers((playerRows ?? []) as Player[]);
+      setUserId(userData.user?.id ?? '');
+      if (userData.user) {
+        const { data: answerRows } = await client
+          .from('competition_answers')
+          .select('question_id, answer')
+          .eq('room_id', roomId)
+          .eq('user_id', userData.user.id);
+        if (active)
+          setAnswers(
+            Object.fromEntries(
+              (answerRows ?? []).flatMap((answer) =>
+                typeof answer.question_id === 'string' && /^\d$/.test(String(answer.answer))
+                  ? [[answer.question_id, Number(answer.answer)]]
+                  : [],
+              ),
+            ),
+          );
+      }
     };
     void fetchRoom();
-    const channel = client.channel(`competition:${roomId}`)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'competition_rooms', filter: `id=eq.${roomId}` }, (payload) => { if (active) setRoom(payload.new as Room); })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'competition_messages', filter: `room_id=eq.${roomId}` }, (payload) => { if (active) setMessages((current) => [...current, payload.new as RoomMessage]); })
+    const channel = client
+      .channel(`competition:${roomId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'competition_rooms',
+          filter: `id=eq.${roomId}`,
+        },
+        () => void fetchRoom(),
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'competition_messages',
+          filter: `room_id=eq.${roomId}`,
+        },
+        (payload) => {
+          if (active) setMessages((current) => [...current, payload.new as RoomMessage]);
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'competition_questions',
+          filter: `room_id=eq.${roomId}`,
+        },
+        () => void fetchRoom(),
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'competition_answers',
+          filter: `room_id=eq.${roomId}`,
+        },
+        () => void fetchRoom(),
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'competition_players',
+          filter: `room_id=eq.${roomId}`,
+        },
+        () => void fetchRoom(),
+      )
       .subscribe();
-    return () => { active = false; void client.removeChannel(channel); };
+    return () => {
+      active = false;
+      void client.removeChannel(channel);
+    };
   }, [roomId]);
 
-  const subjectLabel = useMemo(() => new Map(subjects.map((subject) => [subject.id, locale === 'ar' ? subject.name_ar : subject.name_en])), [locale, subjects]);
+  useEffect(() => {
+    const client = supabase;
+    if (
+      !client ||
+      !room ||
+      room.status !== 'active' ||
+      questions.length ||
+      generationRequestedForRoom.current === room.id
+    )
+      return;
+    generationRequestedForRoom.current = room.id;
+    void client.functions
+      .invoke('competition-round', { body: { roomId: room.id } })
+      .then(({ error }) => {
+        if (error)
+          setFeedback(
+            locale === 'ar'
+              ? 'تعذر تجهيز أسئلة المنافسة الآن. يمكنك المحاولة بعد قليل.'
+              : 'Competition questions could not be prepared yet. Please try again shortly.',
+          );
+      });
+  }, [locale, questions.length, room]);
+
+  const subjectLabel = useMemo(
+    () =>
+      new Map(
+        subjects.map((subject) => [
+          subject.id,
+          locale === 'ar' ? subject.name_ar : subject.name_en,
+        ]),
+      ),
+    [locale, subjects],
+  );
   const startMatch = useCallback(async () => {
     if (!supabase || busy || (scope === 'subject' && !subjectId)) return;
-    setBusy(true); setFeedback('');
-    const { data, error } = await supabase.rpc('join_competition', { requested_scope: scope, requested_subject_id: scope === 'subject' ? subjectId : null, requested_difficulty: difficulty, requested_question_count: questionCount });
-    if (error || !data) setFeedback(error?.message ?? (locale === 'ar' ? 'تعذر بدء المنافسة.' : 'We could not start the competition.'));
-    else setRoom({ id: data as string, status: 'waiting', max_questions: questionCount, started_at: null, finished_at: null });
+    setBusy(true);
+    setFeedback('');
+    const { data, error } = await supabase.rpc('join_competition', {
+      requested_scope: scope,
+      requested_subject_id: scope === 'subject' ? subjectId : null,
+      requested_difficulty: difficulty,
+      requested_question_count: questionCount,
+    });
+    if (error || !data)
+      setFeedback(
+        error?.message ??
+          (locale === 'ar' ? 'تعذر بدء المنافسة.' : 'We could not start the competition.'),
+      );
+    else {
+      generationRequestedForRoom.current = null;
+      setQuestions([]);
+      setAnswers({});
+      setRoom({
+        id: data as string,
+        status: 'waiting',
+        max_questions: questionCount,
+        started_at: null,
+        finished_at: null,
+        answer_deadline_at: null,
+        question_generation_error: null,
+      });
+    }
     setBusy(false);
   }, [busy, difficulty, locale, questionCount, scope, subjectId]);
 
   const sendChat = useCallback(async () => {
     const content = chatInput.trim();
-    if (!supabase || !room || !content) return;
+    if (!supabase || !room || !content || !['active', 'finished'].includes(room.status)) return;
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
-    const { error } = await supabase.from('competition_messages').insert({ room_id: room.id, sender_id: userData.user.id, content });
-    if (error) setFeedback(error.message); else setChatInput('');
+    const { error } = await supabase
+      .from('competition_messages')
+      .insert({ room_id: room.id, sender_id: userData.user.id, content });
+    if (error) setFeedback(error.message);
+    else setChatInput('');
   }, [chatInput, room]);
 
-  if (state === 'loading') return <AppSurface><View style={styles.center}><ActivityIndicator size="large" color={palette.blue}/></View></AppSurface>;
-  if (state === 'unconfigured') return <StatusSurface title={t('competition')} body={locale === 'ar' ? 'المنافسة مؤمّنة وتحتاج ربط مشروع Supabase بالمفاتيح العامة فقط قبل تشغيلها.' : 'Competition is secured and needs the Supabase project connected with public keys before it can run.'}/>;
-  if (state === 'signed-out') return <StatusSurface title={t('competition')} body={locale === 'ar' ? 'سجّل دخولك بحساب الطالب للدخول إلى منافسة عادلة وآمنة.' : 'Sign in with your student account to join a fair, secure competition.'}/>;
-  if (state === 'error') return <StatusSurface title={t('competition')} body={feedback || (locale === 'ar' ? 'تعذر تجهيز المنافسة.' : 'We could not prepare competition.')} retry={() => void load()}/>;
+  const submitAnswer = useCallback(
+    async (question: Question, optionIndex: number) => {
+      if (
+        !supabase ||
+        !room ||
+        room.status !== 'active' ||
+        submittingQuestion ||
+        answers[question.id] !== undefined
+      )
+        return;
+      setSubmittingQuestion(question.id);
+      setFeedback('');
+      const { data, error } = await supabase.rpc('submit_competition_answer', {
+        requested_room_id: room.id,
+        requested_question_id: question.id,
+        selected_option: optionIndex,
+      });
+      if (error) setFeedback(error.message);
+      else {
+        setAnswers((current) => ({ ...current, [question.id]: optionIndex }));
+        const outcome = data as { status?: Room['status']; score?: number } | null;
+        const nextStatus = outcome?.status;
+        if (nextStatus)
+          setRoom((current) => (current ? { ...current, status: nextStatus } : current));
+        if (typeof outcome?.score === 'number' && userId)
+          setPlayers((current) =>
+            current.map((player) =>
+              player.user_id === userId ? { ...player, score: outcome.score! } : player,
+            ),
+          );
+      }
+      setSubmittingQuestion('');
+    },
+    [answers, room, submittingQuestion, userId],
+  );
 
-  return <AppSurface><ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled"><View style={styles.heading}><View><Text style={[styles.eyebrow, { textAlign }]}>{locale === 'ar' ? 'تحدٍّ مباشر وعادل' : 'Live, fair challenge'}</Text><Text style={[styles.title, { textAlign }]}>{t('competition')}</Text></View><View style={styles.live}><Text style={styles.liveDot}>●</Text><Text style={styles.liveText}>{locale === 'ar' ? 'مباشر' : 'Live'}</Text></View></View>{!room ? <><Text style={[styles.intro, { textAlign }]}>{locale === 'ar' ? 'اختر منافسة في مادة محددة أو في جميع المواد. سيطابقك النظام مع طالب من بلدك ومسارك الدراسي وبنفس مستوى الصعوبة.' : 'Choose a subject or all subjects. The system matches you with a student from the same country and study track at the same difficulty.'}</Text><View style={styles.form}><Text style={[styles.label, { textAlign }]}>{locale === 'ar' ? 'نطاق المنافسة' : 'Competition scope'}</Text><View style={styles.choices}><Choice label={locale === 'ar' ? 'مادة واحدة' : 'One subject'} active={scope === 'subject'} onPress={() => setScope('subject')} /><Choice label={locale === 'ar' ? 'جميع المواد' : 'All subjects'} active={scope === 'all'} onPress={() => setScope('all')} /></View>{scope === 'subject' && <><Text style={[styles.label, { textAlign }]}>{locale === 'ar' ? 'المادة' : 'Subject'}</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ direction: direction === 'rtl' ? 'rtl' : 'ltr' }} contentContainerStyle={styles.subjects}>{subjects.map((subject) => <Choice key={subject.id} label={subjectLabel.get(subject.id) ?? subject.name_ar} active={subjectId === subject.id} onPress={() => setSubjectId(subject.id)} />)}</ScrollView></>}<Text style={[styles.label, { textAlign }]}>{locale === 'ar' ? 'الصعوبة' : 'Difficulty'}</Text><View style={styles.choices}>{(['easy', 'medium', 'hard'] as const).map((value) => <Choice key={value} label={locale === 'ar' ? ({ easy: 'سهل', medium: 'متوسط', hard: 'قوي' }[value]) : value} active={difficulty === value} onPress={() => setDifficulty(value)} />)}</View><Text style={[styles.label, { textAlign }]}>{locale === 'ar' ? 'عدد الأسئلة' : 'Question count'}</Text><View style={styles.choices}>{([10, 15, 20] as const).map((value) => <Choice key={value} label={`${value}`} active={questionCount === value} onPress={() => setQuestionCount(value)} />)}</View><Pressable accessibilityRole="button" disabled={busy || (scope === 'subject' && !subjectId)} onPress={() => void startMatch()} style={[styles.start, (busy || (scope === 'subject' && !subjectId)) && styles.disabled]}>{busy ? <ActivityIndicator color={palette.white} /> : <Text style={styles.startText}>{locale === 'ar' ? 'ابحث عن منافس' : 'Find an opponent'}</Text>}</Pressable></View></> : <CompetitionRoom room={room} direction={direction} locale={locale} messages={messages} input={chatInput} setInput={setChatInput} onSend={() => void sendChat()} />}{feedback ? <Text accessibilityRole="alert" style={[styles.feedback, { textAlign }]}>{feedback}</Text> : null}</ScrollView></AppSurface>;
+  const retryQuestionGeneration = useCallback(() => {
+    generationRequestedForRoom.current = null;
+    setFeedback('');
+    setRoom((current) => (current ? { ...current, question_generation_error: null } : current));
+  }, []);
+
+  if (state === 'loading')
+    return (
+      <AppSurface>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={palette.blue} />
+        </View>
+      </AppSurface>
+    );
+  if (state === 'unconfigured')
+    return (
+      <StatusSurface
+        title={t('competition')}
+        body={
+          locale === 'ar'
+            ? 'المنافسة مؤمّنة وتحتاج ربط مشروع Supabase بالمفاتيح العامة فقط قبل تشغيلها.'
+            : 'Competition is secured and needs the Supabase project connected with public keys before it can run.'
+        }
+      />
+    );
+  if (state === 'signed-out')
+    return (
+      <StatusSurface
+        title={t('competition')}
+        body={
+          locale === 'ar'
+            ? 'سجّل دخولك بحساب الطالب للدخول إلى منافسة عادلة وآمنة.'
+            : 'Sign in with your student account to join a fair, secure competition.'
+        }
+      />
+    );
+  if (state === 'error')
+    return (
+      <StatusSurface
+        title={t('competition')}
+        body={
+          feedback ||
+          (locale === 'ar' ? 'تعذر تجهيز المنافسة.' : 'We could not prepare competition.')
+        }
+        retry={() => void load()}
+      />
+    );
+
+  return (
+    <AppSurface>
+      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        <View style={styles.heading}>
+          <View>
+            <Text style={[styles.eyebrow, { textAlign }]}>
+              {locale === 'ar' ? 'تحدٍّ مباشر وعادل' : 'Live, fair challenge'}
+            </Text>
+            <Text style={[styles.title, { textAlign }]}>{t('competition')}</Text>
+          </View>
+          <View style={styles.live}>
+            <Text style={styles.liveDot}>●</Text>
+            <Text style={styles.liveText}>{locale === 'ar' ? 'مباشر' : 'Live'}</Text>
+          </View>
+        </View>
+        {!room ? (
+          <MatchSetup
+            direction={direction}
+            locale={locale}
+            scope={scope}
+            setScope={setScope}
+            subjects={subjects}
+            subjectId={subjectId}
+            setSubjectId={setSubjectId}
+            subjectLabel={subjectLabel}
+            difficulty={difficulty}
+            setDifficulty={setDifficulty}
+            questionCount={questionCount}
+            setQuestionCount={setQuestionCount}
+            busy={busy}
+            onStart={() => void startMatch()}
+          />
+        ) : (
+          <CompetitionRoom
+            room={room}
+            direction={direction}
+            locale={locale}
+            messages={messages}
+            input={chatInput}
+            setInput={setChatInput}
+            onSend={() => void sendChat()}
+            questions={questions}
+            answers={answers}
+            players={players}
+            userId={userId}
+            submittingQuestion={submittingQuestion}
+            onAnswer={(question, option) => void submitAnswer(question, option)}
+            onRetryGeneration={retryQuestionGeneration}
+          />
+        )}
+        {feedback ? (
+          <Text accessibilityRole="alert" style={[styles.feedback, { textAlign }]}>
+            {feedback}
+          </Text>
+        ) : null}
+      </ScrollView>
+    </AppSurface>
+  );
 }
 
-function CompetitionRoom({ room, direction, locale, messages, input, setInput, onSend }: { room: Room; direction: 'rtl' | 'ltr'; locale: 'ar' | 'en'; messages: RoomMessage[]; input: string; setInput: (value: string) => void; onSend: () => void }) { const textAlign = direction === 'rtl' ? 'right' : 'left'; const status = room.status === 'waiting' ? (locale === 'ar' ? 'جارٍ البحث عن منافس مناسب…' : 'Looking for a suitable opponent…') : room.status === 'active' ? (locale === 'ar' ? 'بدأت المنافسة — تُجهَّز الأسئلة الآن.' : 'Competition started — questions are being prepared.') : room.status === 'finished' ? (locale === 'ar' ? 'انتهت المنافسة. ستظهر النتيجة وملخص الإجابات.' : 'Competition has finished. Results and answer summary are available.') : (locale === 'ar' ? 'ألغيت المنافسة.' : 'Competition cancelled.'); return <View style={styles.room}><View style={styles.roomStatus}><ActivityIndicator color={palette.blue}/><Text style={[styles.roomStatusText, { textAlign }]}>{status}</Text></View><Text style={[styles.roomMeta, { textAlign }]}>{room.max_questions} {locale === 'ar' ? 'أسئلة' : 'questions'}</Text><View style={styles.chat}><Text style={[styles.chatTitle, { textAlign }]}>{locale === 'ar' ? 'محادثة المنافسة' : 'Competition chat'}</Text>{messages.length ? messages.map((message) => <Text key={message.id} style={[styles.message, { textAlign }]}>{message.content}</Text>) : <Text style={[styles.chatEmpty, { textAlign }]}>{locale === 'ar' ? 'يمكنكما التواصل هنا بعد انضمام المنافس.' : 'You can chat here once the opponent joins.'}</Text>}<View style={styles.composer}><TextInput value={input} onChangeText={setInput} placeholder={locale === 'ar' ? 'اكتب رسالة قصيرة' : 'Write a short message'} placeholderTextColor={palette.muted} style={[styles.input, { textAlign }]} maxLength={500}/><Pressable accessibilityRole="button" onPress={onSend} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable></View></View></View>; }
-function StatusSurface({ body, retry, title }: { body: string; retry?: () => void; title: string }) { const { direction, locale } = useLocale(); return <AppSurface><View style={styles.center}><Text style={[styles.title, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>{title}</Text><Text style={[styles.statusBody, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>{body}</Text>{retry ? <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}><Text style={styles.retryText}>{locale === 'ar' ? 'إعادة المحاولة' : 'Try again'}</Text></Pressable> : null}</View></AppSurface>; }
-function Choice({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) { return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress} style={[styles.choice, active && styles.choiceActive]}><Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text></Pressable>; }
+function MatchSetup({
+  busy,
+  difficulty,
+  direction,
+  locale,
+  questionCount,
+  scope,
+  setDifficulty,
+  setQuestionCount,
+  setScope,
+  setSubjectId,
+  subjectId,
+  subjectLabel,
+  subjects,
+  onStart,
+}: {
+  busy: boolean;
+  difficulty: 'easy' | 'medium' | 'hard';
+  direction: 'rtl' | 'ltr';
+  locale: 'ar' | 'en';
+  questionCount: 10 | 15 | 20;
+  scope: 'subject' | 'all';
+  setDifficulty: (value: 'easy' | 'medium' | 'hard') => void;
+  setQuestionCount: (value: 10 | 15 | 20) => void;
+  setScope: (value: 'subject' | 'all') => void;
+  setSubjectId: (value: string) => void;
+  subjectId: string;
+  subjectLabel: Map<string, string>;
+  subjects: Subject[];
+  onStart: () => void;
+}) {
+  const textAlign = direction === 'rtl' ? 'right' : 'left';
+  return (
+    <>
+      <Text style={[styles.intro, { textAlign }]}>
+        {locale === 'ar'
+          ? 'اختر منافسة في مادة محددة أو في جميع المواد. سيطابقك النظام مع طالب من بلدك ومسارك الدراسي وبنفس مستوى الصعوبة.'
+          : 'Choose a subject or all subjects. The system matches you with a student from the same country and study track at the same difficulty.'}
+      </Text>
+      <View style={styles.form}>
+        <Text style={[styles.label, { textAlign }]}>
+          {locale === 'ar' ? 'نطاق المنافسة' : 'Competition scope'}
+        </Text>
+        <View style={styles.choices}>
+          <Choice
+            label={locale === 'ar' ? 'مادة واحدة' : 'One subject'}
+            active={scope === 'subject'}
+            onPress={() => setScope('subject')}
+          />
+          <Choice
+            label={locale === 'ar' ? 'جميع المواد' : 'All subjects'}
+            active={scope === 'all'}
+            onPress={() => setScope('all')}
+          />
+        </View>
+        {scope === 'subject' ? (
+          <>
+            <Text style={[styles.label, { textAlign }]}>
+              {locale === 'ar' ? 'المادة' : 'Subject'}
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ direction }}
+              contentContainerStyle={styles.subjects}
+            >
+              {subjects.map((subject) => (
+                <Choice
+                  key={subject.id}
+                  label={subjectLabel.get(subject.id) ?? subject.name_ar}
+                  active={subjectId === subject.id}
+                  onPress={() => setSubjectId(subject.id)}
+                />
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
+        <Text style={[styles.label, { textAlign }]}>
+          {locale === 'ar' ? 'الصعوبة' : 'Difficulty'}
+        </Text>
+        <View style={styles.choices}>
+          {(['easy', 'medium', 'hard'] as const).map((value) => (
+            <Choice
+              key={value}
+              label={locale === 'ar' ? { easy: 'سهل', medium: 'متوسط', hard: 'قوي' }[value] : value}
+              active={difficulty === value}
+              onPress={() => setDifficulty(value)}
+            />
+          ))}
+        </View>
+        <Text style={[styles.label, { textAlign }]}>
+          {locale === 'ar' ? 'عدد الأسئلة' : 'Question count'}
+        </Text>
+        <View style={styles.choices}>
+          {([10, 15, 20] as const).map((value) => (
+            <Choice
+              key={value}
+              label={`${value}`}
+              active={questionCount === value}
+              onPress={() => setQuestionCount(value)}
+            />
+          ))}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy || (scope === 'subject' && !subjectId)}
+          onPress={onStart}
+          style={[styles.start, (busy || (scope === 'subject' && !subjectId)) && styles.disabled]}
+        >
+          {busy ? (
+            <ActivityIndicator color={palette.white} />
+          ) : (
+            <Text style={styles.startText}>
+              {locale === 'ar' ? 'ابحث عن منافس' : 'Find an opponent'}
+            </Text>
+          )}
+        </Pressable>
+      </View>
+    </>
+  );
+}
+
+function CompetitionRoom({
+  answers,
+  direction,
+  input,
+  locale,
+  messages,
+  onAnswer,
+  onRetryGeneration,
+  onSend,
+  players,
+  questions,
+  room,
+  setInput,
+  submittingQuestion,
+  userId,
+}: {
+  answers: Record<string, number>;
+  direction: 'rtl' | 'ltr';
+  input: string;
+  locale: 'ar' | 'en';
+  messages: RoomMessage[];
+  onAnswer: (question: Question, option: number) => void;
+  onRetryGeneration: () => void;
+  onSend: () => void;
+  players: Player[];
+  questions: Question[];
+  room: Room;
+  setInput: (value: string) => void;
+  submittingQuestion: string;
+  userId: string;
+}) {
+  const textAlign = direction === 'rtl' ? 'right' : 'left';
+  const canChat = room.status === 'active' || room.status === 'finished';
+  const status =
+    room.status === 'waiting'
+      ? locale === 'ar'
+        ? 'جارٍ البحث عن منافس مناسب…'
+        : 'Looking for a suitable opponent…'
+      : room.status === 'active' && !questions.length
+        ? locale === 'ar'
+          ? 'وصل المنافس — المعلم الخاص يجهز الأسئلة الآن…'
+          : 'Opponent joined — the private teacher is preparing questions…'
+        : room.status === 'active'
+          ? locale === 'ar'
+            ? 'المنافسة بدأت. أجب عن كل سؤال مرة واحدة.'
+            : 'The competition started. Answer each question once.'
+          : room.status === 'finished'
+            ? locale === 'ar'
+              ? 'انتهت المنافسة. ظهرت النتيجة النهائية.'
+              : 'Competition finished. The final result is available.'
+            : locale === 'ar'
+              ? 'ألغيت المنافسة.'
+              : 'Competition was cancelled.';
+  const ownPlayer = players.find((player) => player.user_id === userId);
+  const opponent = players.find((player) => player.user_id !== userId);
+  return (
+    <View style={styles.room}>
+      <View style={styles.roomStatus}>
+        {room.status !== 'finished' && room.status !== 'cancelled' ? (
+          <ActivityIndicator color={palette.blue} />
+        ) : (
+          <Text style={styles.statusIcon}>{room.status === 'finished' ? '✓' : '—'}</Text>
+        )}
+        <Text style={[styles.roomStatusText, { textAlign }]}>{status}</Text>
+      </View>
+      {room.question_generation_error ? (
+        <View style={styles.generationIssue}>
+          <Text style={[styles.generationError, { textAlign }]}>
+            {locale === 'ar'
+              ? 'تعذر تجهيز الجولة سابقًا.'
+              : 'The round could not be prepared earlier.'}
+          </Text>
+          <Pressable accessibilityRole="button" onPress={onRetryGeneration}>
+            <Text style={styles.retryGeneration}>
+              {locale === 'ar' ? 'إعادة التجهيز' : 'Try again'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <Text style={[styles.roomMeta, { textAlign }]}>
+        {room.max_questions} {locale === 'ar' ? 'أسئلة' : 'questions'}
+        {room.answer_deadline_at
+          ? ` · ${locale === 'ar' ? 'المهلة حتى' : 'Deadline'} ${new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date(room.answer_deadline_at))}`
+          : ''}
+      </Text>
+      {questions.length ? (
+        <View style={styles.questionList}>
+          {questions.map((question) => (
+            <QuestionCard
+              key={question.id}
+              question={question}
+              answer={answers[question.id]}
+              disabled={room.status !== 'active' || Boolean(submittingQuestion)}
+              submitting={submittingQuestion === question.id}
+              locale={locale}
+              direction={direction}
+              onAnswer={onAnswer}
+            />
+          ))}
+        </View>
+      ) : null}
+      {room.status === 'finished' ? (
+        <View style={styles.scoreboard}>
+          <Text style={[styles.scoreTitle, { textAlign }]}>
+            {locale === 'ar' ? 'النتيجة' : 'Result'}
+          </Text>
+          <Score label={locale === 'ar' ? 'أنت' : 'You'} value={ownPlayer?.score ?? 0} />
+          <Score label={locale === 'ar' ? 'المنافس' : 'Opponent'} value={opponent?.score ?? 0} />
+        </View>
+      ) : null}
+      <View style={styles.chat}>
+        <Text style={[styles.chatTitle, { textAlign }]}>
+          {locale === 'ar' ? 'محادثة المنافسة' : 'Competition chat'}
+        </Text>
+        {messages.length ? (
+          messages.map((message) => (
+            <Text key={message.id} style={[styles.message, { textAlign }]}>
+              {message.content}
+            </Text>
+          ))
+        ) : (
+          <Text style={[styles.chatEmpty, { textAlign }]}>
+            {locale === 'ar'
+              ? 'يمكنكما التواصل هنا بعد بدء المنافسة.'
+              : 'You can chat here once the competition starts.'}
+          </Text>
+        )}
+        <View style={styles.composer}>
+          <TextInput
+            editable={canChat}
+            value={input}
+            onChangeText={setInput}
+            placeholder={locale === 'ar' ? 'اكتب رسالة قصيرة' : 'Write a short message'}
+            placeholderTextColor={palette.muted}
+            style={[styles.input, { textAlign }]}
+            maxLength={500}
+          />
+          <Pressable
+            accessibilityRole="button"
+            disabled={!canChat || !input.trim()}
+            onPress={onSend}
+            style={[styles.send, (!canChat || !input.trim()) && styles.disabled]}
+          >
+            <Text style={styles.sendText}>↑</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+}
+function QuestionCard({
+  answer,
+  direction,
+  disabled,
+  locale,
+  onAnswer,
+  question,
+  submitting,
+}: {
+  answer: number | undefined;
+  direction: 'rtl' | 'ltr';
+  disabled: boolean;
+  locale: 'ar' | 'en';
+  onAnswer: (question: Question, option: number) => void;
+  question: Question;
+  submitting: boolean;
+}) {
+  const textAlign = direction === 'rtl' ? 'right' : 'left';
+  return (
+    <View style={styles.question}>
+      <Text style={[styles.questionNumber, { textAlign }]}>
+        {locale === 'ar' ? `سؤال ${question.ordinal}` : `Question ${question.ordinal}`}
+      </Text>
+      <Text style={[styles.questionPrompt, { textAlign }]}>{question.prompt}</Text>
+      <View style={styles.options}>
+        {question.options.map((option, index) => (
+          <Pressable
+            key={`${question.id}-${index}`}
+            accessibilityRole="button"
+            accessibilityState={{
+              selected: answer === index,
+              disabled: disabled || answer !== undefined,
+            }}
+            disabled={disabled || answer !== undefined}
+            onPress={() => onAnswer(question, index)}
+            style={[styles.option, answer === index && styles.optionSelected]}
+          >
+            <Text
+              style={[
+                styles.optionText,
+                answer === index && styles.optionTextSelected,
+                { textAlign },
+              ]}
+            >
+              {option}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {submitting ? (
+        <ActivityIndicator color={palette.blue} />
+      ) : answer !== undefined ? (
+        <Text style={[styles.submitted, { textAlign }]}>
+          {locale === 'ar' ? 'تم حفظ إجابتك.' : 'Your answer was saved.'}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+function Score({ label, value }: { label: string; value: number }) {
+  return (
+    <View style={styles.score}>
+      <Text style={styles.scoreValue}>{value}</Text>
+      <Text style={styles.scoreLabel}>{label}</Text>
+    </View>
+  );
+}
+function StatusSurface({
+  body,
+  retry,
+  title,
+}: {
+  body: string;
+  retry?: () => void;
+  title: string;
+}) {
+  const { direction, locale } = useLocale();
+  return (
+    <AppSurface>
+      <View style={styles.center}>
+        <Text style={[styles.title, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
+          {title}
+        </Text>
+        <Text style={[styles.statusBody, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
+          {body}
+        </Text>
+        {retry ? (
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
+            <Text style={styles.retryText}>{locale === 'ar' ? 'إعادة المحاولة' : 'Try again'}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </AppSurface>
+  );
+}
+function Choice({
+  active,
+  label,
+  onPress,
+}: {
+  active: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[styles.choice, active && styles.choiceActive]}
+    >
+      <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
 
 const styles = StyleSheet.create({
-  page: { padding: 20, gap: 16, paddingBottom: 36 }, center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' }, heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, eyebrow: { color: palette.muted, fontSize: 13 }, title: { color: palette.navy, fontSize: 27, fontWeight: '800' }, live: { flexDirection: 'row', gap: 5, alignItems: 'center', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: '#EAF9F3' }, liveDot: { color: '#1EA971', fontSize: 10 }, liveText: { color: '#137250', fontWeight: '800', fontSize: 12 }, intro: { color: palette.ink, lineHeight: 22, backgroundColor: '#F3F8FF', borderRadius: 16, padding: 14 }, form: { borderWidth: 1, borderColor: palette.border, borderRadius: 20, padding: 15, gap: 11 }, label: { color: palette.ink, fontWeight: '800' }, choices: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' }, subjects: { gap: 8 }, choice: { borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 }, choiceActive: { backgroundColor: palette.blue, borderColor: palette.blue }, choiceText: { color: palette.ink, fontWeight: '700', fontSize: 13 }, choiceTextActive: { color: palette.white }, start: { backgroundColor: palette.blue, borderRadius: 14, alignItems: 'center', paddingVertical: 14, marginTop: 3 }, startText: { color: palette.white, fontWeight: '800' }, disabled: { opacity: 0.45 }, feedback: { color: '#A34242', backgroundColor: '#FFF3F3', borderRadius: 13, padding: 12, lineHeight: 20 }, room: { gap: 12 }, roomStatus: { flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: 18, padding: 16, backgroundColor: palette.ice }, roomStatusText: { color: palette.ink, flex: 1, lineHeight: 21 }, roomMeta: { color: palette.muted }, chat: { borderWidth: 1, borderColor: palette.border, borderRadius: 18, padding: 14, gap: 10 }, chatTitle: { color: palette.ink, fontWeight: '800', fontSize: 17 }, chatEmpty: { color: palette.muted, lineHeight: 20 }, message: { backgroundColor: '#F7FAFF', color: palette.ink, padding: 10, borderRadius: 12, lineHeight: 20 }, composer: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }, input: { flex: 1, minHeight: 43, borderRadius: 13, backgroundColor: '#F7FAFF', color: palette.ink, paddingHorizontal: 11 }, send: { width: 43, height: 43, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.blue }, sendText: { color: palette.white, fontWeight: '800', fontSize: 23 }, statusBody: { color: palette.muted, lineHeight: 22 }, retry: { backgroundColor: palette.blue, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10 }, retryText: { color: palette.white, fontWeight: '800' },
+  page: { padding: 20, gap: 16, paddingBottom: 36 },
+  center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' },
+  heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  eyebrow: { color: palette.muted, fontSize: 13 },
+  title: { color: palette.navy, fontSize: 27, fontWeight: '800' },
+  live: {
+    flexDirection: 'row',
+    gap: 5,
+    alignItems: 'center',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    backgroundColor: '#EAF9F3',
+  },
+  liveDot: { color: '#1EA971', fontSize: 10 },
+  liveText: { color: '#137250', fontWeight: '800', fontSize: 12 },
+  intro: {
+    color: palette.ink,
+    lineHeight: 22,
+    backgroundColor: '#F3F8FF',
+    borderRadius: 16,
+    padding: 14,
+  },
+  form: { borderWidth: 1, borderColor: palette.border, borderRadius: 20, padding: 15, gap: 11 },
+  label: { color: palette.ink, fontWeight: '800' },
+  choices: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  subjects: { gap: 8 },
+  choice: {
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  choiceActive: { backgroundColor: palette.blue, borderColor: palette.blue },
+  choiceText: { color: palette.ink, fontWeight: '700', fontSize: 13 },
+  choiceTextActive: { color: palette.white },
+  start: {
+    backgroundColor: palette.blue,
+    borderRadius: 14,
+    alignItems: 'center',
+    paddingVertical: 14,
+    marginTop: 3,
+  },
+  startText: { color: palette.white, fontWeight: '800' },
+  disabled: { opacity: 0.45 },
+  feedback: {
+    color: '#A34242',
+    backgroundColor: '#FFF3F3',
+    borderRadius: 13,
+    padding: 12,
+    lineHeight: 20,
+  },
+  room: { gap: 12 },
+  roomStatus: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    borderRadius: 18,
+    padding: 16,
+    backgroundColor: palette.ice,
+  },
+  roomStatusText: { color: palette.ink, flex: 1, lineHeight: 21 },
+  statusIcon: { color: palette.blue, fontSize: 20, fontWeight: '900' },
+  generationIssue: { backgroundColor: '#FFF6DF', borderRadius: 12, padding: 11, gap: 7 },
+  generationError: { color: '#8E5A00', lineHeight: 19 },
+  retryGeneration: { color: palette.blue, fontWeight: '900', textAlign: 'right', fontSize: 12 },
+  roomMeta: { color: palette.muted, lineHeight: 20 },
+  questionList: { gap: 11 },
+  question: {
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 18,
+    backgroundColor: palette.white,
+    padding: 14,
+    gap: 9,
+  },
+  questionNumber: { color: palette.blue, fontWeight: '900', fontSize: 12 },
+  questionPrompt: { color: palette.ink, fontWeight: '800', lineHeight: 22, fontSize: 16 },
+  options: { gap: 7 },
+  option: {
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 12,
+    padding: 11,
+    backgroundColor: '#F9FBFF',
+  },
+  optionSelected: { backgroundColor: palette.blue, borderColor: palette.blue },
+  optionText: { color: palette.ink, lineHeight: 19 },
+  optionTextSelected: { color: palette.white, fontWeight: '800' },
+  submitted: { color: '#147C56', fontSize: 12, fontWeight: '800' },
+  scoreboard: { borderRadius: 18, padding: 15, backgroundColor: '#EAF5FF', gap: 10 },
+  scoreTitle: { color: palette.navy, fontSize: 18, fontWeight: '900' },
+  score: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  scoreValue: { color: palette.blue, fontSize: 23, fontWeight: '900' },
+  scoreLabel: { color: palette.ink, fontWeight: '800' },
+  chat: { borderWidth: 1, borderColor: palette.border, borderRadius: 18, padding: 14, gap: 10 },
+  chatTitle: { color: palette.ink, fontWeight: '800', fontSize: 17 },
+  chatEmpty: { color: palette.muted, lineHeight: 20 },
+  message: {
+    backgroundColor: '#F7FAFF',
+    color: palette.ink,
+    padding: 10,
+    borderRadius: 12,
+    lineHeight: 20,
+  },
+  composer: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 },
+  input: {
+    flex: 1,
+    minHeight: 43,
+    borderRadius: 13,
+    backgroundColor: '#F7FAFF',
+    color: palette.ink,
+    paddingHorizontal: 11,
+  },
+  send: {
+    width: 43,
+    height: 43,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: palette.blue,
+  },
+  sendText: { color: palette.white, fontWeight: '800', fontSize: 23 },
+  statusBody: { color: palette.muted, lineHeight: 22 },
+  retry: {
+    backgroundColor: palette.blue,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  retryText: { color: palette.white, fontWeight: '800' },
 });
