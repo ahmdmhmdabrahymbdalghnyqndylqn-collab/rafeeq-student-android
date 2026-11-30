@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { artwork,TitleBar } from '../../components/Premium';
 import { useLocale } from '../../lib/locale';
 import { supabase } from '../../lib/supabase';
 
@@ -335,7 +336,7 @@ export default function CompetitionScreen() {
     if (!supabase || !room || busy) return;
     if (room.status === 'finished' || room.status === 'cancelled') {resetRoom();return;}
     const leave=async()=>{setBusy(true);try{const {data,error}=await supabase!.rpc('leave_competition',{requested_room_id:room.id});if(error||data!==true)throw Error();resetRoom();}catch{setFeedback(locale==='ar'?'تعذر إنهاء الجولة. أعد المحاولة.':'Could not leave. Try again.');}finally{setBusy(false);}};
-    if(room.status==='active') Alert.alert(locale==='ar'?'إنهاء المنافسة الحالية؟':'Leave current competition?',locale==='ar'?'ستنتهي الجولة لك وللمنافس. لن تُحذف الإجابات.':'The round ends for both players. Answers are retained.',[{text:locale==='ar'?'رجوع':'Back',style:'cancel'},{text:locale==='ar'?'إنهاء':'Leave',style:'destructive',onPress:()=>void leave()}]);
+    if(room.status==='active') Alert.alert(locale==='ar'?'إنهاء المنافسة الحالية؟':'Leave current competition?',locale==='ar'?'ستنتهي الجولة لك وللمنافس. لن تُحذف الإجابات.':'The round ends for both players. Answers are retained.',[{text:locale==='ar'?'رجوع':'Back',style:'cancel'},{text:'OK',style:'destructive',onPress:()=>void leave()}]);
     else await leave();
   },[room,busy,locale,resetRoom]);
 
@@ -438,18 +439,7 @@ export default function CompetitionScreen() {
   return (
     <AppSurface>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-        <View style={styles.heading}><Material dark radius={22}/>
-          <View>
-            <Text style={[styles.eyebrow, { textAlign }]}>
-              {locale === 'ar' ? 'تحدٍّ مباشر وعادل' : 'Live, fair challenge'}
-            </Text>
-            <Text style={[styles.title, { textAlign,color:palette.white }]}>{t('competition')}</Text>
-          </View>
-          <GlassPanel style={styles.live}>
-            <Text style={styles.liveDot}>●</Text>
-            <Text style={styles.liveText}>{locale === 'ar' ? 'مباشر' : 'Live'}</Text>
-          </GlassPanel>
-        </View>
+        <TitleBar title={t('competition')} icon={artwork.competition}/>
         {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material dark radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
         {!room ? (
           <MatchSetup
@@ -531,11 +521,7 @@ function MatchSetup({
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   return (
     <>
-      <Text style={[styles.intro, { textAlign }]}>
-        {locale === 'ar'
-          ? 'اختر منافسة في مادة محددة أو في جميع المواد. في مادة واحدة، يمكن مطابقة طالب من مصر أو الأردن في نفس المادة والمسار والصعوبة وعدد الأسئلة. جميع المواد تتطلب نفس البلد والمسار.'
-          : 'Choose a subject or all subjects. One-subject challenges match the same subject, track, difficulty and count across Egypt and Jordan. All subjects require the same country and track.'}
-      </Text>
+      <View style={styles.duel}><PlayerCard locale={locale}/><Text style={styles.versus}>VS</Text><PlayerCard locale={locale}/></View>
       <GlassPanel style={styles.form}>
         <Text style={[styles.label, { textAlign }]}>
           {locale === 'ar' ? 'نطاق المنافسة' : 'Competition scope'}
@@ -606,11 +592,11 @@ function MatchSetup({
           onPress={onStart}
           style={[styles.start, (busy || (scope === 'subject' && !subjectId)) && styles.disabled]}
         >
-          {busy ? (
+          <Material dark radius={24}/>{busy ? (
             <ActivityIndicator color={palette.white} />
           ) : (
             <Text style={styles.startText}>
-              {locale === 'ar' ? 'ابحث عن منافس' : 'Find an opponent'}
+              {locale === 'ar' ? '▶  بدء المنافسة' : '▶ Start competition'}
             </Text>
           )}
         </Pressable>
@@ -701,12 +687,12 @@ function CompetitionRoom({
           </Pressable>
         </View>
       ) : null}
-      <Text style={[styles.roomMeta, { textAlign }]}>
+      <GlassPanel style={{padding:12,borderRadius:18}}><Text style={[styles.roomMeta, { textAlign }]}>
         {room.max_questions} {locale === 'ar' ? 'أسئلة' : 'questions'}
         {room.answer_deadline_at
           ? ` · ${locale === 'ar' ? 'المهلة حتى' : 'Deadline'} ${new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date(room.answer_deadline_at))}`
           : ''}
-      </Text>
+      </Text></GlassPanel>
       {questions.length ? (
         <View style={styles.questionList}>
           {questions.map((question) => (
@@ -811,7 +797,7 @@ export function QuestionCard({
             onPress={() => setDraft(index)}
             style={[styles.option, selected === index && styles.optionSelected]}
           >
-            <Text
+            <Material dark={selected===index} radius={12}/><Text
               style={[
                 styles.optionText,
                 selected === index && styles.optionTextSelected,

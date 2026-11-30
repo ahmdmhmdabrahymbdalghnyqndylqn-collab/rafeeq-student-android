@@ -35,13 +35,13 @@ export default function StudentTabsLayout() {
     ['planner', t('planner'), require('../../assets/material/nav-planner.png')],
   ] as const;
   const bar = {
-    height: 72 + insets.bottom,
+    height: 59 + insets.bottom,
     paddingBottom: Math.max(4, insets.bottom),
     paddingTop: 4,
     ...pearlGlass,
-    borderRadius: 28,
+    borderRadius: 24,
     marginHorizontal: 6,
-    marginBottom: 4,
+    marginBottom: 3,
     backgroundColor: 'transparent',
     borderTopColor: '#FFFFFF',
     direction: 'ltr' as const,
@@ -51,8 +51,8 @@ export default function StudentTabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: bar,
-        tabBarBackground: () => <Material radius={28} />,
-        tabBarLabelStyle: {fontSize: 11,fontWeight:'700'},
+        tabBarBackground: () => <Material radius={24} />,
+        tabBarLabelStyle: {fontSize: 10,fontWeight:'800'},
         tabBarActiveTintColor: '#08152F',
         tabBarInactiveTintColor: '#0C1735',
         tabBarHideOnKeyboard: true,
@@ -67,7 +67,7 @@ export default function StudentTabsLayout() {
             title: label,
             tabBarStyle: name === 'teacher' ? { display: 'none' } : bar,
             tabBarIcon: ({ focused }) => (
-              <View style={focused ? { ...sapphire, borderRadius: 24, width:49,height:47,alignItems:'center',justifyContent:'center',overflow:'hidden',marginTop:-7 } : {width:40,height:37,alignItems:'center',justifyContent:'center'}}>{focused&&<Material dark radius={24}/>}<Image
+              <View style={focused ? { ...sapphire, borderRadius: 28, width:52,height:52,alignItems:'center',justifyContent:'center',overflow:'hidden',marginTop:-12 } : {width:40,height:37,alignItems:'center',justifyContent:'center'}}>{focused&&<Material dark radius={28}/>}<Image
                 source={icon}
                 style={{
                   width: name === 'index' ? 35 : 25,

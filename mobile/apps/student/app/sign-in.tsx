@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
+import { Material, GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
 import { useLocale } from '../lib/locale';
 import {
   normalizeStudentPhone,
@@ -161,35 +161,7 @@ export default function SignInScreen() {
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-          <View style={styles.authHero}>
-            <Image
-              source={require('../assets/blue/books.jpg')}
-              style={styles.heroImage}
-            />
-            <View style={styles.heroShade} />
-            <View style={styles.heroContent}>
-              <View style={styles.brand}>
-                <Image
-                  source={require('../assets/blue/icon.png')}
-                  style={styles.logo}
-                />
-                <View>
-                  <Text style={styles.wordmark}>Rafeeq</Text>
-                  <Text style={styles.brandTagline}>
-                    {locale === 'ar' ? 'رفيقك في طريق النجاح' : 'Your path to success'}
-                  </Text>
-                </View>
-              </View>
-              <Text style={[styles.heroTitle, { textAlign }]}>
-                {locale === 'ar' ? 'خطوتك القادمة نحو التفوق' : 'Your next step toward excellence'}
-              </Text>
-              <Text style={[styles.heroSubtitle, { textAlign }]}>
-                {locale === 'ar'
-                  ? 'خطط، تعلّم، وتابع إنجازك بثقة.'
-                  : 'Plan, learn, and follow your progress with confidence.'}
-              </Text>
-            </View>
-          </View>
+          <View style={styles.newAuthHero}><Image source={require('../assets/blue/icon.png')} style={styles.newLogo}/><Text style={styles.newBrand}>رفيق</Text><Text style={styles.newEnglish}>Rafeeq</Text><Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View>
 
           <GlassPanel style={styles.formCard}>
             <View style={styles.heading}>
@@ -264,7 +236,7 @@ export default function SignInScreen() {
               onPress={() => void submitPhone()}
               style={[styles.primary, busy && styles.disabled]}
             >
-              {busy ? (
+              <Material dark radius={20}/>{busy ? (
                 <ActivityIndicator color={palette.white} />
               ) : (
                 <Text style={styles.primaryText}>{copy.continue}</Text>
@@ -338,6 +310,7 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
+ newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain',borderRadius:14},newBrand:{fontSize:38,fontWeight:'900',color:'#08152F',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#0C1735'},newGreeting:{fontSize:23,fontWeight:'900',color:'#0C1735',marginTop:8},newSubtitle:{fontSize:14,color:'#25487A',textAlign:'center'},
   flex: { flex: 1 },
   page: { padding: 18, paddingBottom: 40, gap: 18 },
   authHero: {

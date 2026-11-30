@@ -12,7 +12,7 @@ export default function RootLayout() {
   return (
     <LocaleProvider>
       <AuthProvider>
-        <StatusBar style="dark" />
+        <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false }} />
       </AuthProvider>
     </LocaleProvider>
