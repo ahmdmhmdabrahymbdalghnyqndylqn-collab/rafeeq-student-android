@@ -1,4 +1,4 @@
-import { normalizeStudentPhone } from '../lib/profile-input';
+import { normalizeStudentPhone, phoneAccountEmail } from '../lib/profile-input';
 
 describe('student phone normalization', () => {
   it('accepts valid Egyptian local and international forms', () => {
@@ -14,5 +14,9 @@ describe('student phone normalization', () => {
   it('rejects a number from the wrong country or invalid prefix', () => {
     expect(normalizeStudentPhone('EG', '0791234567')).toBeNull();
     expect(normalizeStudentPhone('JO', '0711234567')).toBeNull();
+  });
+
+  it('creates a stable internal account identifier from a normalized number', () => {
+    expect(phoneAccountEmail('+962791234567')).toBe('p962791234567@accounts.rafeeq.app');
   });
 });

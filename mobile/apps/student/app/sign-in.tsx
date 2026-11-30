@@ -14,7 +14,11 @@ import {
 import { router } from 'expo-router';
 import { AppSurface, palette } from '../components/AppSurface';
 import { useLocale } from '../lib/locale';
-import { normalizeStudentPhone, type SupportedCountry } from '../lib/profile-input';
+import {
+  normalizeStudentPhone,
+  phoneAccountEmail,
+  type SupportedCountry,
+} from '../lib/profile-input';
 import { supabase } from '../lib/supabase';
 
 type Country = SupportedCountry;
@@ -62,7 +66,6 @@ export default function SignInScreen() {
             phoneHint: country === 'EG' ? '01XXXXXXXXX' : '07XXXXXXXX',
             unavailable: 'الخدمة غير متاحة مؤقتًا. أعد المحاولة بعد قليل.',
             invalid: 'تحقق من الاسم ورقم الهاتف وكلمة المرور. كلمة المرور 8 أحرف على الأقل.',
-            confirmationNeeded: 'هذا الرقم يحتاج تأكيدًا قبل أول دخول. أكمل التحقق ثم سجّل الدخول.',
             failure: 'تعذر إتمام العملية. تحقق من البيانات وحاول مجددًا.',
             privacy: 'بياناتك محفوظة بأمان، وتبقى خطتك وتقدمك معك على أي هاتف.',
           }
@@ -83,8 +86,6 @@ export default function SignInScreen() {
             unavailable: 'The service is temporarily unavailable. Please try again shortly.',
             invalid:
               'Check your name, phone number, and password. Passwords need at least 8 characters.',
-            confirmationNeeded:
-              'This phone number needs confirmation before the first sign-in. Complete verification, then sign in.',
             failure: 'We could not complete that request. Check your details and try again.',
             privacy:
               'Your details are stored securely, so your plan and progress stay with you on every phone.',
@@ -103,19 +104,20 @@ export default function SignInScreen() {
       setMessage(copy.invalid);
       return;
     }
+    const accountEmail = phoneAccountEmail(phoneE164);
 
     setBusy(true);
     setMessage('');
     try {
       if (mode === 'sign-in') {
-        const { error } = await client.auth.signInWithPassword({ phone: phoneE164, password });
+        const { error } = await client.auth.signInWithPassword({ email: accountEmail, password });
         if (error) throw error;
         router.replace('/');
         return;
       }
 
       const { data, error } = await client.auth.signUp({
-        phone: phoneE164,
+        email: accountEmail,
         password,
         options: {
           data: {
@@ -128,12 +130,8 @@ export default function SignInScreen() {
         },
       });
       if (error) throw error;
-      if (data.session) {
-        router.replace('/');
-      } else {
-        setMode('sign-in');
-        setMessage(copy.confirmationNeeded);
-      }
+      if (!data.session) throw new Error('Account session was not created');
+      router.replace('/');
     } catch (error) {
       const detail = error instanceof Error ? error.message.toLowerCase() : '';
       if (detail.includes('invalid login credentials')) {
@@ -147,12 +145,6 @@ export default function SignInScreen() {
           locale === 'ar'
             ? 'هذا الرقم لديه حساب بالفعل. سجّل الدخول بكلمة المرور نفسها.'
             : 'This phone number already has an account. Sign in with the same password.',
-        );
-      } else if (detail.includes('phone provider') || detail.includes('phone signup')) {
-        setMessage(
-          locale === 'ar'
-            ? 'التسجيل برقم الهاتف قيد التجهيز للحظات. أعد المحاولة قريبًا.'
-            : 'Phone registration is being prepared. Please try again shortly.',
         );
       } else {
         setMessage(copy.failure);
