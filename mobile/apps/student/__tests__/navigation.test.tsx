@@ -12,6 +12,7 @@ it('opens the dedicated planner from the home schedule',async()=>{
  await fireEvent.press(home.getByLabelText('فتح جدولي'));
  expect(router.navigate).toHaveBeenCalledWith('/planner');
  const planner=await render(<LocaleProvider><Planner/></LocaleProvider>);
+ await fireEvent.press(planner.getByText('＋  إضافة مهمة جديدة'));
  expect(await planner.findByText('رياضيات')).toBeTruthy();
  expect(planner.getByText('إضافة إلى جدولي')).toBeTruthy();
 });

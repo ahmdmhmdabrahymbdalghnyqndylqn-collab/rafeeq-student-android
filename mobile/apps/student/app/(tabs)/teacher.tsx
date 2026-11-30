@@ -24,6 +24,7 @@ import {
   View,
 } from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { artwork,TitleBar } from '../../components/Premium';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
 import { keyboardInset } from '../../lib/keyboard-inset';
@@ -378,15 +379,8 @@ export default function TeacherScreen() {
     <AppSurface>
       <View ref={rootRef} collapsable={false} onLayout={measureKeyboard} style={styles.flex}>
         <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
-          <View style={styles.head}><Material dark radius={20}/>
-            <Pressable accessibilityRole="button" onPress={()=>router.navigate('/(tabs)')} style={styles.headButton}><Text style={styles.headButtonText}>‹</Text></Pressable>
-            <Image source={require('../../assets/blue/teacher.jpg')} style={styles.icon} />
-            <View style={styles.headCopy}>
-              <Text numberOfLines={1} style={[styles.title, { textAlign }]}>{t('teacher')}</Text>
-              {!keyboardOpen&&<Text numberOfLines={1} style={[styles.hint, { textAlign }]}>{t('teacherHint')}</Text>}
-            </View>
-            <Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.headButton}><Text style={styles.headButtonText}>{locale==='ar'?'المادة':'Subject'}</Text></Pressable>
-          </View>
+          <TitleBar title={t('teacher')} onAction={()=>setOptions(!options)} actionLabel={locale==='ar'?'المادة':'Subject'}/>
+          {!keyboardOpen&&<View style={styles.teacherHero}><Image source={artwork.teacher} style={styles.heroRobot}/><Text style={styles.heroCaption}>{locale==='ar'?'مساعدك في الشرح، الحل، والمذاكرة':'Your companion for lessons, practice and revision'}</Text></View>}
           {options && (
             <GlassPanel style={styles.context}>
               <Text style={[styles.contextLabel, { textAlign }]}>
@@ -424,8 +418,8 @@ export default function TeacherScreen() {
               />
             </GlassPanel>
           )}
-          <GlassPanel style={styles.chat}>
-            {!keyboardOpen && <View style={styles.chatTop}>
+          <View style={styles.chat}>
+            {!keyboardOpen && messages.some(m=>m.role==='assistant') && <View style={styles.chatTop}>
               <View>
                 <Text style={[styles.chatTitle, { textAlign }]}>
                   {locale === 'ar' ? 'محادثة مع المعلم' : 'Chat with your teacher'}
@@ -517,8 +511,8 @@ export default function TeacherScreen() {
                 }
               />
             </View>}
-          </GlassPanel>
-            <View style={styles.composer} testID="teacher-composer-bar">
+          </View>
+            <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="الميكروفون"
@@ -550,7 +544,7 @@ export default function TeacherScreen() {
                 {thinking ? (
                   <ActivityIndicator color={palette.white} />
                 ) : (
-                  <Text style={styles.sendText}>↑</Text>
+                  <><Material dark radius={22}/><Text style={styles.sendText}>➜</Text></>
                 )}
               </Pressable>
             </View>
@@ -591,7 +585,7 @@ function TeacherIntro({ direction, locale }: { direction: 'rtl' | 'ltr'; locale:
   return (
     <View style={styles.assistantMessage}>
       <Image source={require('../../assets/blue/teacher.jpg')} style={styles.avatar} />
-      <View style={styles.assistantBubble}>
+      <View style={styles.assistantBubble}><Material radius={16}/>
         <Text style={[styles.messageName, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
           {locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}
         </Text>
@@ -625,7 +619,7 @@ function MessageBubble({
       {!student ? (
         <Image source={require('../../assets/blue/teacher.jpg')} style={styles.avatar} />
       ) : null}
-      <View style={[student ? styles.studentBubble : styles.assistantBubble]}>
+      <View style={[student ? styles.studentBubble : styles.assistantBubble]}><Material dark={student} radius={16}/>
         <Text style={[styles.messageName, student && styles.studentName, { textAlign: align }]}>
           {student
             ? locale === 'ar'
@@ -688,6 +682,7 @@ function MessageBubble({
 
 const styles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
+  teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:126,height:76,resizeMode:'contain',borderRadius:14},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
   head: { flexDirection:'row',gap:8,alignItems:'center',flexShrink:0,padding:8,borderRadius:20,...sapphire },
   headButton:{minWidth:44,minHeight:42,borderRadius:15,paddingHorizontal:8,backgroundColor:'#FFFFFF24',alignItems:'center',justifyContent:'center'},headButtonText:{color:palette.white,fontWeight:'800',fontSize:13},
@@ -726,24 +721,8 @@ const styles = StyleSheet.create({
     color: palette.ink,
     paddingHorizontal: 12,
   },
-  chat: {
-    flex: 1,
-    minHeight: 0,
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 20,
-    overflow: 'hidden',
-    ...pearlGlass,
-  },
-  chatTop: {
-    flexDirection: 'row',
-    gap: 10,
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-  },
+  chat:{flex:1,minHeight:0},
+  chatTop:{flexDirection:'row',gap:8,justifyContent:'space-between',alignItems:'center',padding:6},
   chatTitle: { color: palette.ink, fontWeight: '800', fontSize: 17 },
   chatHint: { color: palette.muted, marginTop: 3, maxWidth: 260, fontSize: 12, lineHeight: 17 },
   pdf: {
@@ -755,7 +734,7 @@ const styles = StyleSheet.create({
   },
   pdfText: { color: palette.blue, fontWeight: '800', fontSize: 12 },
   threadScroll: { flex: 1, minHeight: 0 },
-  thread: { padding: 14, gap: 14 },
+  thread: { padding: 5, gap: 12 },
   assistantMessage: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', maxWidth: '94%' },
   studentMessage: { alignSelf: 'flex-end', maxWidth: '84%' },
   studentMessageReverse: { flexDirection: 'row-reverse' },
@@ -773,7 +752,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderTopRightRadius: 4,
     padding: 11,
-    backgroundColor: palette.navy,
+    ...sapphire,
   },
   messageName: { color: palette.blue, fontSize: 12, fontWeight: '800', marginBottom: 4 },
   studentName: { color: '#DCEBFC' },
