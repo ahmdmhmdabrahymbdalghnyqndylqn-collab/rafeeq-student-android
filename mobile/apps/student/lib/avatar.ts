@@ -5,7 +5,7 @@ import {supabase} from './supabase';
 export function useAvatar() {
   const {session}=useAuth();
   const id=session?.user.id;
-  const revision=session?.user.user_metadata.avatar_revision;
+  const revision=session?.user.user_metadata?.avatar_revision;
   const [avatar,setAvatar]=useState<{id:string;uri:string}>();
   useEffect(()=>{
     let active=true;

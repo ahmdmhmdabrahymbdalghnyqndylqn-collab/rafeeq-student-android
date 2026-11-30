@@ -3,13 +3,13 @@
     "name": "Rafeeq",
     "slug": "rafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.4",
+    "version": "1.2.5",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/blue/icon.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 8,
+      "versionCode": 9,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/blue/icon.png",
