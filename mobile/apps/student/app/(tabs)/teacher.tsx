@@ -27,6 +27,7 @@ import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from 
 import { artwork,TitleBar } from '../../components/Premium';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
+import { examLines,teacherPrompt } from '../../lib/exam-colors';
 import { keyboardInset } from '../../lib/keyboard-inset';
 import { requestedExamCount, examBatchPrompt, examPairs, uniquePairs, formatExam, type ExamPair } from '../../lib/long-exam';
 
@@ -104,6 +105,8 @@ export default function TeacherScreen() {
   const { session } = useAuth();
   const historyKey = session ? 'rafeeq.chat.' + session.user.id : '';
   const [loaded, setLoaded] = useState('');
+  const languageRef=useRef(locale);
+  useEffect(()=>{languageRef.current=locale;},[locale]);
   useEffect(() => {
     let active = true;
     if (historyKey)
@@ -115,7 +118,7 @@ export default function TeacherScreen() {
           }
         })
         .catch(() => {
-          if (active) setError('تعذر فتح سجل المحادثة');
+          if (active) setError(languageRef.current==='ar'?'تعذر فتح سجل المحادثة':'Could not open chat history');
         });
     return () => {
       active = false;
@@ -124,7 +127,7 @@ export default function TeacherScreen() {
   useEffect(() => {
     if (historyKey && loaded === historyKey)
       void AsyncStorage.setItem(historyKey, JSON.stringify(messages)).catch(() =>
-        setError('تعذر حفظ المحادثة'),
+        setError(languageRef.current==='ar'?'تعذر حفظ المحادثة':'Could not save chat history'),
       );
   }, [historyKey, loaded, messages]);
   const [thinking, setThinking] = useState(false);
@@ -262,7 +265,8 @@ export default function TeacherScreen() {
           const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
           try {
             const wanted = Math.min(3, count - pairs.length);
-            const prompt = longExam ? examBatchPrompt(question, wanted, pairs.length+1, pairs, locale) : question;
+            const rawPrompt=longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
+            const prompt=teacherPrompt(rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
             if(longExam) setExamProgress(pairs.length + ' / ' + count);
             const response = await fetch(`${TEACHER_API_URL}/chat`, {
               method: 'POST',
@@ -270,7 +274,7 @@ export default function TeacherScreen() {
                 'content-type': 'application/json',
                 Authorization: 'Bearer ' + (session?.access_token ?? ''),
               },
-              body: JSON.stringify({ message: prompt, subject, unit: unit.trim(), history }),
+              body: JSON.stringify({ message: prompt, subject, unit: unit.trim(), history, locale }),
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
@@ -461,7 +465,7 @@ export default function TeacherScreen() {
               {thinking && (
                 <View style={styles.thinking}>
                   <Image
-                    source={require('../../assets/blue/teacher.jpg')}
+                    source={artwork.teacher}
                     style={styles.thinkingIcon}
                   />
                   <ActivityIndicator color={palette.blue} />
@@ -629,23 +633,7 @@ function MessageBubble({
               ? 'المعلم الخاص'
               : 'Private Teacher'}
         </Text>
-        <Text style={[styles.messageText, student && styles.studentText, { textAlign: align }]}>
-          {student
-            ? message.content
-            : message.content.split('\n').map((line, i) => (
-                <Text
-                  key={i}
-                  style={{
-                    color: /^(?:[*#\s]*(?:الإجابة|الجواب|إجابة|Answer|A:))/iu.test(line)
-                      ? '#805509'
-                      : '#193D75',
-                  }}
-                >
-                  {line}
-                  {'\n'}
-                </Text>
-              ))}
-        </Text>
+        {student?<Text style={[styles.messageText,styles.studentText,{textAlign:align}]}>{message.content}</Text>:<View style={styles.examLines}>{examLines(message.content).map((line,i)=>line.text?<View key={i} style={line.kind==='answer'?styles.answerLine:line.kind==='option'?styles.choiceLine:line.kind==='question'?styles.questionLine:undefined}><Text style={[styles.messageText,{textAlign:align},line.kind==='question'?styles.questionInk:line.kind==='option'?styles.choiceInk:line.kind==='answer'?styles.answerInk:null]}>{line.text}</Text></View>:<View key={i} style={{height:5}}/>)}</View>}
         {!student && (
           <Pressable
             accessibilityRole="button"
@@ -682,6 +670,7 @@ function MessageBubble({
 
 const styles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
+  examLines:{gap:4},questionLine:{paddingTop:7,paddingBottom:3,borderTopWidth:1,borderTopColor:'#D0DDF0'},choiceLine:{backgroundColor:'#F6FAFFB0',borderRadius:8,paddingHorizontal:7,paddingVertical:3},answerLine:{backgroundColor:'#E0F1E8',borderRadius:9,paddingHorizontal:8,paddingVertical:5,borderWidth:1,borderColor:'#A6D0B7'},questionInk:{color:'#0C1735',fontWeight:'900'},choiceInk:{color:'#20559C',fontWeight:'600'},answerInk:{color:'#17603D',fontWeight:'800'},
   teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:126,height:76,resizeMode:'contain',borderRadius:14},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
   head: { flexDirection:'row',gap:8,alignItems:'center',flexShrink:0,padding:8,borderRadius:20,...sapphire },

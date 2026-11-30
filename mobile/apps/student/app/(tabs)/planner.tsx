@@ -65,20 +65,20 @@ export default function PlannerScreen() {
 
   const toggleTask = useCallback(async (task: StudyTask) => {
     const changed = { ...task, completed: !task.completed };
-    try { await updateTask(changed); } catch { setNotice('تعذر تحديث الجلسة'); return; }
+    try { await updateTask(changed); } catch { setNotice(locale==='ar'?'تعذر تحديث الجلسة':'Could not update session'); return; }
     if (changed.completed) await removeReminder(task);
     const next = tasks.map((current) => current.id === task.id ? changed : current);
 
     setTasks(next);
-  }, [tasks]);
+  }, [tasks,locale]);
 
   const deleteTask = useCallback(async (task: StudyTask) => {
-    try { await updateTask(task,true); } catch { setNotice('تعذر حذف الجلسة'); return; }
+    try { await updateTask(task,true); } catch { setNotice(locale==='ar'?'تعذر حذف الجلسة':'Could not delete session'); return; }
     await removeReminder(task);
     const next = tasks.filter((current) => current.id !== task.id);
 
     setTasks(next);
-  }, [tasks]);
+  }, [tasks,locale]);
 
   const dayKey=(value:string)=>{const d=new Date(value);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
   const weekEnd=new Date(selectedDay+'T12:00:00');weekEnd.setDate(weekEnd.getDate()+6);

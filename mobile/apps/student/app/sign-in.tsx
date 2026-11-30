@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Material, GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
+import {Pill} from '../components/Premium';
 import { useLocale } from '../lib/locale';
 import {
   normalizeStudentPhone,
@@ -37,7 +38,7 @@ const trackCopy: Record<Track, { ar: string; en: string }> = {
 };
 
 export default function SignInScreen() {
-  const { direction, locale } = useLocale();
+  const { direction, locale,setLocale } = useLocale();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -161,7 +162,7 @@ export default function SignInScreen() {
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-          <View style={styles.newAuthHero}><Image source={require('../assets/blue/icon.png')} style={styles.newLogo}/><Text style={styles.newBrand}>رفيق</Text><Text style={styles.newEnglish}>Rafeeq</Text><Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View>
+          <View style={styles.newAuthHero}><Image source={require('../assets/blue/icon.png')} style={styles.newLogo}/><Text style={styles.newBrand}>{locale==='ar'?'رفيق':'Rafeeq'}</Text>{locale==='ar'&&<Text style={styles.newEnglish}>Rafeeq</Text>}<Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View><View style={{flexDirection:'row',gap:8}}><Pill label="العربية" active={locale==='ar'} onPress={()=>void setLocale('ar')}/><Pill label="English" active={locale==='en'} onPress={()=>void setLocale('en')}/></View>
 
           <GlassPanel style={styles.formCard}>
             <View style={styles.heading}>
