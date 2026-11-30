@@ -13,8 +13,8 @@ import {
   ActivityIndicator,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -23,7 +23,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
 import { requestedExamCount, examBatchPrompt, examPairs, uniquePairs, formatExam, type ExamPair } from '../../lib/long-exam';
@@ -150,11 +150,23 @@ export default function TeacherScreen() {
 
   const [options, setOptions] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => {setKeyboardOpen(true);requestAnimationFrame(() => threadRef.current?.scrollToEnd({animated:false}));});
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
-    return () => {show.remove();hide.remove();};
-  }, []);
+  const [keyboardOverlap,setKeyboardOverlap]=useState(0);
+  const rootRef=useRef<View>(null);
+  const keyboardY=useRef<number|null>(null);
+  const {height:windowHeight}=useWindowDimensions();
+  const measureKeyboard=useCallback(()=>{
+    const top=keyboardY.current;
+    if(top===null){setKeyboardOverlap(0);return;}
+    rootRef.current?.measureInWindow((_x,y,_width,height)=>{
+      if(keyboardY.current!==top)return;
+      setKeyboardOverlap(Math.max(0,Math.min(height-96,Math.ceil(y+height-top))));
+    });
+  },[]);
+  useEffect(()=>{const show=Keyboard.addListener(Platform.OS==='ios'?'keyboardWillShow':'keyboardDidShow',event=>{
+    keyboardY.current=event.endCoordinates.screenY;setKeyboardOpen(true);requestAnimationFrame(()=>{measureKeyboard();threadRef.current?.scrollToEnd({animated:false});});
+  });const hide=Keyboard.addListener(Platform.OS==='ios'?'keyboardWillHide':'keyboardDidHide',()=>{keyboardY.current=null;setKeyboardOpen(false);setKeyboardOverlap(0);});
+  return()=>{show.remove();hide.remove();};},[measureKeyboard]);
+  useEffect(()=>{const id=requestAnimationFrame(measureKeyboard);return()=>cancelAnimationFrame(id);},[windowHeight,measureKeyboard]);
   const [listening, setListening] = useState(false);
   const prefix = useRef('');
   useSpeechRecognitionEvent('start', () => setListening(true));
@@ -363,26 +375,16 @@ export default function TeacherScreen() {
 
   return (
     <AppSurface>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={0}
-      >
-        <View style={styles.page}>
-          <View style={styles.head}>
-            <QuickButton
-              label={locale === 'ar' ? 'رجوع' : 'Back'}
-              onPress={() => router.navigate('/(tabs)')}
-            />
+      <View ref={rootRef} collapsable={false} onLayout={measureKeyboard} style={styles.flex}>
+        <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
+          <View style={styles.head}><Material dark radius={20}/>
+            <Pressable accessibilityRole="button" onPress={()=>router.navigate('/(tabs)')} style={styles.headButton}><Text style={styles.headButtonText}>‹</Text></Pressable>
             <Image source={require('../../assets/blue/teacher.jpg')} style={styles.icon} />
             <View style={styles.headCopy}>
-              <Text style={[styles.title, { textAlign }]}>{t('teacher')}</Text>
-              <Text style={[styles.hint, { textAlign }]}>{t('teacherHint')}</Text>
+              <Text numberOfLines={1} style={[styles.title, { textAlign }]}>{t('teacher')}</Text>
+              {!keyboardOpen&&<Text numberOfLines={1} style={[styles.hint, { textAlign }]}>{t('teacherHint')}</Text>}
             </View>
-            <QuickButton
-              label={locale === 'ar' ? 'المادة' : 'Subject'}
-              onPress={() => setOptions(!options)}
-            />
+            <Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.headButton}><Text style={styles.headButtonText}>{locale==='ar'?'المادة':'Subject'}</Text></Pressable>
           </View>
           {options && (
             <GlassPanel style={styles.context}>
@@ -514,7 +516,8 @@ export default function TeacherScreen() {
                 }
               />
             </View>}
-            <View style={styles.composer}>
+          </GlassPanel>
+            <View style={styles.composer} testID="teacher-composer-bar">
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="الميكروفون"
@@ -550,9 +553,8 @@ export default function TeacherScreen() {
                 )}
               </Pressable>
             </View>
-          </GlassPanel>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </AppSurface>
   );
 }
@@ -684,13 +686,14 @@ function MessageBubble({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
+  flex: { flex: 1,minHeight:0 },
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
-  head: { flexDirection: 'row', gap: 7, alignItems: 'center', flexShrink:0 },
-  icon: { width: 56, height: 56 },
-  headCopy: { flex: 1 },
-  title: { color: palette.navy, fontSize: 22, fontWeight: '800' },
-  hint: { color: palette.muted, marginTop: 3, fontSize: 13, lineHeight: 18 },
+  head: { flexDirection:'row',gap:8,alignItems:'center',flexShrink:0,padding:8,borderRadius:20,...sapphire },
+  headButton:{minWidth:44,minHeight:42,borderRadius:15,paddingHorizontal:8,backgroundColor:'#FFFFFF24',alignItems:'center',justifyContent:'center'},headButtonText:{color:palette.white,fontWeight:'800',fontSize:13},
+  icon: { width: 44, height: 44,borderRadius:22 },
+  headCopy: { flex: 1,minWidth:0 },
+  title: { color: palette.white, fontSize: 19, fontWeight: '800' },
+  hint: { color: '#DCE4F7', marginTop: 3, fontSize: 13, lineHeight: 18 },
   status: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -815,16 +818,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     alignItems: 'flex-end',
-    borderTopWidth: 1,
-    borderTopColor: palette.border,
-    padding: 8,
+    ...pearlGlass,
+    borderRadius:26,
+    padding: 7,
     flexShrink: 0,
     backgroundColor: '#F5F6FD',
   },
   input: {
     flex: 1,
     minHeight: 43,
-    maxHeight: 100,
+    maxHeight: 84,
     color: palette.ink,
     paddingHorizontal: 10,
     paddingVertical: 9,
@@ -835,7 +838,7 @@ const styles = StyleSheet.create({
   send: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: 22,
     ...sapphire,
     alignItems: 'center',
     justifyContent: 'center',

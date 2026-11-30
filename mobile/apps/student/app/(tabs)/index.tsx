@@ -15,6 +15,7 @@ import * as Notifications from 'expo-notifications';
 import { GlassPanel, GlassPressable, Material, pearlGlass, sapphire, AppSurface } from '../../components/AppSurface';
 import { useLocale } from '../../lib/locale';
 import { useAvatar } from '../../lib/avatar';
+import { useAuth } from '../../lib/auth';
 import { supabase } from '../../lib/supabase';
 import { loadStudyTasks, type StudyTask } from '../../lib/study-plan';
 
@@ -43,6 +44,8 @@ export default function HomeScreen() {
   const { locale } = useLocale(),
     ar = locale === 'ar';
   const avatar = useAvatar();
+  const {session}=useAuth();
+  const studentName=String(session?.user.user_metadata.display_name||'');
   const [menu, setMenu] = useState(false),
     [tasks, setTasks] = useState<StudyTask[]>([]),
     [failed, setFailed] = useState(false);
@@ -123,6 +126,7 @@ export default function HomeScreen() {
             ) : null}
             <Text style={s.dots}>•••</Text>
           </Pressable>
+          {studentName&&<Text style={s.heroName}>{ar?'مرحبًا، ':'Welcome, '}{studentName.split(' ')[0]}</Text>}
         </ImageBackground>
         <GlassPanel style={s.glass}>
           <Text style={s.heading}>{ar ? 'رحلة نجاحك' : 'Your progress'}</Text>
@@ -138,12 +142,13 @@ export default function HomeScreen() {
               })}
               <Text style={s.percent}>{percent}%</Text>
             </View>
-            {[
-              [done.length, ar ? 'مهام مكتملة' : 'Completed'],
-              [Math.round(seconds / 60), ar ? 'دقائق دراسة' : 'Study minutes'],
-              [streak, ar ? 'أيام متتالية' : 'Day streak'],
-            ].map(([v, label]) => (
+            {([
+              [done.length, ar ? 'مهام مكتملة' : 'Completed',require('../../assets/branding/glass/trophy.jpg')],
+              [Math.round(seconds / 60), ar ? 'دقائق دراسة' : 'Study minutes',require('../../assets/branding/glass/clock.jpg')],
+              [streak, ar ? 'أيام متتالية' : 'Day streak',null],
+            ] as const).map(([v, label, statIcon]) => (
               <View style={s.stat} key={label}>
+                {statIcon?<Image source={statIcon} style={s.statIcon}/>:<Text style={s.fire}>✦</Text>}
                 <Text style={s.num}>{v}</Text>
                 <Text style={s.caption}>{label}</Text>
               </View>
@@ -246,6 +251,7 @@ export default function HomeScreen() {
 const s = StyleSheet.create({
   page: { backgroundColor: 'transparent', paddingBottom: 12, gap: 9 },
   hero: { width: '100%', aspectRatio: 708 / 463 },
+  heroName:{position:'absolute',bottom:12,left:12,right:12,textAlign:'center',fontSize:18,fontWeight:'900',color:'#08152F',textShadowColor:'#FFFFFF',textShadowRadius:5},statIcon:{width:28,height:28,resizeMode:'contain',borderRadius:8},fire:{fontSize:25,color:'#AD7935'},
   bell: { position: 'absolute', left: '3%', top: '7%', width: '18%', height: '30%' },
   menu: {
     position: 'absolute',
@@ -297,7 +303,7 @@ const s = StyleSheet.create({
   arcRotate: { position: 'absolute', width: 94, height: 94 },
   arc: { position: 'absolute', width: 47, height: 94, borderColor: '#38CBFF', borderWidth: 6, borderTopLeftRadius: 47, borderBottomLeftRadius: 47, borderRightWidth: 0 },
   percent: { color: 'white', fontSize: 21, fontWeight: '900' },
-  stat: { flex: 1, alignItems: 'center' },
+  stat: { flex: 1, alignItems: 'center',gap:3 },
   num: { color: '#182D55', fontSize: 21, fontWeight: '900' },
   caption: { color: '#304466', fontSize: 12, textAlign: 'center' },
   link: { color: '#214879', fontWeight: '700' },
