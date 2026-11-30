@@ -3,17 +3,17 @@
     "name": "Rafeeq",
     "slug": "rafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/branding/v2/rafeeq-green-logo-v3.png",
+    "icon": "./assets/blue/icon.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 3,
+      "versionCode": 4,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/branding/v2/rafeeq-green-logo-v3.png",
-        "backgroundColor": "#063C36"
+        "foregroundImage": "./assets/blue/icon.png",
+        "backgroundColor": "#E4EAFA"
       }
     },
     "plugins": [
@@ -23,11 +23,12 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/branding/v2/rafeeq-green-logo-v3.png",
+          "icon": "./assets/blue/icon.png",
           "color": "#0B9F7A",
           "defaultChannel": "study-reminders"
         }
-      ]
+      ],
+      "expo-speech-recognition"
     ],
     "experiments": {
       "typedRoutes": true

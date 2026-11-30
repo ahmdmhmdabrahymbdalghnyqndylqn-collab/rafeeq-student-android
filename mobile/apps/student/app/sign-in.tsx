@@ -163,14 +163,14 @@ export default function SignInScreen() {
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
           <View style={styles.authHero}>
             <Image
-              source={require('../assets/branding/v2/rafeeq-hero-v2.png')}
+              source={require('../assets/blue/books.jpg')}
               style={styles.heroImage}
             />
             <View style={styles.heroShade} />
             <View style={styles.heroContent}>
               <View style={styles.brand}>
                 <Image
-                  source={require('../assets/branding/v2/rafeeq-green-logo-v3.png')}
+                  source={require('../assets/blue/icon.png')}
                   style={styles.logo}
                 />
                 <View>
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   logo: { width: 49, height: 49, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.94)' },
   wordmark: { fontSize: 25, color: palette.white, fontWeight: '900', letterSpacing: -0.4 },
-  brandTagline: { color: '#D4FFF0', fontSize: 11, fontWeight: '700', marginTop: -2 },
+  brandTagline: { color: '#D7E1FC', fontSize: 11, fontWeight: '700', marginTop: -2 },
   heroTitle: {
     color: palette.white,
     fontSize: 27,
@@ -371,12 +371,12 @@ const styles = StyleSheet.create({
     lineHeight: 35,
     maxWidth: '78%',
   },
-  heroSubtitle: { color: '#D4FFF0', fontSize: 13, lineHeight: 20, maxWidth: '75%' },
+  heroSubtitle: { color: '#D7E1FC', fontSize: 13, lineHeight: 20, maxWidth: '75%' },
   formCard: {
     backgroundColor: palette.white,
     borderRadius: 28,
     borderWidth: 1,
-    borderColor: '#E4F1EB',
+    borderColor: '#E4E7F1',
     padding: 18,
     gap: 13,
     shadowColor: palette.forest,
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.border,
-    backgroundColor: '#F8FCFA',
+    backgroundColor: '#F8F9FC',
     color: palette.ink,
     paddingHorizontal: 15,
     fontSize: 16,
