@@ -220,17 +220,6 @@ export default function SignInScreen() {
                   textAlign={textAlign}
                   autoComplete="name"
                 />
-                <Text style={[styles.label, { textAlign }]}>{copy.country}</Text>
-                <View style={styles.choiceRow}>
-                  {(['EG', 'JO'] as const).map((value) => (
-                    <Choice
-                      key={value}
-                      active={country === value}
-                      label={countryCopy[value][locale]}
-                      onPress={() => setCountry(value)}
-                    />
-                  ))}
-                </View>
                 <Text style={[styles.label, { textAlign }]}>{copy.track}</Text>
                 <View style={styles.choiceRow}>
                   {(['scientific', 'literary', 'math'] as const).map((value) => (
@@ -245,6 +234,17 @@ export default function SignInScreen() {
               </>
             ) : null}
 
+            <Text style={[styles.label, { textAlign }]}>{copy.country}</Text>
+            <View style={styles.choiceRow}>
+              {(['EG', 'JO'] as const).map((value) => (
+                <Choice
+                  key={value}
+                  active={country === value}
+                  label={countryCopy[value][locale]}
+                  onPress={() => setCountry(value)}
+                />
+              ))}
+            </View>
             <Field
               label={copy.phone}
               value={phone}
@@ -450,4 +450,3 @@ const styles = StyleSheet.create({
   switchText: { color: palette.muted },
   switchAction: { color: palette.blue, fontWeight: '900' },
 });
-
