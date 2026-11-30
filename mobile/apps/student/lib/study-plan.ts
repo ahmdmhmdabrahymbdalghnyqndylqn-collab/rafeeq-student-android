@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 
 import { supabase } from './supabase';
+import { DeviceEventEmitter, Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 const CHANNEL_ID = 'study-reminders';
 
@@ -37,6 +38,7 @@ export async function updateTask(task: StudyTask, remove = false) {
   const query=remove ? client.from('study_tasks').delete() : client.from('study_tasks').update({status:task.completed?'completed':'planned'});
   const {error}=await query.eq('id',task.id).eq('user_id',user).select('id').single();
   if(error) throw error;
+  DeviceEventEmitter.emit('rafeeq.tasks.changed');
 }
 
 export async function createStudyTask(input: NewStudyTask, studentName?: string): Promise<StudyTask> {
@@ -46,6 +48,7 @@ export async function createStudyTask(input: NewStudyTask, studentName?: string)
   if(error) throw error;
   const reminderId = await scheduleReminder(task, studentName).catch(() => undefined);
   if(reminderId) await AsyncStorage.setItem('reminder.'+user+'.'+task.id,reminderId);
+  DeviceEventEmitter.emit('rafeeq.tasks.changed');
   return reminderId ? { ...task, reminderId } : task;
 }
 
@@ -55,9 +58,9 @@ export async function removeReminder(task: StudyTask): Promise<void> {
 
 async function scheduleReminder(task: StudyTask, studentName?: string): Promise<string | undefined> {
   const start = new Date(task.startsAt);
-  if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now() + 30_000) return undefined;
-  if (process.env.EXPO_OS === 'android') {
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, { name: 'Study reminders', importance: AndroidImportance.HIGH, vibrationPattern: [0, 200, 150, 200], lightColor: '#0D6FEA' });
+  if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now()) return undefined;
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(CHANNEL_ID, { name: 'Study reminders', importance: AndroidImportance.HIGH, vibrationPattern: [0, 200, 150, 200], lightColor: '#0B9F7A', sound:'default' });
   }
   const existing = await Notifications.getPermissionsAsync();
   const permission = existing.granted ? existing : await Notifications.requestPermissionsAsync();

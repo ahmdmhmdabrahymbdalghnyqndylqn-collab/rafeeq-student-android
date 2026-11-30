@@ -44,7 +44,7 @@ export default function CompleteProfileScreen() {
     const effectiveName = name.trim() || fallbackName.trim();
     if (effectiveName.length < 2 || !phoneE164) { setMessage(copy.invalid); return; }
     setBusy(true); setMessage('');
-    const { error } = await client.from('profiles').upsert({ id: session.user.id, display_name: effectiveName, country_code: country, study_track: track, phone_e164: phoneE164, preferred_locale: locale }, {onConflict: 'id'});
+    const { error } = await client.from('profiles').update({ display_name: effectiveName, country_code: country, study_track: track, phone_e164: phoneE164, preferred_locale: locale }).eq('id',session.user.id).select('id').single();
     if (error) setMessage(error.message);
     else { await refreshProfile(); router.replace('/'); }
     setBusy(false);

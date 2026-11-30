@@ -1,5 +1,7 @@
+import {useAvatar} from '../../lib/avatar';
 import { router } from 'expo-router';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { DeviceEventEmitter, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppSurface, palette } from '../../components/AppSurface';
 import { useAuth } from '../../lib/auth';
@@ -7,6 +9,12 @@ import { useLocale } from '../../lib/locale';
 import { loadStudyTasks, type StudyTask } from '../../lib/study-plan';
 import { supabase } from '../../lib/supabase';
 
+const art = {
+  planner: require('../../assets/branding/glass/planner.jpg'),
+  teacher: require('../../assets/branding/glass/teacher.jpg'),
+  competition: require('../../assets/branding/glass/competition.jpg'),
+  library: require('../../assets/branding/glass/library.jpg'),
+};
 function taskTime(value: string, locale: 'ar' | 'en') {
   return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
     weekday: 'short',
@@ -38,36 +46,42 @@ function nameFrom(
 export default function HomeScreen() {
   const { direction, locale, setLocale, t } = useLocale();
   const { session } = useAuth();
+  const [now,setNow]=useState(Date.now);
   const [tasks, setTasks] = useState<StudyTask[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const isArabic = locale === 'ar';
   const textAlign = direction === 'rtl' ? 'right' : 'left';
+  const avatar=useAvatar();
   const name = nameFrom(session?.user);
 
-  const refresh = useCallback(async () => setTasks(await loadStudyTasks().catch(() => [])), []);
+  const refresh = useCallback(async () => {setNow(Date.now());setTasks(await loadStudyTasks().catch(() => []));}, []);
   useEffect(() => {
     const timer = setTimeout(() => {
       void refresh();
     }, 0);
-    return () => clearTimeout(timer);
+    const sub=DeviceEventEmitter.addListener('rafeeq.tasks.changed',refresh);
+    return () => {clearTimeout(timer);sub.remove();};
   }, [refresh]);
 
   const upcoming = useMemo(
     () =>
       tasks
-        .filter((task) => !task.completed && Date.parse(task.endsAt) > Date.now())
+        .filter((task) => !task.completed && Date.parse(task.endsAt) > now)
         .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())[0],
-    [tasks],
+    [tasks,now],
   );
-  const completed = useMemo(() => tasks.filter((task) => task.completed).length, [tasks]);
-  const progress = Math.round((completed / Math.max(tasks.length, 1)) * 100);
+  const todayTasks=tasks.filter(task=>new Date(task.startsAt).toDateString()===new Date(now).toDateString());
+  const completed=todayTasks.filter(task=>task.completed).length;
+  const progress = Math.round((completed / Math.max(todayTasks.length, 1)) * 100);
   const reverse = direction === 'rtl' ? 'row-reverse' : 'row';
 
   const signOut = useCallback(async () => {
     if (!supabase || signingOut) return;
     setSigningOut(true);
-    await supabase.auth.signOut();
+    const {error}=await supabase.auth.signOut();
+    if(error){setSigningOut(false);return;}
+    await Notifications.cancelAllScheduledNotificationsAsync().catch(()=>undefined);
     setSigningOut(false);
     router.replace('/sign-in');
   }, [signingOut]);
@@ -97,7 +111,7 @@ export default function HomeScreen() {
       label: isArabic ? 'المنافسة' : 'Competition',
       path: '/competition' as const,
     },
-  ];
+  ] as const;
 
   return (
     <AppSurface>
@@ -134,7 +148,7 @@ export default function HomeScreen() {
             onPress={() => setMenuOpen((open) => !open)}
             style={styles.menuButton}
           >
-             {session?.user.user_metadata?.avatar_url ? <Image source={{uri:String(session.user.user_metadata.avatar_url)}} style={{width:43,height:43,borderRadius:22}}/> : null}<Text style={[styles.menuDots,session?.user.user_metadata?.avatar_url ? {position:'absolute',bottom:0,backgroundColor:palette.forest,borderRadius:6}:null]}>•••</Text>
+             {avatar ? <Image source={{uri:avatar}} style={{width:43,height:43,borderRadius:22}}/> : null}<Text style={[styles.menuDots,avatar ? {position:'absolute',bottom:0,backgroundColor:palette.forest,borderRadius:6}:null]}>•••</Text>
           </Pressable>
         </View>
 
@@ -208,14 +222,7 @@ export default function HomeScreen() {
             <Text style={[styles.heroTitle, { textAlign }]}>
               {isArabic ? 'مع رفيق.. نحو مستقبل أفضل' : 'A better future with Rafeeq'}
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.navigate('/planner')}
-              style={styles.heroCta}
-            >
-              <Text style={styles.heroCtaText}>{isArabic ? 'نظّم وقتك' : 'Organize your time'}</Text>
-              <Text style={styles.heroCtaArrow}>{direction === 'rtl' ? '‹' : '›'}</Text>
-            </Pressable>
+
           </View>
         </View>
 
@@ -232,7 +239,7 @@ export default function HomeScreen() {
             ]}
           >
             <View style={styles.topBadge}>
-              <Text style={styles.topBadgeText}>🏆</Text>
+              <Image source={require('../../assets/branding/glass/trophy.jpg')} style={{width:47,height:36,borderRadius:9}}/>
             </View>
             <Text style={[styles.progressTitle, { textAlign }]}>
               {isArabic ? 'أنت في طريق التفوق' : 'You are on the path to excellence'}
@@ -255,7 +262,7 @@ export default function HomeScreen() {
               style={styles.shortcut}
             >
               <View style={styles.shortcutMark}>
-                <Text style={styles.shortcutMarkText}>{action.mark}</Text>
+                <Image source={art[action.key]} style={{width:52,height:44,borderRadius:10}}/>
               </View>
               <Text style={styles.shortcutText} numberOfLines={2}>
                 {action.label}
@@ -282,7 +289,7 @@ export default function HomeScreen() {
           style={[styles.upcomingCard, { flexDirection: reverse }]}
         >
           <View style={styles.clockPanel}>
-            <Text style={styles.clockGlyph}>⏰</Text>
+            <Image source={require('../../assets/branding/glass/clock.jpg')} style={{width:77,height:60,borderRadius:14}}/>
           </View>
           <View
             style={[
@@ -341,10 +348,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 8,
     paddingBottom: 38,
-    gap: 18,
+    gap: 12,
     backgroundColor: 'transparent',
   },
-  topBar: { minHeight: 62, alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  topBar: { backgroundColor:'#06443C', marginHorizontal:-18,paddingHorizontal:18, marginTop:-8,marginBottom:-12,minHeight: 74, alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   notification: {
     width: 47,
     height: 47,
@@ -374,8 +381,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   brandMark: { width: 45, height: 45, borderRadius: 13 },
-  wordmark: { color: palette.forest, fontWeight: '900', fontSize: 21, letterSpacing: -0.5 },
-  tagline: { color: palette.muted, fontSize: 10, fontWeight: '700', marginTop: -2 },
+  wordmark: { color: palette.white, fontWeight: '900', fontSize: 21, letterSpacing: -0.5 },
+  tagline: { color: '#D1F4DF', fontSize: 10, fontWeight: '700', marginTop: -2 },
   menuButton: {
     width: 47,
     height: 47,
@@ -427,7 +434,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF9F9',
   },
   signOutText: { color: '#A34242', fontWeight: '900' },
-  hero: { minHeight: 282, borderRadius: 30, overflow: 'hidden', backgroundColor: palette.forest },
+  hero: { marginHorizontal:-18, minHeight: 195, borderRadius: 0, overflow: 'hidden', backgroundColor: palette.forest },
   heroImage: { position: 'absolute', width: '100%', height: '100%' },
   heroShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 33, 29, 0.20)' },
   heroCopy: { flex: 1, justifyContent: 'center', padding: 23, paddingTop: 33, maxWidth: '76%' },
@@ -448,7 +455,7 @@ const styles = StyleSheet.create({
   progressCard: {
     backgroundColor: 'rgba(249,255,253,0.81)',
     borderRadius: 28,
-    minHeight: 166,
+    minHeight: 125,
     padding: 18,
     alignItems: 'center',
     gap: 18,
@@ -503,7 +510,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(249,255,253,0.81)',
     borderRadius: 21,
     flex: 1,
-    minHeight: 113,
+    minHeight: 83,
     paddingVertical: 13,
     paddingHorizontal: 6,
     alignItems: 'center',

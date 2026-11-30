@@ -46,6 +46,7 @@ export default function TeacherScreen() {
   const [subjects, setSubjects] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [error, setError] = useState('');
   const {session} = useAuth();
   const historyKey = session ? 'rafeeq.chat.'+session.user.id : '';
   const [loaded,setLoaded] = useState('');
@@ -60,7 +61,7 @@ export default function TeacherScreen() {
     if(historyKey && loaded===historyKey) void AsyncStorage.setItem(historyKey,JSON.stringify(messages)).catch(() => setError('تعذر حفظ المحادثة'));
   },[historyKey,loaded,messages]);
   const [thinking, setThinking] = useState(false);
-  const [error, setError] = useState('');
+
   const threadRef = useRef<ScrollViewInstance>(null);
   const textAlign = direction === 'rtl' ? 'right' : 'left';
 
