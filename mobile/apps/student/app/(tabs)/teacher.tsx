@@ -527,9 +527,7 @@ export default function TeacherScreen() {
                 accessibilityLabel={t('teacher')}
                 value={input}
                 onChangeText={setInput}
-                onFocus={() =>
-                  requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }))
-                }
+                onFocus={() => {setOptions(false);requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));}}
                 placeholder={t('askTeacher')}
                 placeholderTextColor={palette.muted}
                 editable={!thinking}

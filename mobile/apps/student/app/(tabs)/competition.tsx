@@ -528,8 +528,8 @@ function MatchSetup({
     <>
       <Text style={[styles.intro, { textAlign }]}>
         {locale === 'ar'
-          ? 'اختر منافسة في مادة محددة أو في جميع المواد. في مادة واحدة، يمكن مطابقة طالب من مصر أو الأردن في نفس المادة والصعوبة وعدد الأسئلة. جميع المواد تتطلب نفس البلد والمسار.'
-          : 'Choose a subject or all subjects. One-subject challenges match the same subject, difficulty and count across Egypt and Jordan. All subjects require the same country and track.'}
+          ? 'اختر منافسة في مادة محددة أو في جميع المواد. في مادة واحدة، يمكن مطابقة طالب من مصر أو الأردن في نفس المادة والمسار والصعوبة وعدد الأسئلة. جميع المواد تتطلب نفس البلد والمسار.'
+          : 'Choose a subject or all subjects. One-subject challenges match the same subject, track, difficulty and count across Egypt and Jordan. All subjects require the same country and track.'}
       </Text>
       <GlassPanel style={styles.form}>
         <Text style={[styles.label, { textAlign }]}>

@@ -61,7 +61,45 @@ jobs:
             adb shell cmd package resolve-activity --brief com.rafeeq.student | grep -q 'com.rafeeq.student'
             adb shell monkey -p com.rafeeq.student -c android.intent.category.LAUNCHER 1
             sleep 5
-            adb shell pidof com.rafeeq.student | grep -Eq '^[0-9]+$'
+            adb shell pidof com.rafeeq.student | grep -Eq '^[0-9]+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafeeq-launch-evidence
+          path: qa-screenshots/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  publish-apk:
+    name: Publish installable APK
+    needs: build-android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: release
+      - name: Update stable APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv release/app-release.apk release/Rafeeq.apk
+          if gh release view apk-3 --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload apk-3 release/Rafeeq.apk --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create apk-3 release/Rafeeq.apk --title "Rafeeq Android APK" --notes "Latest tested Android build." --repo "$GITHUB_REPOSITORY"
+          fi
+
+            mkdir -p "$GITHUB_WORKSPACE/qa-screenshots"
+            adb exec-out screencap -p > "$GITHUB_WORKSPACE/qa-screenshots/launch.png"
+            adb shell uiautomator dump /sdcard/rafeeq-ui.xml
+            adb pull /sdcard/rafeeq-ui.xml "$GITHUB_WORKSPACE/qa-screenshots/launch.xml"
       - uses: actions/upload-artifact@v4
         with:
           name: rafeeq-student-apk

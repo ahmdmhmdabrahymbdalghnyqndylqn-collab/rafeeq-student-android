@@ -22,7 +22,7 @@ const glassImage=require('../assets/material/pearl.png');
 const jewelImage=require('../assets/material/sapphire.png');
 const backdrop=require('../assets/material/backdrop.png');
 export function Material({dark=false,radius=20}:{dark?:boolean;radius?:number}) {
- return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill,{borderRadius:radius,overflow:'hidden'}]}><Image source={dark?jewelImage:glassImage} resizeMode="stretch" style={StyleSheet.absoluteFill} accessible={false}/></View>;
+ return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill,{borderRadius:radius,overflow:'hidden'}]}><Image source={dark?jewelImage:glassImage} resizeMode="stretch" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} accessible={false}/></View>;
 }
 export function GlassPanel({children,style,...props}:ViewProps) {
  const radius=StyleSheet.flatten(style)?.borderRadius;
@@ -33,6 +33,6 @@ export function GlassPressable({children,style,...props}:PressableProps) {
 }
 export function AppSurface({children,style}:{children:ReactNode;style?:ViewStyle}) {
  const {direction}=useLocale();
- return <SafeAreaView style={[styles.safe,{direction},style]}><View style={styles.page}><Image source={backdrop} resizeMode="stretch" style={StyleSheet.absoluteFill} accessible={false}/>{children}</View></SafeAreaView>;
+ return <SafeAreaView style={[styles.safe,{direction},style]}><View style={styles.page}><Image source={backdrop} resizeMode="stretch" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} accessible={false}/>{children}</View></SafeAreaView>;
 }
 const styles=StyleSheet.create({safe:{flex:1,backgroundColor:palette.cream},page:{flex:1,minHeight:0,backgroundColor:palette.cream}});
