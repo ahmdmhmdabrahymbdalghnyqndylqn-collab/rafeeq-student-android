@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { AppSurface, palette } from '../components/AppSurface';
+import { pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
 import { useLocale } from '../lib/locale';
 import {
   normalizeStudentPhone,
@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
   },
   heroSubtitle: { color: '#D7E1FC', fontSize: 13, lineHeight: 20, maxWidth: '75%' },
   formCard: {
-    backgroundColor: palette.white,
+    ...pearlGlass,
     borderRadius: 28,
     borderWidth: 1,
     borderColor: '#E4E7F1',
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.border,
-    backgroundColor: '#F8F9FC',
+    ...pearlGlass,
     color: palette.ink,
     paddingHorizontal: 15,
     fontSize: 16,
@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 9,
   },
-  choiceActive: { backgroundColor: palette.blue, borderColor: palette.blue },
+  choiceActive: { ...sapphire, borderColor: palette.blue },
   choiceText: { color: palette.ink, fontWeight: '700' },
   choiceTextActive: { color: palette.white },
   privacy: { color: palette.muted, lineHeight: 18, fontSize: 12, marginTop: -2 },

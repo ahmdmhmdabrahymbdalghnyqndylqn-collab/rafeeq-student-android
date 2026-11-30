@@ -22,7 +22,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { AppSurface, palette } from '../../components/AppSurface';
+import { pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
 
@@ -680,7 +680,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     borderRadius: 99,
-    backgroundColor: '#EAEEF9',
+    ...pearlGlass,
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
@@ -696,13 +696,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 7,
   },
-  subjectChipActive: { backgroundColor: palette.blue, borderColor: palette.blue },
+  subjectChipActive: { ...sapphire, borderColor: palette.blue },
   subjectText: { color: palette.ink, fontSize: 12, fontWeight: '700' },
   subjectTextActive: { color: palette.white },
   unit: {
     minHeight: 42,
     borderRadius: 12,
-    backgroundColor: '#F7FAFF',
+    ...pearlGlass,
     color: palette.ink,
     paddingHorizontal: 12,
   },
@@ -713,7 +713,7 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
     borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: palette.white,
+    ...pearlGlass,
   },
   chatTop: {
     flexDirection: 'row',
@@ -746,7 +746,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderTopLeftRadius: 4,
     padding: 11,
-    backgroundColor: palette.white,
+    ...pearlGlass,
   },
   studentBubble: {
     borderRadius: 14,
@@ -809,7 +809,7 @@ const styles = StyleSheet.create({
     color: palette.ink,
     paddingHorizontal: 10,
     paddingVertical: 9,
-    backgroundColor: '#F7FAFF',
+    ...pearlGlass,
     borderRadius: 14,
     fontSize: 15,
   },
@@ -817,7 +817,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: palette.blue,
+    ...sapphire,
     alignItems: 'center',
     justifyContent: 'center',
   },

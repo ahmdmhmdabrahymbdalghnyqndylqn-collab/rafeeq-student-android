@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { AppSurface } from '../../components/AppSurface';
+import { pearlGlass, sapphire, AppSurface } from '../../components/AppSurface';
 import { useLocale } from '../../lib/locale';
 import { useAvatar } from '../../lib/avatar';
 import { supabase } from '../../lib/supabase';
@@ -128,6 +128,14 @@ export default function HomeScreen() {
           <Text style={s.heading}>{ar ? 'رحلة نجاحك' : 'Your progress'}</Text>
           <View style={s.row}>
             <View style={s.ring}>
+              {[0, 1].map((half) => {
+                const angle = Math.min(180, Math.max(0, percent * 3.6 - half * 180));
+                return <View key={half} pointerEvents="none" style={[s.arcClip, { left: half ? 0 : 37 }]}>
+                  <View style={[s.arcRotate, { left: half ? 0 : -37, transform: [{ rotate: angle + 'deg' }] }]}>
+                    <View style={[s.arc, { left: half ? 37 : 0, transform: [{ scaleX: half ? -1 : 1 }] }]} />
+                  </View>
+                </View>;
+              })}
               <Text style={s.percent}>{percent}%</Text>
             </View>
             {[
@@ -235,7 +243,7 @@ export default function HomeScreen() {
   );
 }
 const s = StyleSheet.create({
-  page: { backgroundColor: '#DCE5F8', paddingBottom: 12, gap: 9 },
+  page: { backgroundColor: 'transparent', paddingBottom: 12, gap: 9 },
   hero: { width: '100%', aspectRatio: 708 / 463 },
   bell: { position: 'absolute', left: '3%', top: '7%', width: '18%', height: '30%' },
   menu: {
@@ -264,7 +272,7 @@ const s = StyleSheet.create({
     padding: 13,
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
-    backgroundColor: 'rgba(245,249,255,0.78)',
+    ...pearlGlass,
     borderRadius: 24,
     elevation: 2,
   },
@@ -279,12 +287,14 @@ const s = StyleSheet.create({
     width: 74,
     height: 74,
     borderRadius: 40,
-    borderWidth: 5,
-    borderColor: '#8CBDEE',
-    backgroundColor: '#213E73',
+    overflow: 'hidden',
+    ...sapphire,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  arcClip: { position: 'absolute', top: 0, width: 37, height: 74, overflow: 'hidden', direction: 'ltr' },
+  arcRotate: { position: 'absolute', width: 74, height: 74 },
+  arc: { position: 'absolute', width: 37, height: 74, borderColor: '#38CBFF', borderWidth: 4, borderTopLeftRadius: 37, borderBottomLeftRadius: 37, borderRightWidth: 0 },
   percent: { color: 'white', fontSize: 21, fontWeight: '900' },
   stat: { flex: 1, alignItems: 'center' },
   num: { color: '#182D55', fontSize: 21, fontWeight: '900' },
@@ -307,7 +317,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'white',
     alignItems: 'center',
-    backgroundColor: '#EDF2FF',
+    ...pearlGlass,
     paddingBottom: 7,
     overflow: 'hidden',
   },

@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { AppSurface, palette } from '../../components/AppSurface';
+import { pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { useLocale } from '../../lib/locale';
 import { supabase } from '../../lib/supabase';
 
@@ -879,14 +879,14 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    backgroundColor: '#EAEEF9',
+    ...pearlGlass,
   },
   liveDot: { color: '#1E42A9', fontSize: 10 },
   liveText: { color: '#132C72', fontWeight: '800', fontSize: 12 },
   intro: {
     color: palette.ink,
     lineHeight: 22,
-    backgroundColor: '#F3F8FF',
+    ...pearlGlass,
     borderRadius: 16,
     padding: 14,
   },
@@ -901,11 +901,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  choiceActive: { backgroundColor: palette.blue, borderColor: palette.blue },
+  choiceActive: { ...sapphire, borderColor: palette.blue },
   choiceText: { color: palette.ink, fontWeight: '700', fontSize: 13 },
   choiceTextActive: { color: palette.white },
   start: {
-    backgroundColor: palette.blue,
+    ...sapphire,
     borderRadius: 14,
     alignItems: 'center',
     paddingVertical: 14,
@@ -940,7 +940,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius: 18,
-    backgroundColor: palette.white,
+    ...pearlGlass,
     padding: 14,
     gap: 9,
   },
@@ -952,9 +952,9 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
     borderRadius: 12,
     padding: 11,
-    backgroundColor: '#F9FBFF',
+    ...pearlGlass,
   },
-  optionSelected: { backgroundColor: palette.blue, borderColor: palette.blue },
+  optionSelected: { ...sapphire, borderColor: palette.blue },
   optionText: { color: palette.ink, lineHeight: 19 },
   optionTextSelected: { color: palette.white, fontWeight: '800' },
   submitted: { color: '#142F7C', fontSize: 12, fontWeight: '800' },
@@ -967,7 +967,7 @@ const styles = StyleSheet.create({
   chatTitle: { color: palette.ink, fontWeight: '800', fontSize: 17 },
   chatEmpty: { color: palette.muted, lineHeight: 20 },
   message: {
-    backgroundColor: '#F7FAFF',
+    ...pearlGlass,
     color: palette.ink,
     padding: 10,
     borderRadius: 12,
@@ -978,7 +978,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 43,
     borderRadius: 13,
-    backgroundColor: '#F7FAFF',
+    ...pearlGlass,
     color: palette.ink,
     paddingHorizontal: 11,
   },
@@ -988,12 +988,12 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.blue,
+    ...sapphire,
   },
   sendText: { color: palette.white, fontWeight: '800', fontSize: 23 },
   statusBody: { color: palette.muted, lineHeight: 22 },
   retry: {
-    backgroundColor: palette.blue,
+    ...sapphire,
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 10,

@@ -1,7 +1,7 @@
 import { ActivityIndicator, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
-import { AppSurface, palette } from '../../components/AppSurface';
+import { pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { useAuth } from '../../lib/auth';
 import { useLocale } from '../../lib/locale';
 
@@ -38,7 +38,8 @@ export default function StudentTabsLayout() {
     height: 60 + insets.bottom,
     paddingBottom: Math.max(4, insets.bottom),
     paddingTop: 4,
-    backgroundColor: 'rgba(232,240,255,0.96)',
+    ...pearlGlass,
+    borderRadius: 23,
     borderTopColor: '#FFFFFF',
     direction: 'ltr' as const,
   };
@@ -61,7 +62,7 @@ export default function StudentTabsLayout() {
             title: label,
             tabBarStyle: name === 'teacher' ? { display: 'none' } : bar,
             tabBarIcon: ({ focused }) => (
-              <Image
+              <View style={focused ? { ...sapphire, borderRadius: 20, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: '#FFE4A3' } : undefined}><Image
                 source={icon}
                 style={{
                   width: name === 'index' ? 37 : 25,
@@ -69,7 +70,7 @@ export default function StudentTabsLayout() {
                   borderRadius: 8,
                   opacity: focused ? 1 : 0.82,
                 }}
-              />
+              /></View>
             ),
           }}
         />
