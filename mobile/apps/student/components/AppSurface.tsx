@@ -9,10 +9,10 @@ export const palette = {
  cyan:'#38CBFF', gold:'#AD7935', champagne:'#FFE4A3',
 };
 export const pearlGlass: ViewStyle = {
- backgroundColor:'rgba(245,246,253,0.54)', borderWidth:1,
+ backgroundColor:'rgba(245,246,253,0.42)', borderWidth:1,
  borderTopColor:'#FFFFFF', borderLeftColor:'#FFFFFF', borderRightColor:'#B9C8E5',
- borderBottomColor:'#D6C5A1', borderBottomWidth:2,
- shadowColor:'#587399', shadowOffset:{width:0,height:4}, shadowOpacity:0.19, shadowRadius:8, elevation:2,
+ borderBottomColor:'#E1C48B', borderBottomWidth:2,
+ shadowColor:'#587399', shadowOffset:{width:0,height:4}, shadowOpacity:0.23, shadowRadius:10, elevation:3,
 };
 export const sapphire: ViewStyle = {
  backgroundColor:palette.navy, borderWidth:1, borderTopColor:'#79D8FF', borderLeftColor:'#4C91D5',

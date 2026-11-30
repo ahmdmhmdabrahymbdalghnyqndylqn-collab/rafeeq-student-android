@@ -438,12 +438,12 @@ export default function CompetitionScreen() {
   return (
     <AppSurface>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-        <View style={styles.heading}>
+        <View style={styles.heading}><Material dark radius={22}/>
           <View>
             <Text style={[styles.eyebrow, { textAlign }]}>
               {locale === 'ar' ? 'تحدٍّ مباشر وعادل' : 'Live, fair challenge'}
             </Text>
-            <Text style={[styles.title, { textAlign }]}>{t('competition')}</Text>
+            <Text style={[styles.title, { textAlign,color:palette.white }]}>{t('competition')}</Text>
           </View>
           <GlassPanel style={styles.live}>
             <Text style={styles.liveDot}>●</Text>
@@ -772,7 +772,7 @@ function CompetitionRoom({
     </View>
   );
 }
-function QuestionCard({
+export function QuestionCard({
   answer,
   direction,
   disabled,
@@ -894,8 +894,8 @@ const styles = StyleSheet.create({
   page: { padding: 14, gap: 12, paddingBottom: 36 },
   duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr'},playerCard:{flex:1,alignItems:'center',padding:14,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:palette.gold,fontSize:24,fontWeight:'900'},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
   center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' },
-  heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  eyebrow: { color: palette.muted, fontSize: 13 },
+  heading: { flexDirection:'row',justifyContent:'space-between',alignItems:'center',...sapphire,borderRadius:22,padding:15 },
+  eyebrow: { color: '#DCE4F7', fontSize: 13 },
   title: { color: palette.navy, fontSize: 27, fontWeight: '800' },
   live: {
     flexDirection: 'row',

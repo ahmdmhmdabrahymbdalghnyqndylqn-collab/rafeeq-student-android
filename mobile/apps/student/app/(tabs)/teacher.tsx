@@ -26,6 +26,7 @@ import {
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
+import { keyboardInset } from '../../lib/keyboard-inset';
 import { requestedExamCount, examBatchPrompt, examPairs, uniquePairs, formatExam, type ExamPair } from '../../lib/long-exam';
 
 const TEACHER_API_URL =
@@ -159,7 +160,7 @@ export default function TeacherScreen() {
     if(top===null){setKeyboardOverlap(0);return;}
     rootRef.current?.measureInWindow((_x,y,_width,height)=>{
       if(keyboardY.current!==top)return;
-      setKeyboardOverlap(Math.max(0,Math.min(height-96,Math.ceil(y+height-top))));
+      setKeyboardOverlap(keyboardInset(y,height,top));
     });
   },[]);
   useEffect(()=>{const show=Keyboard.addListener(Platform.OS==='ios'?'keyboardWillShow':'keyboardDidShow',event=>{
