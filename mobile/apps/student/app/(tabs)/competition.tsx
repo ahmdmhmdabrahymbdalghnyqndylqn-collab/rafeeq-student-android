@@ -324,6 +324,17 @@ export default function CompetitionScreen() {
     setBusy(false);
   }, [busy, difficulty, locale, questionCount, scope, subjectId]);
 
+  const leaveWaiting = useCallback(async () => {
+    if (!supabase || !room || busy) return;
+    if (room.status === 'finished' || room.status === 'cancelled') {setRoom(null);setQuestions([]);setAnswers({});setPlayers([]);setMessages([]);return;}
+    if (room.status !== 'waiting') return;
+    setBusy(true);
+    const {data,error}=await supabase.rpc('cancel_waiting_competition',{requested_room_id:room.id});
+    if(error || data!==true) setFeedback(locale==='ar'?'تعذر إلغاء الانتظار. قد تكون المنافسة بدأت بالفعل.':'Could not cancel waiting. The competition may have started.');
+    else {setRoom(null);setQuestions([]);setAnswers({});setPlayers([]);setMessages([]);setFeedback('');}
+    setBusy(false);
+  },[room,busy,locale]);
+
   const sendChat = useCallback(async () => {
     const content = chatInput.trim();
     if (!supabase || !room || !content || !['active', 'finished'].includes(room.status)) return;
@@ -470,6 +481,7 @@ export default function CompetitionScreen() {
             onRetryGeneration={retryQuestionGeneration}
           />
         )}
+        {room && ['waiting','finished','cancelled'].includes(room.status) ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable> : null}
         {feedback ? (
           <Text accessibilityRole="alert" style={[styles.feedback, { textAlign }]}>
             {feedback}
@@ -516,8 +528,8 @@ function MatchSetup({
     <>
       <Text style={[styles.intro, { textAlign }]}>
         {locale === 'ar'
-          ? 'اختر منافسة في مادة محددة أو في جميع المواد. سيطابقك النظام مع طالب من بلدك ومسارك الدراسي وبنفس مستوى الصعوبة.'
-          : 'Choose a subject or all subjects. The system matches you with a student from the same country and study track at the same difficulty.'}
+          ? 'اختر منافسة في مادة محددة أو في جميع المواد. في مادة واحدة، يمكن مطابقة طالب من مصر أو الأردن في نفس المادة والصعوبة وعدد الأسئلة. جميع المواد تتطلب نفس البلد والمسار.'
+          : 'Choose a subject or all subjects. One-subject challenges match the same subject, difficulty and count across Egypt and Jordan. All subjects require the same country and track.'}
       </Text>
       <GlassPanel style={styles.form}>
         <Text style={[styles.label, { textAlign }]}>

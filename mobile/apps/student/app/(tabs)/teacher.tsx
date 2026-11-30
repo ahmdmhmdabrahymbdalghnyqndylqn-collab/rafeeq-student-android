@@ -26,6 +26,7 @@ import {
 import { GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
+import { requestedExamCount, examBatchPrompt, examPairs, uniquePairs, formatExam, type ExamPair } from '../../lib/long-exam';
 
 const TEACHER_API_URL =
   process.env.EXPO_PUBLIC_TEACHER_API_URL ??
@@ -125,6 +126,7 @@ export default function TeacherScreen() {
       );
   }, [historyKey, loaded, messages]);
   const [thinking, setThinking] = useState(false);
+  const [examProgress, setExamProgress] = useState('');
 
   const threadRef = useRef<ScrollViewInstance>(null);
   const textAlign = direction === 'rtl' ? 'right' : 'left';
@@ -149,7 +151,7 @@ export default function TeacherScreen() {
   const [options, setOptions] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => {setKeyboardOpen(true);setOptions(false);requestAnimationFrame(() => threadRef.current?.scrollToEnd({animated:false}));});
+    const show = Keyboard.addListener('keyboardDidShow', () => {setKeyboardOpen(true);requestAnimationFrame(() => threadRef.current?.scrollToEnd({animated:false}));});
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
     return () => {show.remove();hide.remove();};
   }, []);
@@ -231,27 +233,23 @@ export default function TeacherScreen() {
         return;
       }
       setThinking(true);
+      Keyboard.dismiss();
       requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
 
-      const controller = new AbortController();
+      const count = requestedExamCount(question, groups > 1 ? groups * 3 : 0);
+      const longExam = count > 5;
+      const pairs: ExamPair[] = [];
+      const collectedSources: Source[] = [];
+      const examId = makeId();
+      const attempts = longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
       try {
-        for (let group = 0; group < groups; group++) {
+        for (let group = 0; group < attempts && (!longExam || pairs.length < count); group++) {
+          const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
           try {
-            const prompt =
-              groups > 1
-                ? question +
-                  ' ' +
-                  (locale === 'ar'
-                    ? 'اكتب الآن 3 أسئلة فقط من رقم '
-                    : 'Provide exactly three questions starting at ') +
-                  (group * 3 + 1) +
-                  ' ' +
-                  (locale === 'ar'
-                    ? 'وإجابة موجزة تحت كل سؤال. نوّع المحور: '
-                    : 'with a brief answer under each. Focus: ') +
-                  ['تعريف', 'تطبيق', 'مقارنة', 'تحليل', 'مراجعة'][group]
-                : question;
+            const wanted = Math.min(3, count - pairs.length);
+            const prompt = longExam ? examBatchPrompt(question, wanted, pairs.length+1, pairs, locale) : question;
+            if(longExam) setExamProgress(pairs.length + ' / ' + count);
             const response = await fetch(`${TEACHER_API_URL}/chat`, {
               method: 'POST',
               headers: {
@@ -297,17 +295,28 @@ export default function TeacherScreen() {
                   ]
                 : [],
             );
-            setMessages((current) => [
-              ...current,
-              { id: makeId(), role: 'assistant', content: answer, sources },
-            ]);
+            if(longExam) {
+              const fresh=uniquePairs(pairs, examPairs(answer)).slice(0,wanted);
+              pairs.push(...fresh);
+              collectedSources.push(...sources);
+              if(pairs.length) {
+                const item:ChatMessage={id:examId,role:'assistant',content:formatExam(pairs,locale),sources:[...new Map(collectedSources.map(source=>[source.title+':'+source.page,source])).values()]};
+                setMessages(current=>current.some(m=>m.id===examId)?current.map(m=>m.id===examId?item:m):[...current,item]);
+              }
+              setExamProgress(pairs.length+' / '+count);
+              if (!fresh.length && group >= Math.ceil(count/3)+1) break;
+            } else {
+              setMessages((current) => [...current,{ id: makeId(), role: 'assistant', content: answer, sources }]);
+            }
           } finally {
             clearTimeout(timeout);
           }
         }
+        if(longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
-        setError(friendlyConnectionError(requestError, locale));
+        setError((longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
+        setExamProgress('');
         setThinking(false);
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
       }
@@ -375,7 +384,7 @@ export default function TeacherScreen() {
               onPress={() => setOptions(!options)}
             />
           </View>
-          {options && !keyboardOpen && (
+          {options && (
             <GlassPanel style={styles.context}>
               <Text style={[styles.contextLabel, { textAlign }]}>
                 {locale === 'ar' ? 'المادة' : 'Subject'}
@@ -462,7 +471,7 @@ export default function TeacherScreen() {
                   <Text style={[styles.thinkingText, { textAlign }]}>
                     {locale === 'ar'
                       ? 'المعلم يراجع سؤالك ويجهز الإجابة…'
-                      : 'Your teacher is reviewing the question…'}
+                      : 'Your teacher is reviewing the question…'} {examProgress}
                   </Text>
                 </View>
               )}
@@ -498,7 +507,7 @@ export default function TeacherScreen() {
                 onPress={() =>
                   void send(
                     locale === 'ar'
-                      ? 'ضع كل سؤال في سطر يبدأ بكلمة سؤال: ثم الإجابة في سطر يبدأ بكلمة الإجابة:.'
+                      ? 'أنشئ امتحانًا من 15 سؤالًا متنوعًا مع الإجابة الصحيحة تحت كل سؤال.'
                       : 'Create a 15-question exam. Use Question: and Answer: on separate lines.',
                     5,
                   )
@@ -525,6 +534,7 @@ export default function TeacherScreen() {
                 placeholderTextColor={palette.muted}
                 editable={!thinking}
                 style={[styles.input, { textAlign }]}
+                testID="teacher-composer"
                 multiline
                 maxLength={1100}
               />
@@ -678,7 +688,7 @@ function MessageBubble({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
-  head: { flexDirection: 'row', gap: 11, alignItems: 'center' },
+  head: { flexDirection: 'row', gap: 7, alignItems: 'center', flexShrink:0 },
   icon: { width: 56, height: 56 },
   headCopy: { flex: 1 },
   title: { color: palette.navy, fontSize: 22, fontWeight: '800' },
