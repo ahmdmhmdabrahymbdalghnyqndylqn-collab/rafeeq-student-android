@@ -288,7 +288,7 @@ export default function CompetitionScreen() {
   }, [locale, questions.length, room]);
 
   const playerIds=players.map(p=>p.user_id).sort().join(',');
-  useEffect(()=>{const client=supabase;if(!client||!playerIds||!roomId)return;let active=true;void Promise.all(playerIds.split(',').map(async id=>{const {data}=await client.storage.from('rafeeq-avatars').createSignedUrl(id+'.jpg',3600);return [id,data?.signedUrl] as const;})).then(rows=>{if(active)setPhotos(Object.fromEntries(rows.filter((row):row is readonly [string,string]=>Boolean(row[1]))));});return()=>{active=false;};},[playerIds,roomId]);
+  useEffect(()=>{const client=supabase;if(!client||!playerIds||!roomId)return;let active=true;void Promise.all(playerIds.split(',').map(async id=>{const {data}=await client.storage.from('rafeeq-avatars').createSignedUrl(id+'.jpg',3600);return [id,data?.signedUrl] as const;})).then(rows=>{if(active)setPhotos(Object.fromEntries(rows.filter((row):row is readonly [string,string]=>Boolean(row[1]))));});return()=>{active=false;};},[playerIds,roomId,room?.status]);
   const subjectLabel = useMemo(
     () =>
       new Map(
