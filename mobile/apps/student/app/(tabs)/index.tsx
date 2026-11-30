@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { pearlGlass, sapphire, AppSurface } from '../../components/AppSurface';
+import { GlassPanel, GlassPressable, Material, pearlGlass, sapphire, AppSurface } from '../../components/AppSurface';
 import { useLocale } from '../../lib/locale';
 import { useAvatar } from '../../lib/avatar';
 import { supabase } from '../../lib/supabase';
@@ -124,15 +124,15 @@ export default function HomeScreen() {
             <Text style={s.dots}>•••</Text>
           </Pressable>
         </ImageBackground>
-        <View style={s.glass}>
+        <GlassPanel style={s.glass}>
           <Text style={s.heading}>{ar ? 'رحلة نجاحك' : 'Your progress'}</Text>
           <View style={s.row}>
-            <View style={s.ring}>
+            <View style={s.ring}><Material dark radius={47}/>
               {[0, 1].map((half) => {
                 const angle = Math.min(180, Math.max(0, percent * 3.6 - half * 180));
-                return <View key={half} pointerEvents="none" style={[s.arcClip, { left: half ? 0 : 37 }]}>
-                  <View style={[s.arcRotate, { left: half ? 0 : -37, transform: [{ rotate: angle + 'deg' }] }]}>
-                    <View style={[s.arc, { left: half ? 37 : 0, transform: [{ scaleX: half ? -1 : 1 }] }]} />
+                return <View key={half} pointerEvents="none" style={[s.arcClip, { left: half ? 0 : 47 }]}>
+                  <View style={[s.arcRotate, { left: half ? 0 : -47, transform: [{ rotate: angle + 'deg' }] }]}>
+                    <View style={[s.arc, { left: half ? 47 : 0, transform: [{ scaleX: half ? -1 : 1 }] }]} />
                   </View>
                 </View>;
               })}
@@ -149,8 +149,8 @@ export default function HomeScreen() {
               </View>
             ))}
           </View>
-        </View>
-        <Pressable
+        </GlassPanel>
+        <GlassPressable
           accessibilityRole="button"
           accessibilityLabel={ar ? 'فتح جدولي' : 'Open my schedule'}
           onPress={() => router.navigate('/planner')}
@@ -186,10 +186,10 @@ export default function HomeScreen() {
                   : 'Add a study session for today ›'}
             </Text>
           )}
-        </Pressable>
+        </GlassPressable>
         <View style={s.grid}>
           {pages.map((item) => (
-            <Pressable
+            <GlassPressable
               accessibilityRole="button"
               accessibilityLabel={ar ? item.ar : item.en}
               key={item.path}
@@ -198,7 +198,8 @@ export default function HomeScreen() {
             >
               <Image source={item.icon} style={s.tileImage} />
               <Text style={s.tileTitle}>{ar ? item.ar : item.en}</Text>
-            </Pressable>
+              <Text style={s.tileDescription}>{ar ? ({'/teacher':'اسأل وتدرّب وراجع','/competition':'تحدَّ منافسًا','/planner':'نظّم جلساتك الدراسية','/library':'كتب ومصادر دراسية'}[item.path]) : ({'/teacher':'Ask, practise, revise','/competition':'Challenge a student','/planner':'Organize your sessions','/library':'Books and resources'}[item.path])}</Text>
+            </GlassPressable>
           ))}
         </View>
       </ScrollView>
@@ -276,7 +277,7 @@ const s = StyleSheet.create({
     borderRadius: 24,
     elevation: 2,
   },
-  heading: { textAlign: 'right', fontSize: 18, color: '#12284E', fontWeight: '900' },
+  heading: { textAlign: 'right', fontSize: 18, color: '#0C1735', fontWeight: '900' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -284,17 +285,17 @@ const s = StyleSheet.create({
     direction: 'ltr',
   },
   ring: {
-    width: 74,
-    height: 74,
-    borderRadius: 40,
+    width: 94,
+    height: 94,
+    borderRadius: 47,
     overflow: 'hidden',
     ...sapphire,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  arcClip: { position: 'absolute', top: 0, width: 37, height: 74, overflow: 'hidden', direction: 'ltr' },
-  arcRotate: { position: 'absolute', width: 74, height: 74 },
-  arc: { position: 'absolute', width: 37, height: 74, borderColor: '#38CBFF', borderWidth: 4, borderTopLeftRadius: 37, borderBottomLeftRadius: 37, borderRightWidth: 0 },
+  arcClip: { position: 'absolute', top: 0, width: 47, height: 94, overflow: 'hidden', direction: 'ltr' },
+  arcRotate: { position: 'absolute', width: 94, height: 94 },
+  arc: { position: 'absolute', width: 47, height: 94, borderColor: '#38CBFF', borderWidth: 6, borderTopLeftRadius: 47, borderBottomLeftRadius: 47, borderRightWidth: 0 },
   percent: { color: 'white', fontSize: 21, fontWeight: '900' },
   stat: { flex: 1, alignItems: 'center' },
   num: { color: '#182D55', fontSize: 21, fontWeight: '900' },
@@ -318,10 +319,11 @@ const s = StyleSheet.create({
     borderColor: 'white',
     alignItems: 'center',
     ...pearlGlass,
-    paddingBottom: 7,
+    paddingBottom: 10,
     overflow: 'hidden',
   },
-  tileImage: { width: '100%', aspectRatio: 3.5, resizeMode: 'stretch' },
+  tileImage: { width: '100%', aspectRatio: 2.7, resizeMode: 'contain', borderRadius: 15 },
+  tileDescription: {fontSize:11,color:'#485B78',textAlign:'center',paddingHorizontal:5,marginTop:2},
   tileTitle: { fontSize: 15, fontWeight: '800', color: '#152F58' },
   overlay: { flex: 1, backgroundColor: '#10295066', alignItems: 'flex-end', direction: 'ltr' },
   drawer: {

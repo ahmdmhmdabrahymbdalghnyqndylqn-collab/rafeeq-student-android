@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -22,14 +23,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
 
 const TEACHER_API_URL =
   process.env.EXPO_PUBLIC_TEACHER_API_URL ??
   'https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev';
-const REQUEST_TIMEOUT_MS = 45_000;
+const REQUEST_TIMEOUT_MS = 90_000;
 
 type Source = { title: string; subject: string; page: number };
 type ChatMessage = {
@@ -146,6 +147,12 @@ export default function TeacherScreen() {
   }, []);
 
   const [options, setOptions] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => {setKeyboardOpen(true);setOptions(false);requestAnimationFrame(() => threadRef.current?.scrollToEnd({animated:false}));});
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {show.remove();hide.remove();};
+  }, []);
   const [listening, setListening] = useState(false);
   const prefix = useRef('');
   useSpeechRecognitionEvent('start', () => setListening(true));
@@ -349,7 +356,7 @@ export default function TeacherScreen() {
     <AppSurface>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.select({ ios: 'padding', android: 'height' })}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
         <View style={styles.page}>
@@ -368,8 +375,8 @@ export default function TeacherScreen() {
               onPress={() => setOptions(!options)}
             />
           </View>
-          {options && (
-            <View style={styles.context}>
+          {options && !keyboardOpen && (
+            <GlassPanel style={styles.context}>
               <Text style={[styles.contextLabel, { textAlign }]}>
                 {locale === 'ar' ? 'المادة' : 'Subject'}
               </Text>
@@ -403,10 +410,10 @@ export default function TeacherScreen() {
                 placeholderTextColor={palette.muted}
                 style={[styles.unit, { textAlign }]}
               />
-            </View>
+            </GlassPanel>
           )}
-          <View style={styles.chat}>
-            <View style={styles.chatTop}>
+          <GlassPanel style={styles.chat}>
+            {!keyboardOpen && <View style={styles.chatTop}>
               <View>
                 <Text style={[styles.chatTitle, { textAlign }]}>
                   {locale === 'ar' ? 'محادثة مع المعلم' : 'Chat with your teacher'}
@@ -428,8 +435,9 @@ export default function TeacherScreen() {
               >
                 <Text style={styles.pdfText}>PDF</Text>
               </Pressable>
-            </View>
+            </View>}
             <ScrollView
+              style={styles.threadScroll}
               ref={threadRef}
               contentContainerStyle={styles.thread}
               keyboardShouldPersistTaps="handled"
@@ -464,7 +472,7 @@ export default function TeacherScreen() {
                 </Text>
               ) : null}
             </ScrollView>
-            <View style={styles.quick}>
+            {!keyboardOpen && <View style={styles.quick}>
               <QuickButton
                 label={locale === 'ar' ? 'اشرح الدرس' : 'Explain a lesson'}
                 onPress={() =>
@@ -496,7 +504,7 @@ export default function TeacherScreen() {
                   )
                 }
               />
-            </View>
+            </View>}
             <View style={styles.composer}>
               <Pressable
                 accessibilityRole="button"
@@ -534,7 +542,7 @@ export default function TeacherScreen() {
                 )}
               </Pressable>
             </View>
-          </View>
+          </GlassPanel>
         </View>
       </KeyboardAvoidingView>
     </AppSurface>
@@ -669,7 +677,7 @@ function MessageBubble({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  page: { flex: 1, padding: 3, gap: 3 },
+  page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
   head: { flexDirection: 'row', gap: 11, alignItems: 'center' },
   icon: { width: 56, height: 56 },
   headCopy: { flex: 1 },
@@ -734,6 +742,7 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
   },
   pdfText: { color: palette.blue, fontWeight: '800', fontSize: 12 },
+  threadScroll: { flex: 1, minHeight: 0 },
   thread: { padding: 14, gap: 14 },
   assistantMessage: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', maxWidth: '94%' },
   studentMessage: { alignSelf: 'flex-end', maxWidth: '84%' },
@@ -800,7 +809,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     borderTopWidth: 1,
     borderTopColor: palette.border,
-    padding: 12,
+    padding: 8,
+    flexShrink: 0,
+    backgroundColor: '#F5F6FD',
   },
   input: {
     flex: 1,

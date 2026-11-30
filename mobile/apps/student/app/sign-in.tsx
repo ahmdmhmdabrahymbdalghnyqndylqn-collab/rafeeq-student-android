@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
+import { GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
 import { useLocale } from '../lib/locale';
 import {
   normalizeStudentPhone,
@@ -191,7 +191,7 @@ export default function SignInScreen() {
             </View>
           </View>
 
-          <View style={styles.formCard}>
+          <GlassPanel style={styles.formCard}>
             <View style={styles.heading}>
               <Text style={[styles.title, { textAlign }]}>
                 {mode === 'sign-in' ? copy.signIn : copy.signUp}
@@ -291,7 +291,7 @@ export default function SignInScreen() {
                 </Text>
               </Pressable>
             </View>
-          </View>
+          </GlassPanel>
         </ScrollView>
       </KeyboardAvoidingView>
     </AppSurface>

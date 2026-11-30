@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { useLocale } from '../../lib/locale';
 import { supabase } from '../../lib/supabase';
 
@@ -196,6 +196,7 @@ export default function CompetitionScreen() {
       }
     };
     void fetchRoom();
+    const poll = setInterval(() => void fetchRoom(), 5000);
     const channel = client
       .channel(`competition:${roomId}`)
       .on(
@@ -217,7 +218,7 @@ export default function CompetitionScreen() {
           filter: `room_id=eq.${roomId}`,
         },
         (payload) => {
-          if (active) setMessages((current) => [...current, payload.new as RoomMessage]);
+          if (active) setMessages((current) => current.some(m => m.id === (payload.new as RoomMessage).id) ? current : [...current, payload.new as RoomMessage]);
         },
       )
       .on(
@@ -243,16 +244,17 @@ export default function CompetitionScreen() {
       .on(
         'postgres_changes',
         {
-          event: 'UPDATE',
+          event: '*',
           schema: 'public',
           table: 'competition_players',
           filter: `room_id=eq.${roomId}`,
         },
         () => void fetchRoom(),
       )
-      .subscribe();
+      .subscribe((status) => { if (status === 'SUBSCRIBED') void fetchRoom(); });
     return () => {
       active = false;
+      clearInterval(poll);
       void client.removeChannel(channel);
     };
   }, [roomId]);
@@ -428,10 +430,10 @@ export default function CompetitionScreen() {
             </Text>
             <Text style={[styles.title, { textAlign }]}>{t('competition')}</Text>
           </View>
-          <View style={styles.live}>
+          <GlassPanel style={styles.live}>
             <Text style={styles.liveDot}>●</Text>
             <Text style={styles.liveText}>{locale === 'ar' ? 'مباشر' : 'Live'}</Text>
-          </View>
+          </GlassPanel>
         </View>
         {!room ? (
           <MatchSetup
@@ -517,7 +519,7 @@ function MatchSetup({
           ? 'اختر منافسة في مادة محددة أو في جميع المواد. سيطابقك النظام مع طالب من بلدك ومسارك الدراسي وبنفس مستوى الصعوبة.'
           : 'Choose a subject or all subjects. The system matches you with a student from the same country and study track at the same difficulty.'}
       </Text>
-      <View style={styles.form}>
+      <GlassPanel style={styles.form}>
         <Text style={[styles.label, { textAlign }]}>
           {locale === 'ar' ? 'نطاق المنافسة' : 'Competition scope'}
         </Text>
@@ -595,7 +597,7 @@ function MatchSetup({
             </Text>
           )}
         </Pressable>
-      </View>
+      </GlassPanel>
     </>
   );
 }
@@ -657,14 +659,14 @@ function CompetitionRoom({
   const opponent = players.find((player) => player.user_id !== userId);
   return (
     <View style={styles.room}>
-      <View style={styles.roomStatus}>
+      <GlassPanel style={styles.roomStatus}>
         {room.status !== 'finished' && room.status !== 'cancelled' ? (
           <ActivityIndicator color={palette.blue} />
         ) : (
           <Text style={styles.statusIcon}>{room.status === 'finished' ? '✓' : '—'}</Text>
         )}
         <Text style={[styles.roomStatusText, { textAlign }]}>{status}</Text>
-      </View>
+      </GlassPanel>
       {room.question_generation_error ? (
         <View style={styles.generationIssue}>
           <Text style={[styles.generationError, { textAlign }]}>
@@ -702,15 +704,15 @@ function CompetitionRoom({
         </View>
       ) : null}
       {room.status === 'finished' ? (
-        <View style={styles.scoreboard}>
+        <GlassPanel style={styles.scoreboard}>
           <Text style={[styles.scoreTitle, { textAlign }]}>
             {locale === 'ar' ? 'النتيجة' : 'Result'}
           </Text>
           <Score label={locale === 'ar' ? 'أنت' : 'You'} value={ownPlayer?.score ?? 0} />
           <Score label={locale === 'ar' ? 'المنافس' : 'Opponent'} value={opponent?.score ?? 0} />
-        </View>
+        </GlassPanel>
       ) : null}
-      <View style={styles.chat}>
+      <GlassPanel style={styles.chat}>
         <Text style={[styles.chatTitle, { textAlign }]}>
           {locale === 'ar' ? 'محادثة المنافسة' : 'Competition chat'}
         </Text>
@@ -746,7 +748,7 @@ function CompetitionRoom({
             <Text style={styles.sendText}>↑</Text>
           </Pressable>
         </View>
-      </View>
+      </GlassPanel>
     </View>
   );
 }
@@ -769,7 +771,7 @@ function QuestionCard({
 }) {
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   return (
-    <View style={styles.question}>
+    <GlassPanel style={styles.question}>
       <Text style={[styles.questionNumber, { textAlign }]}>
         {locale === 'ar' ? `سؤال ${question.ordinal}` : `Question ${question.ordinal}`}
       </Text>
@@ -806,7 +808,7 @@ function QuestionCard({
           {locale === 'ar' ? 'تم حفظ إجابتك.' : 'Your answer was saved.'}
         </Text>
       ) : null}
-    </View>
+    </GlassPanel>
   );
 }
 function Score({ label, value }: { label: string; value: number }) {

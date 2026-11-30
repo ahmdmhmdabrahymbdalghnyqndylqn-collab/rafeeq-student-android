@@ -1,7 +1,7 @@
 import { ActivityIndicator, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
-import { pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { useAuth } from '../../lib/auth';
 import { useLocale } from '../../lib/locale';
 
@@ -28,18 +28,21 @@ export default function StudentTabsLayout() {
     );
   if (configured && !profileComplete) return <Redirect href="/complete-profile" />;
   const routes = [
-    ['teacher', t('teacher'), require('../../assets/blue/nav-teacher.jpg')],
-    ['competition', t('competition'), require('../../assets/blue/nav-competition.jpg')],
-    ['index', t('home'), require('../../assets/blue/home.jpg')],
-    ['library', t('library'), require('../../assets/blue/nav-library.jpg')],
-    ['planner', t('planner'), require('../../assets/blue/nav-planner.jpg')],
+    ['teacher', t('teacher'), require('../../assets/material/nav-teacher.png')],
+    ['competition', t('competition'), require('../../assets/material/nav-competition.png')],
+    ['index', t('home'), require('../../assets/material/nav-home.png')],
+    ['library', t('library'), require('../../assets/material/nav-library.png')],
+    ['planner', t('planner'), require('../../assets/material/nav-planner.png')],
   ] as const;
   const bar = {
-    height: 60 + insets.bottom,
+    height: 72 + insets.bottom,
     paddingBottom: Math.max(4, insets.bottom),
     paddingTop: 4,
     ...pearlGlass,
-    borderRadius: 23,
+    borderRadius: 28,
+    marginHorizontal: 6,
+    marginBottom: 4,
+    backgroundColor: 'transparent',
     borderTopColor: '#FFFFFF',
     direction: 'ltr' as const,
   };
@@ -48,6 +51,8 @@ export default function StudentTabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: bar,
+        tabBarBackground: () => <Material radius={28} />,
+        tabBarLabelStyle: {fontSize: 11,fontWeight:'700'},
         tabBarActiveTintColor: '#174985',
         tabBarInactiveTintColor: '#32496C',
         tabBarHideOnKeyboard: true,
@@ -62,13 +67,14 @@ export default function StudentTabsLayout() {
             title: label,
             tabBarStyle: name === 'teacher' ? { display: 'none' } : bar,
             tabBarIcon: ({ focused }) => (
-              <View style={focused ? { ...sapphire, borderRadius: 20, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: '#FFE4A3' } : undefined}><Image
+              <View style={focused ? { ...sapphire, borderRadius: 24, width:45,height:43,alignItems:'center',justifyContent:'center',overflow:'hidden',marginTop:-7 } : {width:40,height:37,alignItems:'center',justifyContent:'center'}}>{focused&&<Material dark radius={24}/>}<Image
                 source={icon}
                 style={{
-                  width: name === 'index' ? 37 : 25,
-                  height: name === 'index' ? 37 : 23,
+                  width: name === 'index' ? 35 : 25,
+                  height: name === 'index' ? 35 : 25,
                   borderRadius: 8,
-                  opacity: focused ? 1 : 0.82,
+                  opacity: 1,
+                  tintColor: focused ? '#FFFFFF' : '#0C1735',
                 }}
               /></View>
             ),
