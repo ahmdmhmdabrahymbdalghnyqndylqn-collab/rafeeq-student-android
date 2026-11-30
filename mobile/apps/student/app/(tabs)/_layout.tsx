@@ -36,11 +36,11 @@ function TabMark({ focused, label }: { focused: boolean; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  tabBar: { height: 79, paddingTop: 8, paddingBottom: 8, backgroundColor: '#F9FFFC', borderTopColor: '#DCEEE7' },
+  tabBar: { borderRadius:26,marginHorizontal:8,marginBottom:5,borderWidth:1,borderColor:'#E8FFF7',elevation:6,height: 70, paddingTop: 8, paddingBottom: 8, backgroundColor: '#F9FFFC', borderTopColor: '#DCEEE7' },
   tabLabel: { fontSize: 10, fontWeight: '800', marginTop: 0 },
   tabItem: { paddingTop: 0 },
   tabMark: { width: 27, height: 27, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EAF7F2' },
-  tabMarkActive: { backgroundColor: palette.forest },
+  tabMarkActive: { backgroundColor: '#00795F',borderRadius:16 },
   tabMarkText: { color: palette.muted, fontSize: 17, fontWeight: '900' },
   tabMarkTextActive: { color: palette.white },
 });

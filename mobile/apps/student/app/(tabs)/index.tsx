@@ -203,26 +203,11 @@ export default function HomeScreen() {
         ) : null}
 
         <View style={styles.hero}>
-          <Image
-            source={require('../../assets/branding/v2/rafeeq-hero-v2.png')}
-            style={styles.heroImage}
-          />
-          <View style={styles.heroShade} />
-          <View
-            style={[
-              styles.heroCopy,
-              { alignItems: direction === 'rtl' ? 'flex-end' : 'flex-start' },
-            ]}
-          >
-            <Text style={[styles.greeting, { textAlign }]}>
-              {isArabic
-                ? `مساء الخير${name ? `، ${name}` : ''}`
-                : `Good evening${name ? `, ${name}` : ''}`}
-            </Text>
-            <Text style={[styles.heroTitle, { textAlign }]}>
-              {isArabic ? 'مع رفيق.. نحو مستقبل أفضل' : 'A better future with Rafeeq'}
-            </Text>
-
+          <Image source={require('../../assets/branding/glass/hero-books.jpg')} resizeMode="cover" style={styles.heroBooks}/>
+          <View style={styles.heroText}>
+            <Text numberOfLines={2} style={styles.greeting}>{isArabic ? `مساء الخير${name ? '، '+name : ''}` : `Welcome${name ? ', '+name : ''}`}</Text>
+            <Text style={styles.heroTitle}>{isArabic ? 'مع رفيق ..' : 'With Rafeeq'}</Text>
+            <Text style={styles.heroSub}>{isArabic ? 'نحو مستقبل أفضل' : 'Towards a brighter future'}</Text>
           </View>
         </View>
 
@@ -434,7 +419,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF9F9',
   },
   signOutText: { color: '#A34242', fontWeight: '900' },
-  hero: { marginHorizontal:-18, minHeight: 195, borderRadius: 0, overflow: 'hidden', backgroundColor: palette.forest },
+  hero: { marginHorizontal:-18, minHeight: 152, borderRadius: 0, overflow: 'hidden', backgroundColor: '#0B3436' },
+  heroBooks:{position:'absolute',left:0,bottom:0,width:'54%',height:'100%'},
+  heroText:{position:'absolute',right:12,top:12,bottom:10,width:'47%',justifyContent:'center',gap:3},
+  heroSub:{fontSize:18,color:'#DDF8ED',fontWeight:'700',textAlign:'right'},
   heroImage: { position: 'absolute', width: '100%', height: '100%' },
   heroShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 33, 29, 0.20)' },
   heroCopy: { flex: 1, justifyContent: 'center', padding: 23, paddingTop: 33, maxWidth: '76%' },
@@ -569,14 +557,14 @@ const styles = StyleSheet.create({
   taskMeta: { color: palette.muted, fontSize: 13, lineHeight: 19 },
   taskAccent: { width: 4, height: 58, borderRadius: 2, backgroundColor: palette.mint },
   teacherBanner: {
-    minHeight: 175,
+    minHeight: 122,
     borderRadius: 27,
     overflow: 'hidden',
     backgroundColor: palette.forest,
   },
   teacherImage: { position: 'absolute', width: '100%', height: '100%' },
   teacherShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 34, 30, 0.05)' },
-  teacherCopy: { minHeight: 175, marginLeft: '38%', justifyContent: 'center', padding: 18, gap: 6 },
+  teacherCopy: { minHeight: 122, marginLeft: '38%', justifyContent: 'center', padding: 18, gap: 6 },
   teacherTitle: { color: palette.white, fontSize: 21, fontWeight: '900' },
   teacherHint: { color: '#D5FFF0', fontSize: 12, lineHeight: 18 },
   teacherCta: {

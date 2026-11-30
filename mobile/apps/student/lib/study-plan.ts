@@ -46,7 +46,8 @@ export async function createStudyTask(input: NewStudyTask, studentName?: string)
   const {client,user}=await account();
   const {error}=await client.rpc('rafeeq_add_study_task',{task_id:task.id,task_title:task.title,task_subject:task.subject,starts:task.startsAt,ends:task.endsAt});
   if(error) throw error;
-  const reminderId = await scheduleReminder(task, studentName).catch(() => undefined);
+  const enabled = await remindersEnabled(user);
+  const reminderId = enabled ? await scheduleReminder(task, studentName).catch(() => undefined) : undefined;
   if(reminderId) await AsyncStorage.setItem('reminder.'+user+'.'+task.id,reminderId);
   DeviceEventEmitter.emit('rafeeq.tasks.changed');
   return reminderId ? { ...task, reminderId } : task;
@@ -73,3 +74,23 @@ async function scheduleReminder(task: StudyTask, studentName?: string): Promise<
   });
 }
 
+
+export async function remindersEnabled(user:string) {
+  return (await AsyncStorage.getItem('rafeeq.reminders.'+user)) !== 'off';
+}
+
+export async function configureReminders(enabled:boolean) {
+  const {user}=await account();
+  const tasks=enabled ? await loadStudyTasks() : [];
+  if(enabled) {
+    if(Platform.OS==='android') await Notifications.setNotificationChannelAsync(CHANNEL_ID,{name:'Study reminders',importance:AndroidImportance.HIGH,sound:'default'});
+    const permission=await Notifications.requestPermissionsAsync();
+    if(!permission.granted) throw new Error('permission');
+  }
+  await AsyncStorage.setItem('rafeeq.reminders.'+user,enabled?'on':'off');
+  await Notifications.cancelAllScheduledNotificationsAsync();
+  for (const task of tasks.filter(item=>!item.completed && Date.parse(item.startsAt)>Date.now())) {
+    const reminder=await scheduleReminder(task);
+    if(reminder) await AsyncStorage.setItem('reminder.'+user+'.'+task.id,reminder);
+  }
+}
