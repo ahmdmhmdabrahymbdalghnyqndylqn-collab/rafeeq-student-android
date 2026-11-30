@@ -8,7 +8,7 @@ import {
 } from 'expo-speech-recognition';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -152,7 +152,7 @@ export default function TeacherScreen() {
   const [options, setOptions] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [keyboardOverlap,setKeyboardOverlap]=useState(0);
-  const rootRef=useRef<View>(null);
+  const rootRef=useRef<ComponentRef<typeof View>>(null);
   const keyboardY=useRef<number|null>(null);
   const {height:windowHeight}=useWindowDimensions();
   const measureKeyboard=useCallback(()=>{
