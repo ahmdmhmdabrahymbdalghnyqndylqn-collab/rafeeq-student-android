@@ -26,11 +26,11 @@
           "color": "#0B9F7A",
           "defaultChannel": "study-reminders"
         }
-      ],
-      "expo-web-browser"
+      ]
     ],
     "experiments": {
       "typedRoutes": true
     }
   }
 }
+

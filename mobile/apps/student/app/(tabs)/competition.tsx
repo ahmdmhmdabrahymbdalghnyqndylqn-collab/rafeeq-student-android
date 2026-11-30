@@ -390,8 +390,8 @@ export default function CompetitionScreen() {
         title={t('competition')}
         body={
           locale === 'ar'
-            ? 'المنافسة مؤمّنة وتحتاج ربط مشروع Supabase بالمفاتيح العامة فقط قبل تشغيلها.'
-            : 'Competition is secured and needs the Supabase project connected with public keys before it can run.'
+            ? 'المنافسة غير متاحة مؤقتًا. أعد المحاولة بعد قليل.'
+            : 'Competition is temporarily unavailable. Please try again shortly.'
         }
       />
     );
@@ -1000,3 +1000,4 @@ const styles = StyleSheet.create({
   },
   retryText: { color: palette.white, fontWeight: '800' },
 });
+
