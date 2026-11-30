@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { useLocale } from '../../lib/locale';
 import { supabase } from '../../lib/supabase';
 
@@ -24,7 +26,8 @@ type Room = {
 };
 type RoomMessage = { id: string; sender_id: string; content: string; created_at: string };
 type Question = { id: string; ordinal: number; prompt: string; options: string[] };
-type Player = { user_id: string; score: number };
+type Player = { user_id: string; score: number; display_name?:string; country_code?:string };
+function PlayerCard({player,locale,photo}:{player?:Player;locale:'ar'|'en';photo?:string}){return <View style={styles.playerCard}><Material dark radius={22}/>{photo?<Image source={{uri:photo}} style={styles.playerPhoto}/>:<View style={styles.playerPlaceholder}><Text style={styles.playerInitial}>{player?.display_name?.slice(0,1)||'?'}</Text></View>}<Text numberOfLines={1} style={styles.playerName}>{player?.display_name||(locale==='ar'?'بانتظار طالب':'Waiting for student')}</Text><Text style={styles.playerCountry}>{player?.country_code==='EG'?(locale==='ar'?'🇪🇬 مصر':'🇪🇬 Egypt'):player?.country_code==='JO'?(locale==='ar'?'🇯🇴 الأردن':'🇯🇴 Jordan'):''}</Text></View>}
 
 function roomFrom(value: unknown): Room | null {
   if (!value || typeof value !== 'object') return null;
@@ -75,6 +78,7 @@ export default function CompetitionScreen() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [players, setPlayers] = useState<Player[]>([]);
+  const [photos,setPhotos]=useState<Record<string,string>>({});
   const [userId, setUserId] = useState('');
   const [chatInput, setChatInput] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -138,7 +142,10 @@ export default function CompetitionScreen() {
     const client = supabase;
     if (!client || !roomId) return;
     let active = true;
+    let fetching=false;
     const fetchRoom = async () => {
+      if(fetching)return;fetching=true;
+      try {
       const [
         { data: nextRoom },
         { data: roomMessages },
@@ -163,19 +170,15 @@ export default function CompetitionScreen() {
           .select('id, ordinal, prompt, options')
           .eq('room_id', roomId)
           .order('ordinal'),
-        client
-          .from('competition_players')
-          .select('user_id, score')
-          .eq('room_id', roomId)
-          .order('joined_at'),
+        client.rpc('competition_player_cards',{requested_room_id:roomId}),
         client.auth.getUser(),
       ]);
       const next = roomFrom(nextRoom);
       if (!active) return;
-      if (next) setRoom(next);
+      if (next) {setRoom(next);if(next.status==='active'&&next.answer_deadline_at&&Date.parse(next.answer_deadline_at)<=Date.now())void client.rpc('finish_expired_competition',{requested_room_id:roomId});}
       setMessages((roomMessages ?? []) as RoomMessage[]);
       setQuestions(questionsFrom(questionRows));
-      setPlayers((playerRows ?? []) as Player[]);
+      if(playerRows) setPlayers(playerRows as Player[]);
       setUserId(userData.user?.id ?? '');
       if (userData.user) {
         const { data: answerRows } = await client
@@ -194,6 +197,7 @@ export default function CompetitionScreen() {
             ),
           );
       }
+      } finally {fetching=false;}
     };
     void fetchRoom();
     const poll = setInterval(() => void fetchRoom(), 5000);
@@ -282,6 +286,8 @@ export default function CompetitionScreen() {
       });
   }, [locale, questions.length, room]);
 
+  const playerIds=players.map(p=>p.user_id).sort().join(',');
+  useEffect(()=>{const client=supabase;if(!client||!playerIds||!roomId)return;let active=true;void Promise.all(playerIds.split(',').map(async id=>{const {data}=await client.storage.from('rafeeq-avatars').createSignedUrl(id+'.jpg',3600);return [id,data?.signedUrl] as const;})).then(rows=>{if(active)setPhotos(Object.fromEntries(rows.filter((row):row is readonly [string,string]=>Boolean(row[1]))));});return()=>{active=false;};},[playerIds,roomId]);
   const subjectLabel = useMemo(
     () =>
       new Map(
@@ -310,7 +316,7 @@ export default function CompetitionScreen() {
     else {
       generationRequestedForRoom.current = null;
       setQuestions([]);
-      setAnswers({});
+      setAnswers({});setPlayers([]);setMessages([]);setPhotos({});
       setRoom({
         id: data as string,
         status: 'waiting',
@@ -324,16 +330,14 @@ export default function CompetitionScreen() {
     setBusy(false);
   }, [busy, difficulty, locale, questionCount, scope, subjectId]);
 
+  const resetRoom = useCallback(()=>{generationRequestedForRoom.current=null;setRoom(null);setQuestions([]);setAnswers({});setPlayers([]);setMessages([]);setPhotos({});setChatInput('');setFeedback('');},[]);
   const leaveWaiting = useCallback(async () => {
     if (!supabase || !room || busy) return;
-    if (room.status === 'finished' || room.status === 'cancelled') {setRoom(null);setQuestions([]);setAnswers({});setPlayers([]);setMessages([]);return;}
-    if (room.status !== 'waiting') return;
-    setBusy(true);
-    const {data,error}=await supabase.rpc('cancel_waiting_competition',{requested_room_id:room.id});
-    if(error || data!==true) setFeedback(locale==='ar'?'تعذر إلغاء الانتظار. قد تكون المنافسة بدأت بالفعل.':'Could not cancel waiting. The competition may have started.');
-    else {setRoom(null);setQuestions([]);setAnswers({});setPlayers([]);setMessages([]);setFeedback('');}
-    setBusy(false);
-  },[room,busy,locale]);
+    if (room.status === 'finished' || room.status === 'cancelled') {resetRoom();return;}
+    const leave=async()=>{setBusy(true);try{const {data,error}=await supabase!.rpc('leave_competition',{requested_room_id:room.id});if(error||data!==true)throw Error();resetRoom();}catch{setFeedback(locale==='ar'?'تعذر إنهاء الجولة. أعد المحاولة.':'Could not leave. Try again.');}finally{setBusy(false);}};
+    if(room.status==='active') Alert.alert(locale==='ar'?'إنهاء المنافسة الحالية؟':'Leave current competition?',locale==='ar'?'ستنتهي الجولة لك وللمنافس. لن تُحذف الإجابات.':'The round ends for both players. Answers are retained.',[{text:locale==='ar'?'رجوع':'Back',style:'cancel'},{text:locale==='ar'?'إنهاء':'Leave',style:'destructive',onPress:()=>void leave()}]);
+    else await leave();
+  },[room,busy,locale,resetRoom]);
 
   const sendChat = useCallback(async () => {
     const content = chatInput.trim();
@@ -446,6 +450,7 @@ export default function CompetitionScreen() {
             <Text style={styles.liveText}>{locale === 'ar' ? 'مباشر' : 'Live'}</Text>
           </GlassPanel>
         </View>
+        {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material dark radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
         {!room ? (
           <MatchSetup
             direction={direction}
@@ -475,13 +480,13 @@ export default function CompetitionScreen() {
             questions={questions}
             answers={answers}
             players={players}
+            photos={photos}
             userId={userId}
             submittingQuestion={submittingQuestion}
             onAnswer={(question, option) => void submitAnswer(question, option)}
             onRetryGeneration={retryQuestionGeneration}
           />
         )}
-        {room && ['waiting','finished','cancelled'].includes(room.status) ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable> : null}
         {feedback ? (
           <Text accessibilityRole="alert" style={[styles.feedback, { textAlign }]}>
             {feedback}
@@ -624,6 +629,7 @@ function CompetitionRoom({
   onRetryGeneration,
   onSend,
   players,
+  photos,
   questions,
   room,
   setInput,
@@ -639,6 +645,7 @@ function CompetitionRoom({
   onRetryGeneration: () => void;
   onSend: () => void;
   players: Player[];
+  photos:Record<string,string>;
   questions: Question[];
   room: Room;
   setInput: (value: string) => void;
@@ -658,8 +665,8 @@ function CompetitionRoom({
           : 'Opponent joined — the private teacher is preparing questions…'
         : room.status === 'active'
           ? locale === 'ar'
-            ? 'المنافسة بدأت. أجب عن كل سؤال مرة واحدة.'
-            : 'The competition started. Answer each question once.'
+            ? 'اختر إجابتك، ويمكنك تغييرها أو حذفها قبل التأكيد.'
+            : 'Choose, change or clear an answer before confirming.'
           : room.status === 'finished'
             ? locale === 'ar'
               ? 'انتهت المنافسة. ظهرت النتيجة النهائية.'
@@ -671,6 +678,7 @@ function CompetitionRoom({
   const opponent = players.find((player) => player.user_id !== userId);
   return (
     <View style={styles.room}>
+      <View style={styles.duel}><PlayerCard player={ownPlayer} locale={locale} photo={ownPlayer&&photos[ownPlayer.user_id]}/><Text style={styles.versus}>VS</Text><PlayerCard player={opponent} locale={locale} photo={opponent&&photos[opponent.user_id]}/></View>
       <GlassPanel style={styles.roomStatus}>
         {room.status !== 'finished' && room.status !== 'cancelled' ? (
           <ActivityIndicator color={palette.blue} />
@@ -782,6 +790,8 @@ function QuestionCard({
   submitting: boolean;
 }) {
   const textAlign = direction === 'rtl' ? 'right' : 'left';
+  const [draft,setDraft]=useState<number|undefined>();
+  const selected=answer===undefined?draft:answer;
   return (
     <GlassPanel style={styles.question}>
       <Text style={[styles.questionNumber, { textAlign }]}>
@@ -794,17 +804,17 @@ function QuestionCard({
             key={`${question.id}-${index}`}
             accessibilityRole="button"
             accessibilityState={{
-              selected: answer === index,
+              selected: selected === index,
               disabled: disabled || answer !== undefined,
             }}
             disabled={disabled || answer !== undefined}
-            onPress={() => onAnswer(question, index)}
-            style={[styles.option, answer === index && styles.optionSelected]}
+            onPress={() => setDraft(index)}
+            style={[styles.option, selected === index && styles.optionSelected]}
           >
             <Text
               style={[
                 styles.optionText,
-                answer === index && styles.optionTextSelected,
+                selected === index && styles.optionTextSelected,
                 { textAlign },
               ]}
             >
@@ -819,7 +829,7 @@ function QuestionCard({
         <Text style={[styles.submitted, { textAlign }]}>
           {locale === 'ar' ? 'تم حفظ إجابتك.' : 'Your answer was saved.'}
         </Text>
-      ) : null}
+      ) : !disabled && draft!==undefined ? <View style={styles.answerActions}><Pressable accessibilityRole="button" style={styles.clearAnswer} onPress={()=>setDraft(undefined)}><Text style={styles.clearText}>{locale==='ar'?'حذف الاختيار':'Clear choice'}</Text></Pressable><Pressable accessibilityRole="button" style={styles.confirmAnswer} onPress={()=>onAnswer(question,draft)}><Text style={styles.startText}>{locale==='ar'?'تأكيد الإجابة':'Confirm answer'}</Text></Pressable></View> : null}
     </GlassPanel>
   );
 }
@@ -881,7 +891,8 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 20, gap: 16, paddingBottom: 36 },
+  page: { padding: 14, gap: 12, paddingBottom: 36 },
+  duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr'},playerCard:{flex:1,alignItems:'center',padding:14,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:palette.gold,fontSize:24,fontWeight:'900'},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
   center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' },
   heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   eyebrow: { color: palette.muted, fontSize: 13 },
