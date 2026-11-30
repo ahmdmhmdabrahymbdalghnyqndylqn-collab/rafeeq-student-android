@@ -56,7 +56,7 @@ export default function HomeScreen() {
   const upcoming = useMemo(
     () =>
       tasks
-        .filter((task) => !task.completed)
+        .filter((task) => !task.completed && Date.parse(task.endsAt) > Date.now())
         .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())[0],
     [tasks],
   );
@@ -75,25 +75,25 @@ export default function HomeScreen() {
   const actions = [
     {
       key: 'planner',
-      mark: '24',
+      mark: '▦',
       label: isArabic ? 'جدولي' : 'My plan',
       path: '/planner' as const,
     },
     {
       key: 'teacher',
-      mark: 'AI',
+      mark: '✎',
       label: isArabic ? 'المعلم الخاص' : 'Private teacher',
       path: '/teacher' as const,
     },
     {
       key: 'library',
-      mark: 'PDF',
+      mark: '▤',
       label: isArabic ? 'المكتبة' : 'Library',
       path: '/library' as const,
     },
     {
       key: 'competition',
-      mark: 'VS',
+      mark: '🏆',
       label: isArabic ? 'المنافسة' : 'Competition',
       path: '/competition' as const,
     },
@@ -101,7 +101,7 @@ export default function HomeScreen() {
 
   return (
     <AppSurface>
-      <ScrollView
+      <Image blurRadius={18} source={require('../../assets/branding/v2/rafeeq-hero-v2.png')} style={{position:'absolute',width:'100%',height:'100%',opacity:0.38}}/><ScrollView
         contentContainerStyle={styles.page}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -111,10 +111,10 @@ export default function HomeScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={isArabic ? 'الإشعارات' : 'Notifications'}
-            style={styles.notification}
+            onPress={() => router.push('/preferences')} style={styles.notification}
           >
             <View style={styles.notificationDot} />
-            <Text style={styles.notificationBell}>●</Text>
+            <Text style={styles.notificationBell}>🔔</Text>
           </Pressable>
           <View style={styles.brandLockup}>
             <Image
@@ -122,7 +122,7 @@ export default function HomeScreen() {
               style={styles.brandMark}
             />
             <View>
-              <Text style={styles.wordmark}>Rafeeq</Text>
+              <Text style={styles.wordmark}>{isArabic ? 'رفيق' : 'Rafeeq'}</Text>
               <Text style={styles.tagline}>
                 {isArabic ? 'رفيقك في طريق النجاح' : 'Your path to success'}
               </Text>
@@ -134,7 +134,7 @@ export default function HomeScreen() {
             onPress={() => setMenuOpen((open) => !open)}
             style={styles.menuButton}
           >
-            <Text style={styles.menuDots}>•••</Text>
+             {session?.user.user_metadata?.avatar_url ? <Image source={{uri:String(session.user.user_metadata.avatar_url)}} style={{width:43,height:43,borderRadius:22}}/> : null}<Text style={[styles.menuDots,session?.user.user_metadata?.avatar_url ? {position:'absolute',bottom:0,backgroundColor:palette.forest,borderRadius:6}:null]}>•••</Text>
           </Pressable>
         </View>
 
@@ -149,6 +149,7 @@ export default function HomeScreen() {
                 {session.user.phone ?? session.user.email}
               </Text>
             ) : null}
+            {([{ label: t('home'), path: '/' }, ...actions.filter(item => item.key !== 'planner'), {label: t('settings'), path: '/preferences'}, {label: isArabic ? 'الملف الشخصي' : 'Profile', path: '/profile'}] as const).map(item => <Pressable key={item.path} style={styles.menuRow} onPress={() => {setMenuOpen(false); router.navigate(item.path);}}><Text style={styles.menuLabel}>{item.label}</Text></Pressable>)}
             <View style={[styles.menuRow, { flexDirection: reverse }]}>
               <Text style={styles.menuLabel}>{isArabic ? 'اللغة' : 'Language'}</Text>
               <View style={styles.languageActions}>
@@ -231,7 +232,7 @@ export default function HomeScreen() {
             ]}
           >
             <View style={styles.topBadge}>
-              <Text style={styles.topBadgeText}>TOP</Text>
+              <Text style={styles.topBadgeText}>🏆</Text>
             </View>
             <Text style={[styles.progressTitle, { textAlign }]}>
               {isArabic ? 'أنت في طريق التفوق' : 'You are on the path to excellence'}
@@ -281,7 +282,7 @@ export default function HomeScreen() {
           style={[styles.upcomingCard, { flexDirection: reverse }]}
         >
           <View style={styles.clockPanel}>
-            <Text style={styles.clockGlyph}>24</Text>
+            <Text style={styles.clockGlyph}>⏰</Text>
           </View>
           <View
             style={[
@@ -341,14 +342,14 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 38,
     gap: 18,
-    backgroundColor: palette.cream,
+    backgroundColor: 'transparent',
   },
   topBar: { minHeight: 62, alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   notification: {
     width: 47,
     height: 47,
     borderRadius: 23,
-    backgroundColor: palette.white,
+    backgroundColor: 'rgba(249,255,253,0.81)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -385,7 +386,7 @@ const styles = StyleSheet.create({
   },
   menuDots: { color: palette.white, fontWeight: '900', letterSpacing: 2, marginTop: -6 },
   menuPanel: {
-    backgroundColor: palette.white,
+    backgroundColor: 'rgba(249,255,253,0.81)',
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius: 22,
@@ -437,7 +438,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: palette.white,
+    backgroundColor: 'rgba(249,255,253,0.81)',
     borderRadius: 18,
     paddingHorizontal: 15,
     paddingVertical: 11,
@@ -445,7 +446,7 @@ const styles = StyleSheet.create({
   heroCtaText: { color: palette.forest, fontWeight: '900', fontSize: 13 },
   heroCtaArrow: { color: palette.mint, fontSize: 24, lineHeight: 18, fontWeight: '900' },
   progressCard: {
-    backgroundColor: palette.white,
+    backgroundColor: 'rgba(249,255,253,0.81)',
     borderRadius: 28,
     minHeight: 166,
     padding: 18,
@@ -468,7 +469,7 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: palette.white,
+    backgroundColor: 'rgba(249,255,253,0.81)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -499,7 +500,7 @@ const styles = StyleSheet.create({
   progressFill: { height: '100%', borderRadius: 8, backgroundColor: palette.mint },
   shortcuts: { gap: 10 },
   shortcut: {
-    backgroundColor: palette.white,
+    backgroundColor: 'rgba(249,255,253,0.81)',
     borderRadius: 21,
     flex: 1,
     minHeight: 113,
@@ -538,7 +539,7 @@ const styles = StyleSheet.create({
   showAllText: { color: palette.blue, fontWeight: '900', fontSize: 12 },
   upcomingCard: {
     minHeight: 128,
-    backgroundColor: palette.white,
+    backgroundColor: 'rgba(249,255,253,0.81)',
     borderRadius: 25,
     padding: 15,
     alignItems: 'center',
@@ -573,7 +574,7 @@ const styles = StyleSheet.create({
   teacherHint: { color: '#D5FFF0', fontSize: 12, lineHeight: 18 },
   teacherCta: {
     alignSelf: 'flex-end',
-    backgroundColor: palette.white,
+    backgroundColor: 'rgba(249,255,253,0.81)',
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 10,

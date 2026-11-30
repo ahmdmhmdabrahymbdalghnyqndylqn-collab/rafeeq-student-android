@@ -22,11 +22,11 @@ export default function StudentTabsLayout() {
         tabBarItemStyle: styles.tabItem,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t('home'), tabBarIcon: ({ focused }) => <TabMark label="R" focused={focused} /> }} />
-      <Tabs.Screen name="teacher" options={{ title: t('teacher'), tabBarIcon: ({ focused }) => <TabMark label="AI" focused={focused} /> }} />
-      <Tabs.Screen name="planner" options={{ title: t('planner'), tabBarIcon: ({ focused }) => <TabMark label="24" focused={focused} /> }} />
-      <Tabs.Screen name="competition" options={{ title: t('competition'), tabBarIcon: ({ focused }) => <TabMark label="VS" focused={focused} /> }} />
-      <Tabs.Screen name="library" options={{ title: t('library'), tabBarIcon: ({ focused }) => <TabMark label="PDF" focused={focused} /> }} />
+      <Tabs.Screen name="index" options={{ title: t('home'), tabBarIcon: ({ focused }) => <TabMark label="⌂" focused={focused} /> }} />
+      <Tabs.Screen name="teacher" options={{ title: t('teacher'), tabBarIcon: ({ focused }) => <TabMark label="✎" focused={focused} /> }} />
+      <Tabs.Screen name="planner" options={{ href: null }} />
+      <Tabs.Screen name="competition" options={{ title: t('competition'), tabBarIcon: ({ focused }) => <TabMark label="🏆" focused={focused} /> }} />
+      <Tabs.Screen name="library" options={{ title: t('library'), tabBarIcon: ({ focused }) => <TabMark label="▤" focused={focused} /> }} />
     </Tabs>
   );
 }
@@ -41,6 +41,6 @@ const styles = StyleSheet.create({
   tabItem: { paddingTop: 0 },
   tabMark: { width: 27, height: 27, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EAF7F2' },
   tabMarkActive: { backgroundColor: palette.forest },
-  tabMarkText: { color: palette.muted, fontSize: 9, fontWeight: '900' },
+  tabMarkText: { color: palette.muted, fontSize: 17, fontWeight: '900' },
   tabMarkTextActive: { color: palette.white },
 });

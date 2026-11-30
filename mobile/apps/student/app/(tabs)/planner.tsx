@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AppSurface, palette } from '../../components/AppSurface';
 import { fetchLibraryCatalog } from '../../lib/library';
-import { createStudyTask, loadStudyTasks, removeReminder, saveStudyTasks, type StudyTask } from '../../lib/study-plan';
+import { createStudyTask, loadStudyTasks, removeReminder, updateTask, type StudyTask } from '../../lib/study-plan';
 import { useLocale } from '../../lib/locale';
 
 function localDate(): string { return new Date().toLocaleDateString('en-CA'); }
@@ -49,7 +49,7 @@ export default function PlannerScreen() {
       const studentName = await AsyncStorage.getItem('rafeeq.profile.displayName') ?? undefined;
       const created = await createStudyTask({ subject, title: title.trim(), startsAt: start.toISOString(), endsAt: end.toISOString() }, studentName);
       const next = [...tasks, created].sort((first, second) => new Date(first.startsAt).getTime() - new Date(second.startsAt).getTime());
-      await saveStudyTasks(next);
+
       setTasks(next);
       setTitle('');
       setNotice(created.reminderId ? (locale === 'ar' ? 'تمت إضافة الجلسة والتنبيه المحلي.' : 'Study session and local reminder added.') : (locale === 'ar' ? 'تمت إضافة الجلسة. فعّل إذن الإشعارات لتصلك التنبيهات.' : 'Session added. Enable notifications to receive reminders.'));
@@ -60,16 +60,18 @@ export default function PlannerScreen() {
 
   const toggleTask = useCallback(async (task: StudyTask) => {
     const changed = { ...task, completed: !task.completed };
+    try { await updateTask(changed); } catch { setNotice('تعذر تحديث الجلسة'); return; }
     if (changed.completed) await removeReminder(task);
     const next = tasks.map((current) => current.id === task.id ? changed : current);
-    await saveStudyTasks(next);
+
     setTasks(next);
   }, [tasks]);
 
   const deleteTask = useCallback(async (task: StudyTask) => {
+    try { await updateTask(task,true); } catch { setNotice('تعذر حذف الجلسة'); return; }
     await removeReminder(task);
     const next = tasks.filter((current) => current.id !== task.id);
-    await saveStudyTasks(next);
+
     setTasks(next);
   }, [tasks]);
 

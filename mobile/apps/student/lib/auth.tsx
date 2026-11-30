@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 
 type AuthContextValue = {
@@ -19,9 +19,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profileReady, setProfileReady] = useState(!supabase);
   const [profileComplete, setProfileComplete] = useState(false);
 
+  const active = useRef<Session | null>(null);
   const refreshProfile = useCallback(async (nextSession?: Session | null) => {
     const client = supabase;
-    const activeSession = nextSession === undefined ? session : nextSession;
+    const activeSession = nextSession === undefined ? active.current : nextSession;
     if (!client || !activeSession) {
       setProfileComplete(false);
       setProfileReady(true);
@@ -31,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = await client.from('profiles').select('phone_e164').eq('id', activeSession.user.id).maybeSingle();
     setProfileComplete(Boolean(data?.phone_e164));
     setProfileReady(true);
-  }, [session]);
+  }, []);
 
   useEffect(() => {
     const client = supabase;
@@ -39,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
     void client.auth.getSession().then(({ data }) => {
       if (mounted) {
+        active.current = data.session;
         setSession(data.session);
         setReady(true);
         void refreshProfile(data.session);
@@ -46,8 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const { data: subscription } = client.auth.onAuthStateChange((_event, nextSession) => {
       if (mounted) {
+        active.current = nextSession;
         setSession(nextSession);
-        void refreshProfile(nextSession);
+        setTimeout(() => { if (mounted && active.current === nextSession) void refreshProfile(nextSession); }, 0);
       }
     });
     return () => {

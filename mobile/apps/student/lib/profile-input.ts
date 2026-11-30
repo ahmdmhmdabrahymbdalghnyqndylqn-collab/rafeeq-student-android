@@ -4,7 +4,7 @@ export type SupportedCountry = 'EG' | 'JO';
 // password, without sending SMS. The database receives only this normalized
 // E.164 value, never the raw text that the student typed.
 export function normalizeStudentPhone(country: SupportedCountry, rawPhone: string): string | null {
-  let digits = rawPhone.replace(/\D/g, '');
+  let digits = rawPhone.replace(/[٠-٩]/g, c => String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0)-1776)).replace(/\D/g, '');
   if (country === 'EG') {
     if (digits.startsWith('0020')) digits = `0${digits.slice(4)}`;
     else if (digits.startsWith('20')) digits = `0${digits.slice(2)}`;

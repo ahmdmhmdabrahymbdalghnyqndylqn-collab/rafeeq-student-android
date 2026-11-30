@@ -1,3 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuth } from '../../lib/auth';
+import { supabase } from '../../lib/supabase';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,6 +46,19 @@ export default function TeacherScreen() {
   const [subjects, setSubjects] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const {session} = useAuth();
+  const historyKey = session ? 'rafeeq.chat.'+session.user.id : '';
+  const [loaded,setLoaded] = useState('');
+  useEffect(() => {
+    let active=true;
+    if(historyKey) void AsyncStorage.getItem(historyKey).then(raw => {
+      if(active){ setMessages(raw ? JSON.parse(raw) : []); setLoaded(historyKey); }
+    }).catch(() => {if(active) setError('تعذر فتح سجل المحادثة');});
+    return () => {active=false;};
+  },[historyKey]);
+  useEffect(() => {
+    if(historyKey && loaded===historyKey) void AsyncStorage.setItem(historyKey,JSON.stringify(messages)).catch(() => setError('تعذر حفظ المحادثة'));
+  },[historyKey,loaded,messages]);
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState('');
   const threadRef = useRef<ScrollViewInstance>(null);
@@ -63,7 +79,7 @@ export default function TeacherScreen() {
 
   const send = useCallback(async (preset?: string) => {
     const question = (preset ?? input).trim();
-    if (!question || thinking) return;
+    if (!historyKey || loaded!==historyKey || !question || thinking) return;
 
     const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: question };
     setMessages((current) => [...current, studentMessage]);
@@ -83,7 +99,7 @@ export default function TeacherScreen() {
     try {
       const response = await fetch(`${TEACHER_API_URL}/chat`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', Authorization: 'Bearer '+((await supabase?.auth.getSession())?.data.session?.access_token ?? '') },
         body: JSON.stringify({ message: question, subject, unit: unit.trim(), history }),
         signal: controller.signal,
       });
@@ -101,7 +117,7 @@ export default function TeacherScreen() {
       setThinking(false);
       requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
     }
-  }, [history, input, locale, subject, thinking, unit]);
+  }, [historyKey, loaded, history, input, locale, subject, thinking, unit]);
 
   const exportAnswer = useCallback(async () => {
     const answer = [...messages].reverse().find((message) => message.role === 'assistant');

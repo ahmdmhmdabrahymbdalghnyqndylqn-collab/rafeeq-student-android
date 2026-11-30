@@ -197,6 +197,10 @@ async function verifiedCompetitionPlayer(request, env, roomId) {
 }
 
 async function chat(request, env) {
+  const authorization = request.headers.get('authorization');
+  if (!authorization?.startsWith('Bearer ')) return json({ error: 'سجّل الدخول أولاً' }, 401);
+  const identity = await fetch(env.SUPABASE_URL+'/auth/v1/user', {headers:{authorization,apikey:env.SUPABASE_PUBLISHABLE_KEY}});
+  if (!identity.ok) return json({error:'انتهت جلسة الدخول'},401);
   const body = await request.json();
   const message = text(body.message);
   const subject = text(body.subject, 100);

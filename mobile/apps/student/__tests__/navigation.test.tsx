@@ -4,5 +4,5 @@ import { AuthProvider } from '../lib/auth';
 import { LocaleProvider } from '../lib/locale';
 
 it('renders the student app shell', async () => {
-  expect((await render(<LocaleProvider><AuthProvider><HomeScreen /></AuthProvider></LocaleProvider>)).getByText('Rafeeq')).toBeTruthy();
+  expect((await render(<LocaleProvider><AuthProvider><HomeScreen /></AuthProvider></LocaleProvider>)).getByText(/^(رفيق|Rafeeq)$/)).toBeTruthy();
 });

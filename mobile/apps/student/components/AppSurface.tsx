@@ -15,7 +15,7 @@ export const palette = {
   border: '#D3E8E0',
   forest: '#062F2C',
   mint: '#20C59B',
-  cream: '#F7FCF9',
+  cream: '#DCEDE6',
 };
 export function AppSurface({ children, style }: { children: ReactNode; style?: ViewStyle }) { const { direction } = useLocale(); return <SafeAreaView style={[styles.safe, { direction }, style]}><View style={styles.page}>{children}</View></SafeAreaView>; }
 const styles = StyleSheet.create({ safe: { flex: 1, backgroundColor: palette.cream }, page: { flex: 1, backgroundColor: palette.cream } });

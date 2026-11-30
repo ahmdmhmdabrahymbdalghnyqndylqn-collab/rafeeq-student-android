@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 
-const STORAGE_KEY = 'rafeeq.study-tasks.v1';
+import { supabase } from './supabase';
+import { randomUUID } from 'expo-crypto';
 const CHANNEL_ID = 'study-reminders';
 
 export type StudyTask = {
@@ -18,20 +19,33 @@ export type StudyTask = {
 export type NewStudyTask = Omit<StudyTask, 'id' | 'completed' | 'reminderId'>;
 
 export async function loadStudyTasks(): Promise<StudyTask[]> {
-  const value = await AsyncStorage.getItem(STORAGE_KEY);
-  if (!value) return [];
-  const parsed: unknown = JSON.parse(value);
-  if (!Array.isArray(parsed)) return [];
-  return parsed.filter(isTask).sort((first, second) => new Date(first.startsAt).getTime() - new Date(second.startsAt).getTime());
+  const {client, user} = await account();
+  const {data, error} = await client.from('study_tasks').select('id,title,starts_at,ends_at,status,subject_label').eq('user_id',user).order('starts_at');
+  if(error) throw error;
+  return Promise.all((data ?? []).map(async row => ({id:row.id,title:row.title,startsAt:row.starts_at,endsAt:row.ends_at,completed:row.status === 'completed',subject:row.subject_label ?? '',reminderId: (await AsyncStorage.getItem('reminder.'+user+'.'+row.id)) ?? undefined})));
 }
 
-export async function saveStudyTasks(tasks: StudyTask[]): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+async function account() {
+  if (!supabase) throw new Error('Supabase unavailable');
+  const {data} = await supabase.auth.getSession();
+  if (!data.session) throw new Error('Sign in required');
+  return {client:supabase,user:data.session.user.id};
+}
+
+export async function updateTask(task: StudyTask, remove = false) {
+  const {client,user}=await account();
+  const query=remove ? client.from('study_tasks').delete() : client.from('study_tasks').update({status:task.completed?'completed':'planned'});
+  const {error}=await query.eq('id',task.id).eq('user_id',user).select('id').single();
+  if(error) throw error;
 }
 
 export async function createStudyTask(input: NewStudyTask, studentName?: string): Promise<StudyTask> {
-  const task: StudyTask = { ...input, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, completed: false };
-  const reminderId = await scheduleReminder(task, studentName);
+  const task: StudyTask = { ...input, id: randomUUID(), completed: false };
+  const {client,user}=await account();
+  const {error}=await client.rpc('rafeeq_add_study_task',{task_id:task.id,task_title:task.title,task_subject:task.subject,starts:task.startsAt,ends:task.endsAt});
+  if(error) throw error;
+  const reminderId = await scheduleReminder(task, studentName).catch(() => undefined);
+  if(reminderId) await AsyncStorage.setItem('reminder.'+user+'.'+task.id,reminderId);
   return reminderId ? { ...task, reminderId } : task;
 }
 
@@ -42,13 +56,13 @@ export async function removeReminder(task: StudyTask): Promise<void> {
 async function scheduleReminder(task: StudyTask, studentName?: string): Promise<string | undefined> {
   const start = new Date(task.startsAt);
   if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now() + 30_000) return undefined;
+  if (process.env.EXPO_OS === 'android') {
+    await Notifications.setNotificationChannelAsync(CHANNEL_ID, { name: 'Study reminders', importance: AndroidImportance.HIGH, vibrationPattern: [0, 200, 150, 200], lightColor: '#0D6FEA' });
+  }
   const existing = await Notifications.getPermissionsAsync();
   const permission = existing.granted ? existing : await Notifications.requestPermissionsAsync();
   if (!permission.granted) return undefined;
 
-  if (process.env.EXPO_OS === 'android') {
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, { name: 'Study reminders', importance: AndroidImportance.HIGH, vibrationPattern: [0, 200, 150, 200], lightColor: '#0D6FEA' });
-  }
   const name = studentName?.trim();
   return Notifications.scheduleNotificationAsync({
     content: { title: 'Rafeeq', body: `${name ? `حان موعدك يا ${name}` : 'حان موعد دراستك'} — ${task.subject}`, sound: 'default', data: { taskId: task.id } },
@@ -56,8 +70,3 @@ async function scheduleReminder(task: StudyTask, studentName?: string): Promise<
   });
 }
 
-function isTask(value: unknown): value is StudyTask {
-  if (!value || typeof value !== 'object') return false;
-  const task = value as Partial<StudyTask>;
-  return typeof task.id === 'string' && typeof task.subject === 'string' && typeof task.title === 'string' && typeof task.startsAt === 'string' && typeof task.endsAt === 'string' && typeof task.completed === 'boolean';
-}
