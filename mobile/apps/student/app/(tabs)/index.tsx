@@ -129,7 +129,7 @@ export default function HomeScreen() {
           {studentName&&<Text style={s.heroName}>{ar?'مرحبًا، ':'Welcome, '}{studentName.split(' ')[0]}</Text>}
         </ImageBackground>
         <GlassPanel style={s.glass}>
-          <Text style={s.heading}>{ar ? 'رحلة نجاحك' : 'Your progress'}</Text>
+          <View style={s.progressHeader}><Material dark radius={17}/><Text style={s.progressTitle}>{ar?'رحلة نجاحك':'Your progress'}</Text></View>
           <View style={s.row}>
             <View style={s.ring}><Material dark radius={47}/>
               {[0, 1].map((half) => {
@@ -283,6 +283,7 @@ const s = StyleSheet.create({
     borderRadius: 24,
     elevation: 2,
   },
+  progressHeader:{...sapphire,alignSelf:'flex-end',paddingVertical:5,paddingHorizontal:15,borderRadius:17,marginBottom:10},progressTitle:{color:'#FFFFFF',fontSize:15,fontWeight:'900'},
   heading: { textAlign: 'right', fontSize: 18, color: '#0C1735', fontWeight: '900' },
   row: {
     flexDirection: 'row',
@@ -325,10 +326,11 @@ const s = StyleSheet.create({
     borderColor: 'white',
     alignItems: 'center',
     ...pearlGlass,
+    paddingTop:4,
     paddingBottom: 10,
     overflow: 'hidden',
   },
-  tileImage: { width: '100%', aspectRatio: 2.7, resizeMode: 'contain', borderRadius: 15 },
+  tileImage: { width: '94%', aspectRatio: 2.7, resizeMode: 'contain', borderRadius: 15 },
   tileDescription: {fontSize:11,color:'#485B78',textAlign:'center',paddingHorizontal:5,marginTop:2},
   tileTitle: { fontSize: 15, fontWeight: '800', color: '#152F58' },
   overlay: { flex: 1, backgroundColor: '#10295066', alignItems: 'flex-end', direction: 'ltr' },

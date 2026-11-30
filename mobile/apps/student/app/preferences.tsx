@@ -2,7 +2,7 @@ import { router, Redirect } from 'expo-router';
 import {useEffect,useState} from 'react';
 import {configureReminders,remindersEnabled} from '../lib/study-plan';
 import { Switch,Linking, Pressable, Text, View } from 'react-native';
-import { pearlGlass, AppSurface, palette } from '../components/AppSurface';
+import { Material, pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
 import { useLocale } from '../lib/locale';
 import { useAuth } from '../lib/auth';
 
@@ -17,7 +17,7 @@ export default function Preferences() {
   if(!session) return <Redirect href="/sign-in"/>;
   const ar=locale==='ar';
   return <AppSurface><View style={{padding:22,gap:18}}>
-    <Text style={{fontSize:28,fontWeight:'800',color:palette.forest}}>{t('settings')}</Text>
+    <View style={{...sapphire,borderRadius:22,padding:16}}><Material dark radius={22}/><Text style={{fontSize:25,fontWeight:'900',color:palette.white,textAlign:'center'}}>{t('settings')}</Text></View>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:16,borderRadius:18,...pearlGlass}}>
       <Text>{ar?'تنبيه عند بدء الدراسة':'Study reminders'}</Text>
       <Switch value={enabled} disabled={busy} onValueChange={async next=>{setBusy(true);try{await configureReminders(next);setEnabled(next);setNotice('');}catch{setNotice(ar?'تحقق من إذن الإشعارات وإعدادات الهاتف':'Check the notification permission in device settings');}finally{setBusy(false);}}}/>

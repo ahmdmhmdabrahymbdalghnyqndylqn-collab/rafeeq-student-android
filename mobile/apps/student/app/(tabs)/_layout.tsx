@@ -53,8 +53,8 @@ export default function StudentTabsLayout() {
         tabBarStyle: bar,
         tabBarBackground: () => <Material radius={28} />,
         tabBarLabelStyle: {fontSize: 11,fontWeight:'700'},
-        tabBarActiveTintColor: '#174985',
-        tabBarInactiveTintColor: '#32496C',
+        tabBarActiveTintColor: '#08152F',
+        tabBarInactiveTintColor: '#0C1735',
         tabBarHideOnKeyboard: true,
         animation: 'fade',
       }}
@@ -67,7 +67,7 @@ export default function StudentTabsLayout() {
             title: label,
             tabBarStyle: name === 'teacher' ? { display: 'none' } : bar,
             tabBarIcon: ({ focused }) => (
-              <View style={focused ? { ...sapphire, borderRadius: 24, width:45,height:43,alignItems:'center',justifyContent:'center',overflow:'hidden',marginTop:-7 } : {width:40,height:37,alignItems:'center',justifyContent:'center'}}>{focused&&<Material dark radius={24}/>}<Image
+              <View style={focused ? { ...sapphire, borderRadius: 24, width:49,height:47,alignItems:'center',justifyContent:'center',overflow:'hidden',marginTop:-7 } : {width:40,height:37,alignItems:'center',justifyContent:'center'}}>{focused&&<Material dark radius={24}/>}<Image
                 source={icon}
                 style={{
                   width: name === 'index' ? 35 : 25,
