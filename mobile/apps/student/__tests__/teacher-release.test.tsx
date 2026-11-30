@@ -11,7 +11,7 @@ jest.mock('expo-speech',()=>({stop:jest.fn(async()=>undefined),speak:jest.fn()})
 jest.mock('expo-speech-recognition',()=>({useSpeechRecognitionEvent:jest.fn(),ExpoSpeechRecognitionModule:{abort:jest.fn(),start:jest.fn(),isRecognitionAvailable:()=>true,requestPermissionsAsync:async()=>({granted:true})}}));
 
 it('opens voice input and displays and reads an exam response',async()=>{
- const fetchMock=jest.spyOn(global,'fetch').mockResolvedValue({ok:true,json:async()=>({answer:'سؤال: ما ناتج الجمع؟\nالإجابة: أربعة',sources:[]})} as Response);
+ const fetchMock=jest.spyOn(globalThis,'fetch').mockResolvedValue({ok:true,json:async()=>({answer:'سؤال: ما ناتج الجمع؟\nالإجابة: أربعة',sources:[]})} as Response);
  try {
    const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
    await fireEvent.press(screen.getByLabelText('الميكروفون'));
