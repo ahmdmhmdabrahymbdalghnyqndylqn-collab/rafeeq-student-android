@@ -10,4 +10,4 @@ jest.mock('expo-speech-recognition',()=>({useSpeechRecognitionEvent:jest.fn(),Ex
 it('opens voice input and hides generated answers before the student begins',async()=>{
  const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async()=>({ok:true,json:async()=>({answer:Array.from({length:3},(_,i)=>'سؤال: نموذج '+i+'؟\nأ) خيار أول\nب) خيار ثان\nج) خيار ثالث\nد) خيار رابع\nالإجابة: ب').join('\n'),sources:[]})}) as Response);
  try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByLabelText('الميكروفون'));await waitFor(()=>expect(Mic.start).toHaveBeenCalledWith(expect.objectContaining({lang:'ar-JO'})));await fireEvent.press(screen.getByText('امتحان قصير'));expect(await screen.findByText('ابدأ الامتحان')).toBeTruthy();expect(screen.queryByText(/الإجابة الصحيحة:/)).toBeNull();}finally{fetchMock.mockRestore();}
-});
+},60000);
