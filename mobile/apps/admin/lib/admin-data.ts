@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 
 export type DashboardMetrics = {
+  usage: {online_users:number;active_today:number;teacher_today:number;teacher_errors_today:number;competition_players_now:number;competition_players_today:number;page_visits_today:number;page_breakdown:Record<string,number>};
   total_students: number;
   new_students_last_24h: number;
   waiting_competitions: number;
@@ -9,19 +10,20 @@ export type DashboardMetrics = {
   open_security_events: number;
 };
 
-function asMetrics(input: unknown): DashboardMetrics | null {
+function asMetrics(input: unknown,usage:DashboardMetrics['usage']): DashboardMetrics | null {
   const row = Array.isArray(input) ? input[0] : input;
   if (!row || typeof row !== 'object') return null;
   const record = row as Record<string, unknown>;
-  const number = (key: keyof DashboardMetrics) => Number(record[key]) || 0;
-  return { total_students: number('total_students'), new_students_last_24h: number('new_students_last_24h'), waiting_competitions: number('waiting_competitions'), active_competitions: number('active_competitions'), library_events_last_24h: number('library_events_last_24h'), open_security_events: number('open_security_events') };
+  const number = (key: Exclude<keyof DashboardMetrics,'usage'>) => Number(record[key]) || 0;
+  return { usage,total_students: number('total_students'), new_students_last_24h: number('new_students_last_24h'), waiting_competitions: number('waiting_competitions'), active_competitions: number('active_competitions'), library_events_last_24h: number('library_events_last_24h'), open_security_events: number('open_security_events') };
 }
 
 export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   if (!supabase) throw new Error('Supabase is not configured.');
-  const { data, error } = await supabase.rpc('admin_dashboard_metrics');
-  if (error) throw error;
-  const metrics = asMetrics(data);
+  const [base,extra]=await Promise.all([supabase.rpc('admin_dashboard_metrics'),supabase.rpc('rafeeq_admin_usage')]);
+  if(base.error)throw base.error;if(extra.error)throw extra.error;
+  if(!extra.data||typeof extra.data!=='object')throw Error('Usage metrics unavailable');
+  const metrics=asMetrics(base.data,extra.data as DashboardMetrics['usage']);
   if (!metrics) throw new Error('No dashboard metrics were returned.');
   return metrics;
 }
