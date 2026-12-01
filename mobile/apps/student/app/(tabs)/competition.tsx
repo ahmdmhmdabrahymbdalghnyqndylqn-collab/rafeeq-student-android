@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import {CompetitorChat} from '../../components/CompetitorChat';
 import { KeyboardFrame } from '../../components/KeyboardFrame';
 import { artwork,TitleBar,JewelButton } from '../../components/Premium';
 import { useLocale } from '../../lib/locale';
@@ -89,6 +90,8 @@ export default function CompetitionScreen() {
   const [questionCount, setQuestionCount] = useState<10 | 15 | 20>(10);
   const [room, setRoom] = useState<Room | null>(null);
   const [historyOpen,setHistoryOpen]=useState(false);
+  const [contactsOpen,setContactsOpen]=useState(false);
+  const [chatPeer,setChatPeer]=useState<string|undefined>();
   const [sending,setSending]=useState(false);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -454,7 +457,7 @@ export default function CompetitionScreen() {
     <AppSurface tabbed>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <TitleBar title={t('competition')} icon={artwork.competition}/>
-        <JewelButton label={locale==='ar'?'سجل منافساتي':'My competition history'} onPress={()=>setHistoryOpen(true)}/>
+        <JewelButton label={locale==='ar'?'سجل منافساتي':'My competition history'} onPress={()=>setHistoryOpen(true)}/><JewelButton label={locale==='ar'?'محادثات المنافسين':'Competitor chats'} onPress={()=>{setChatPeer(undefined);setContactsOpen(true);}}/>
         {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material dark radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
         {!room ? (
           <MatchSetup
@@ -487,6 +490,7 @@ export default function CompetitionScreen() {
             onSend={() => void sendChat()}
             questions={questions}
             review={review}
+            onOpenChat={id=>{setChatPeer(id);setContactsOpen(true);}}
             answers={answers}
             players={players}
             photos={photos}
@@ -502,7 +506,7 @@ export default function CompetitionScreen() {
             {feedback}
           </Text>
         ) : null}
-      </ScrollView><CompetitionHistory key={userId} visible={historyOpen} close={()=>setHistoryOpen(false)} userId={userId} locale={locale}/>
+      </ScrollView><CompetitorChat key={userId} visible={contactsOpen} close={()=>setContactsOpen(false)} userId={userId} locale={locale} initialPeer={chatPeer}/><CompetitionHistory key={userId} visible={historyOpen} close={()=>setHistoryOpen(false)} userId={userId} locale={locale}/>
     </AppSurface>
   );
 }
@@ -649,6 +653,7 @@ function CompetitionRoom({
   photos,
   questions,
   review,
+  onOpenChat,
   room,
   setInput,
   submittingQuestion,
@@ -668,6 +673,7 @@ function CompetitionRoom({
   photos:Record<string,string>;
   questions: Question[];
   review:Review[];
+  onOpenChat:(id:string)=>void;
   room: Room;
   setInput: (value: string) => void;
   submittingQuestion: string;
@@ -757,7 +763,7 @@ function CompetitionRoom({
           <Score label={locale === 'ar' ? 'المنافس' : 'Opponent'} value={opponent?.score ?? 0} />
         </GlassPanel>
       ) : null}
-      <JewelButton label={(locale==='ar'?'محادثة المنافسة':'Competition chat')+' · '+messages.length} disabled={!canChat} onPress={()=>setChatOpen(true)}/>
+      <JewelButton label={(locale==='ar'?'محادثة المنافسة':'Competition chat')+' · '+messages.length} disabled={!canChat} onPress={()=>{if(opponent)onOpenChat(opponent.user_id);else setChatOpen(true);}}/>
       <Modal visible={chatOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{Keyboard.dismiss();setChatOpen(false);}}><AppSurface><KeyboardFrame><View style={styles.chatPage}><TitleBar title={locale==='ar'?'محادثة المنافسة':'Competition chat'} onBack={()=>{Keyboard.dismiss();setChatOpen(false);}}/><GlassPanel style={styles.chatIdentity}><Text style={styles.chatTitle}>{opponent?.display_name||(locale==='ar'?'المنافس':'Opponent')}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'محادثة خاصة بالمنافسة':'Private competition conversation'}</Text></GlassPanel><ScrollView ref={chatScroll} style={{flex:1,minHeight:0}} contentContainerStyle={styles.chatThread} keyboardShouldPersistTaps="handled" onContentSizeChange={()=>chatScroll.current?.scrollToEnd({animated:false})}>{messages.length?messages.map(message=>{const mine=message.sender_id===userId;const player=players.find(p=>p.user_id===message.sender_id);return <View key={message.id} testID={mine?'my-chat-message':'opponent-chat-message'} style={[styles.chatBubble,mine?styles.mine:styles.theirs]}><Text style={[styles.chatName,mine&&{color:'#E3E5E9'}]}>{mine?(locale==='ar'?'أنت':'You'):(player?.display_name||(locale==='ar'?'المنافس':'Opponent'))}</Text><Text style={[styles.chatContent,{textAlign},mine&&{color:'white'}]}>{message.content}</Text><Text style={[styles.chatTime,mine&&{color:'#E3E5E9'}]}>{new Date(message.created_at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})}</Text></View>}):<Text style={styles.chatEmpty}>{locale==='ar'?'ابدأ المحادثة برسالة.':'Start with a message.'}</Text>}</ScrollView>{sendError?<Text accessibilityRole="alert" style={styles.feedback}>{sendError}</Text>:null}<GlassPanel style={styles.chatComposer}><TextInput editable={canChat&&!sending} value={input} onChangeText={setInput} placeholder={locale==='ar'?'اكتب رسالة...':'Write a message...'} placeholderTextColor={palette.muted} style={[styles.input,{textAlign,maxHeight:90}]} multiline maxLength={500}/><Pressable accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرسال':'Send'} disabled={!canChat||!input.trim()||sending} onPress={onSend} style={[styles.send,(!canChat||!input.trim()||sending)&&styles.disabled]}>{sending?<ActivityIndicator color="white"/>:<Text style={styles.sendText}>➜</Text>}</Pressable></GlassPanel></View></KeyboardFrame></AppSurface></Modal>
     </View>
   );

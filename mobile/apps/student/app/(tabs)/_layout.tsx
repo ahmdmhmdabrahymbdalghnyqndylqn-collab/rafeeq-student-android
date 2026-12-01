@@ -1,4 +1,6 @@
-import { ActivityIndicator, Image, View } from 'react-native';
+import {useEffect} from 'react';
+import {supabase} from '../../lib/supabase';
+import { ActivityIndicator, AppState, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
 import { Material, sapphire, AppSurface, palette } from '../../components/AppSurface';
@@ -9,6 +11,8 @@ export default function StudentTabsLayout() {
   const insets = useSafeAreaInsets();
   const { t } = useLocale();
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
+  const userId=session?.user.id;
+  useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};touch(AppState.currentState==='active');const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>touch(state==='active'));return()=>{clearInterval(timer);subscription.remove();touch(false);};},[userId]);
   if (!ready)
     return (
       <AppSurface>

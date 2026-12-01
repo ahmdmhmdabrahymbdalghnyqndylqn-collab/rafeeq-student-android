@@ -28,7 +28,14 @@
           "defaultChannel": "study-reminders"
         }
       ],
-      "expo-speech-recognition"
+      "expo-speech-recognition",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "السماح لرفيق بتسجيل الرسائل الصوتية.",
+          "enableBackgroundRecording": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
