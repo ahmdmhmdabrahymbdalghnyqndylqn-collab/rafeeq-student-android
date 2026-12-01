@@ -1,6 +1,11 @@
 name: Resolve pinned Rafeeq native chat dependencies
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/apps/student/package.json'
+      - '.github/workflows/rafeeq-chat-lock.yml'
 permissions:
   contents: write
   actions: write
