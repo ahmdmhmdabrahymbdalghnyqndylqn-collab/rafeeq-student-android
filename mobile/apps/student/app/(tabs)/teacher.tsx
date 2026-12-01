@@ -26,6 +26,8 @@ import {
   View,
 } from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import {InteractiveExam} from '../../components/InteractiveExam';
+import {parseQuiz,isQuizRequest,type QuizQuestion} from '../../lib/interactive-exam';
 import { artwork,TitleBar } from '../../components/Premium';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
@@ -44,6 +46,8 @@ type ChatMessage = {
   role: 'student' | 'assistant';
   content: string;
   sources?: Source[];
+  quiz?:QuizQuestion[];
+  submitted?:Record<number,number>;
 };
 type ApiMessage = { role: 'user' | 'assistant'; content: string };
 
@@ -261,19 +265,21 @@ function TeacherContent() {
       Keyboard.dismiss();
       requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
 
-      const count = requestedExamCount(question, groups > 1 ? groups * 3 : 0);
+      const interactive=isQuizRequest(question);
+      const count = requestedExamCount(question, groups > 1 ? groups * 3 : interactive?3:0);
+      const quizQuestions:QuizQuestion[]=[];
       const longExam = count > 5;
       const pairs: ExamPair[] = [];
       const collectedSources: Source[] = [];
       const examId = makeId();
-      const attempts = longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
+      const attempts = interactive?Math.min(30,Math.ceil(count/3)+3):longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
       try {
-        for (let group = 0; group < attempts && (!longExam || pairs.length < count); group++) {
+        for (let group = 0; group < attempts && (interactive?quizQuestions.length<count:!longExam || pairs.length < count); group++) {
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
           try {
-            const wanted = Math.min(3, count - pairs.length);
-            const rawPrompt=longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
+            const wanted = Math.min(3, count - (interactive?quizQuestions.length:pairs.length));
+            const rawPrompt=interactive?(locale==='ar'?'أنشئ '+wanted+' أسئلة اختيار من متعدد. لكل سؤال أربعة خيارات أ) ب) ج) د) في أسطر منفصلة، سؤال: ثم الإجابة الصحيحة: حرف الخيار فقط ثم الشرح:. لا تكرر: ':'Generate '+wanted+' multiple choice questions with four options A) B) C) D), Question: and Answer: correct letter, Explanation:. Avoid: ')+quizQuestions.slice(-6).map(q=>q.prompt.slice(0,55)).join(' | ')+'\n'+question.slice(0,300):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
             const prompt=teacherPrompt(rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
             if(longExam) setExamProgress(pairs.length + ' / ' + count);
             const response = await fetch(`${TEACHER_API_URL}/chat`, {
@@ -321,7 +327,7 @@ function TeacherContent() {
                   ]
                 : [],
             );
-            if(longExam) {
+            if(interactive){const fresh=parseQuiz(answer).filter(q=>!quizQuestions.some(old=>old.prompt===q.prompt)).slice(0,wanted);quizQuestions.push(...fresh);setExamProgress(quizQuestions.length+' / '+count);} else if(longExam) {
               const fresh=uniquePairs(pairs, examPairs(answer)).slice(0,wanted);
               pairs.push(...fresh);
               collectedSources.push(...sources);
@@ -338,7 +344,8 @@ function TeacherContent() {
             clearTimeout(timeout);
           }
         }
-        if(longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
+        if(interactive){if(!quizQuestions.length)throw Error('No validated quiz questions');setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان تفاعلي جاهز':'Interactive exam ready',quiz:quizQuestions}]);if(quizQuestions.length<count)setError(locale==='ar'?'تم تجهيز '+quizQuestions.length+' من '+count+' سؤالًا.':'Prepared '+quizQuestions.length+' of '+count+' questions.');}
+        if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
         setError((longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
@@ -351,7 +358,7 @@ function TeacherContent() {
   );
 
   const exportAnswer = useCallback(async () => {
-    const answer = [...messages].reverse().find((message) => message.role === 'assistant');
+    const answer = [...messages].reverse().find((message) => message.role === 'assistant'&&(!message.quiz||message.submitted));
     if (!answer) return;
     const available = await Sharing.isAvailableAsync();
     if (!available) {
@@ -393,7 +400,7 @@ function TeacherContent() {
         <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
           <TitleBar title={t('teacher')} onBack={()=>{Keyboard.dismiss();router.navigate('/(tabs)');}} />
           {!keyboardOpen&&<View style={styles.teacherHero}><Image source={artwork.teacher} style={styles.heroRobot}/><Text style={styles.heroCaption}>{locale==='ar'?'مساعدك في الشرح، الحل، والمذاكرة':'Your companion for lessons, practice and revision'}</Text></View>}
-          {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant')} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
+          {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant'&&(!m.quiz||m.submitted))} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
           {options && (
             <GlassPanel style={styles.context}>
               <Text style={[styles.contextLabel, { textAlign }]}>
@@ -441,7 +448,7 @@ function TeacherContent() {
               keyboardDismissMode="on-drag"
             >
               {!messages.length&&<TeacherIntro locale={locale} direction={direction}/>}
-              {messages.map((message) => (
+              {messages.map((message) => message.quiz?<InteractiveExam key={message.id} questions={message.quiz} submitted={message.submitted} locale={locale} onSubmit={(submitted,report)=>setMessages(current=>current.map(m=>m.id===message.id?{...m,submitted,content:report}:m))}/>: (
                 <MessageBubble
                   key={message.id}
                   message={message}
@@ -486,8 +493,8 @@ function TeacherContent() {
                 onPress={() =>
                   void send(
                     locale === 'ar'
-                      ? 'اكتب ثلاثة أسئلة قصيرة، قبل كل سؤال اكتب سؤال: وقبل كل جواب اكتب الإجابة: في سطر منفصل.'
-                      : 'Write three short questions. Use Question: and Answer: on separate lines.',
+                      ? 'أنشئ امتحانًا قصيرًا من 3 أسئلة اختيار من متعدد.'
+                      : 'Create a 3-question multiple-choice quiz.',
                   )
                 }
               />
@@ -496,8 +503,8 @@ function TeacherContent() {
                 onPress={() =>
                   void send(
                     locale === 'ar'
-                      ? 'أنشئ امتحانًا من 15 سؤالًا متنوعًا مع الإجابة الصحيحة تحت كل سؤال.'
-                      : 'Create a 15-question exam. Use Question: and Answer: on separate lines.',
+                      ? 'أنشئ امتحانًا تفاعليًا من 15 سؤالًا متعدد الخيارات.'
+                      : 'Create a 15-question multiple-choice exam.',
                     5,
                   )
                 }
