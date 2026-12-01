@@ -3,12 +3,15 @@ import {supabase} from '../../lib/supabase';
 import { ActivityIndicator, AppState, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
+import { LiquidTabs } from '../../components/LiquidTabs';
+import { useAppearance } from '../../lib/appearance';
 import { artwork } from '../../components/Premium';
 import { Material, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { useAuth } from '../../lib/auth';
 import { useLocale } from '../../lib/locale';
 
 export default function StudentTabsLayout() {
+  const {dark}=useAppearance();
   const insets = useSafeAreaInsets();
   const { t } = useLocale();
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
@@ -53,16 +56,17 @@ export default function StudentTabsLayout() {
   };
   return (
     <Tabs
+      tabBar={props=><LiquidTabs {...props} entries={routes}/>}
       screenOptions={{
         headerShown: false,
-        sceneStyle:{backgroundColor:'#FFFFFF'},
+        sceneStyle:{backgroundColor:dark?'#151619':'#FFFFFF'},
         tabBarStyle: bar,
         tabBarBackground: () => <Material dark radius={27} />,
         tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:1},
         tabBarActiveTintColor: '#F6F6F6',
         tabBarInactiveTintColor: '#F2F3F5',
         tabBarHideOnKeyboard: true,
-        animation: 'fade',
+        animation: 'shift',
       }}
     >
       {routes.map(([name, label, icon]) => (
