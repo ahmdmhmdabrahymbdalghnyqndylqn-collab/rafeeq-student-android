@@ -1,3 +1,4 @@
+import {useAppearance,nightStyles} from '../../lib/appearance';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../lib/auth';
 import { useAvatar } from '../../lib/avatar';
@@ -105,7 +106,9 @@ class TeacherBoundary extends Component<{children:ReactNode;locale:'ar'|'en'},{f
  static getDerivedStateFromError(){return {failed:true};}
  render(){if(!this.state.failed)return this.props.children;const ar=this.props.locale==='ar';return <AppSurface><View style={{flex:1,padding:20,justifyContent:'center',gap:12}}><GlassPanel style={{padding:18,borderRadius:18,gap:12}}><Text style={{color:palette.ink,fontWeight:'800',fontSize:18}}>{ar?'تعذر عرض المعلم الخاص':'Teacher display unavailable'}</Text><Text style={{color:palette.muted}}>{ar?'يمكنك الرجوع إلى رئيسية رفيق وإعادة فتح المعلم.':'Return to Rafeeq home and reopen the teacher.'}</Text><Pressable accessibilityRole="button" onPress={()=>{this.setState({failed:false});router.navigate('/(tabs)');}} style={{...sapphire,borderRadius:15,padding:14}}><Text style={{color:'white',textAlign:'center',fontWeight:'800'}}>{ar?'العودة للرئيسية':'Return home'}</Text></Pressable></GlassPanel></View></AppSurface>;}
 }
-export default function TeacherScreen(){const {locale}=useLocale();return <TeacherBoundary locale={locale}><TeacherContent/></TeacherBoundary>;}
+export default function TeacherScreen(){
+  const {dark}=useAppearance();
+  const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;const {locale}=useLocale();return <TeacherBoundary locale={locale}><TeacherContent/></TeacherBoundary>;}
 function TeacherContent() {
   const { direction, locale, t } = useLocale();
   const [subject, setSubject] = useState('');
@@ -605,7 +608,7 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
  {message.sources?.length?<View style={styles.sources}><Text style={[styles.sourceHeading,{textAlign:align}]}>{locale==='ar'?'من المكتبة':'From the library'}</Text>{message.sources.slice(0,3).map(source=><Text key={source.title+'-'+source.page} style={[styles.source,{textAlign:align}]}>{source.title} — {locale==='ar'?'ص':'p.'} {source.page}</Text>)}</View>:null}</View></View>;
 }
 
-const styles = StyleSheet.create({
+const baseAppearanceStyles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
   examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#383E48',borderWidth:1,borderColor:'#E5C47D',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#CB8D26',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#FFF2D3',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#DBA846'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#171A20',fontWeight:'900'},choiceInk:{color:'#383E48',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#383E48',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
   teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:120,height:94,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
@@ -752,3 +755,6 @@ const styles = StyleSheet.create({
   sendText: { color: palette.ink, fontWeight: '900', fontSize: 24 },
   disabled: { opacity: 0.45 },
 });
+
+// Shared helper components retain their original styles until individually themed.
+const styles=baseAppearanceStyles;
