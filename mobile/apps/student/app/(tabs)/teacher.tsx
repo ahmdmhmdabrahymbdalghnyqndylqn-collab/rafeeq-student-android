@@ -106,10 +106,9 @@ class TeacherBoundary extends Component<{children:ReactNode;locale:'ar'|'en'},{f
  static getDerivedStateFromError(){return {failed:true};}
  render(){if(!this.state.failed)return this.props.children;const ar=this.props.locale==='ar';return <AppSurface><View style={{flex:1,padding:20,justifyContent:'center',gap:12}}><GlassPanel style={{padding:18,borderRadius:18,gap:12}}><Text style={{color:palette.ink,fontWeight:'800',fontSize:18}}>{ar?'تعذر عرض المعلم الخاص':'Teacher display unavailable'}</Text><Text style={{color:palette.muted}}>{ar?'يمكنك الرجوع إلى رئيسية رفيق وإعادة فتح المعلم.':'Return to Rafeeq home and reopen the teacher.'}</Text><Pressable accessibilityRole="button" onPress={()=>{this.setState({failed:false});router.navigate('/(tabs)');}} style={{...sapphire,borderRadius:15,padding:14}}><Text style={{color:'white',textAlign:'center',fontWeight:'800'}}>{ar?'العودة للرئيسية':'Return home'}</Text></Pressable></GlassPanel></View></AppSurface>;}
 }
-export default function TeacherScreen(){
-  const {dark}=useAppearance();
-  const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;const {locale}=useLocale();return <TeacherBoundary locale={locale}><TeacherContent/></TeacherBoundary>;}
+export default function TeacherScreen(){const {locale}=useLocale();return <TeacherBoundary locale={locale}><TeacherContent/></TeacherBoundary>;}
 function TeacherContent() {
+  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
   const { direction, locale, t } = useLocale();
   const [subject, setSubject] = useState('');
   const [unit, setUnit] = useState('');
