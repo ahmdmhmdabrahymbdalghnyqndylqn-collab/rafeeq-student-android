@@ -35,14 +35,14 @@ export default function StudentTabsLayout() {
     ['planner', t('planner'), require('../../assets/material/nav-planner.png')],
   ] as const;
   const bar = {
-    height: 59 + insets.bottom,
+    height: 55 + insets.bottom,
     paddingBottom: Math.max(4, insets.bottom),
     paddingTop: 4,
     ...pearlGlass,
-    borderRadius: 24,
-    marginHorizontal: 6,
-    marginBottom: 3,
-    backgroundColor: 'transparent',
+    borderRadius: 23,
+    marginHorizontal: 4,
+    marginBottom: 0,
+    backgroundColor: '#DCE8FA',
     borderTopColor: '#FFFFFF',
     direction: 'ltr' as const,
   };
@@ -50,9 +50,10 @@ export default function StudentTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        sceneStyle:{backgroundColor:'#DCE4F7'},
         tabBarStyle: bar,
         tabBarBackground: () => <Material radius={24} />,
-        tabBarLabelStyle: {fontSize: 10,fontWeight:'800'},
+        tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:3},
         tabBarActiveTintColor: '#08152F',
         tabBarInactiveTintColor: '#0C1735',
         tabBarHideOnKeyboard: true,
@@ -67,10 +68,10 @@ export default function StudentTabsLayout() {
             title: label,
             tabBarStyle: name === 'teacher' ? { display: 'none' } : bar,
             tabBarIcon: ({ focused }) => (
-              <View style={focused ? { ...sapphire, borderRadius: 28, width:52,height:52,alignItems:'center',justifyContent:'center',overflow:'hidden',marginTop:-12 } : {width:40,height:37,alignItems:'center',justifyContent:'center'}}>{focused&&<Material dark radius={28}/>}<Image
+              <View style={focused ? { ...sapphire, borderRadius: 28, width:46,height:46,alignItems:'center',justifyContent:'center',overflow:'hidden',marginTop:-8 } : {width:40,height:37,alignItems:'center',justifyContent:'center'}}>{focused&&<Material dark radius={28}/>}<Image
                 source={icon}
                 style={{
-                  width: name === 'index' ? 35 : 25,
+                  width: name === 'index' ? 27 : 23,
                   height: name === 'index' ? 35 : 25,
                   borderRadius: 8,
                   opacity: 1,

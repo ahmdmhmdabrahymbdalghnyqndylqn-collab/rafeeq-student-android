@@ -385,7 +385,7 @@ export default function TeacherScreen() {
     <AppSurface>
       <View ref={rootRef} collapsable={false} onLayout={measureKeyboard} style={styles.flex}>
         <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
-          <TitleBar title={t('teacher')} onAction={()=>setOptions(!options)} actionLabel={locale==='ar'?'المادة':'Subject'}/>
+          <TitleBar title={t('teacher')} />
           {!keyboardOpen&&<View style={styles.teacherHero}><Image source={artwork.teacher} style={styles.heroRobot}/><Text style={styles.heroCaption}>{locale==='ar'?'مساعدك في الشرح، الحل، والمذاكرة':'Your companion for lessons, practice and revision'}</Text></View>}
           {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant')} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
           {options && (
@@ -505,7 +505,7 @@ export default function TeacherScreen() {
                 onPress={() => void microphone()}
                 style={styles.micButton}
               ><Material radius={22}/>
-                <Text style={styles.micText}>{listening ? '■' : '🎙'}</Text>
+                {listening?<Text style={styles.micText}>■</Text>:<Image source={artwork.mic} style={{width:28,height:28,resizeMode:'contain'}}/>}
               </Pressable>
               <TextInput
                 accessibilityLabel={t('teacher')}
@@ -587,7 +587,7 @@ function TeacherIntro({ direction, locale }: { direction: 'rtl' | 'ltr'; locale:
 function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'|'ltr';locale:'ar'|'en';message:ChatMessage;studentAvatar?:string}){
  const student=message.role==='student';const align=direction==='rtl'?'right':'left';
  if(student)return <View style={[styles.studentMessage,{direction:'ltr'},direction==='ltr'&&styles.studentMessageReverse]}><View style={styles.studentBubble}><Material dark radius={19}/><Text style={[styles.messageText,styles.studentText,{textAlign:align}]}>{message.content}</Text></View>{studentAvatar?<Image source={{uri:studentAvatar}} style={styles.avatar}/>:<View style={[styles.avatar,styles.avatarPlaceholder]}><Text style={{color:'white',fontWeight:'900',fontSize:11}}>{locale==='ar'?'أنت':'You'}</Text></View>}</View>;
- return <View style={styles.assistantMessage}><Image source={artwork.teacher} style={styles.avatar}/><View style={styles.assistantBubble}><Material radius={20}/><View style={styles.examLines}>{displayExamLines(message.content).map((line,i)=>line.text?<View key={i} style={line.kind==='answer'?styles.answerLine:line.kind==='option'?[styles.choiceLine,line.correct&&styles.correctChoice]:line.kind==='question'?styles.questionLine:line.kind==='explanation'?styles.explanationLine:undefined}>{line.kind==='option'&&!line.correct&&<Material radius={20}/>}<View style={[styles.lineContent,{flexDirection:direction==='rtl'?'row-reverse':'row'}]}>{line.letter?<View style={[styles.optionLetter,line.correct&&styles.correctLetter]}><Text style={styles.letterInk}>{line.letter}</Text></View>:line.kind==='question'?<Text style={styles.questionSymbol}>?</Text>:line.kind==='answer'?<Image source={artwork.competition} style={styles.answerTrophy}/>:null}<Text style={[styles.messageText,styles.lineText,{textAlign:align},line.kind==='question'?styles.questionInk:line.kind==='option'?(line.correct?styles.correctInk:styles.choiceInk):line.kind==='answer'?styles.answerInk:line.kind==='explanation'?styles.explanationInk:null]}>{line.text}</Text>{line.correct&&<Text accessibilityLabel={locale==='ar'?'الخيار الصحيح':'Correct choice'} style={styles.correctTick}>✓</Text>}</View></View>:<View key={i} style={{height:7}}/>)}</View>
+ return <View style={styles.assistantMessage}><Image source={artwork.teacher} style={styles.avatar}/><View style={styles.assistantBubble}><Material radius={20}/><View style={styles.examLines}>{displayExamLines(message.content).map((line,i)=>line.text?<View key={i} style={line.kind==='answer'?styles.answerLine:line.kind==='option'?[styles.choiceLine,line.correct&&styles.correctChoice]:line.kind==='question'?styles.questionLine:line.kind==='explanation'?styles.explanationLine:undefined}>{line.kind==='option'&&!line.correct&&<Material radius={20}/>}<View style={[styles.lineContent,{direction:'ltr',flexDirection:direction==='rtl'?'row-reverse':'row'}]}>{line.letter?<View style={[styles.optionLetter,line.correct&&styles.correctLetter]}><Text style={styles.letterInk}>{line.letter}</Text></View>:line.kind==='question'?<Text style={styles.questionSymbol}>?</Text>:line.kind==='answer'?<Image source={artwork.competition} style={styles.answerTrophy}/>:null}<Text style={[styles.messageText,styles.lineText,{textAlign:align},line.kind==='question'?styles.questionInk:line.kind==='option'?(line.correct?styles.correctInk:styles.choiceInk):line.kind==='answer'?styles.answerInk:line.kind==='explanation'?styles.explanationInk:null]}>{line.text}</Text>{line.correct&&<Text accessibilityLabel={locale==='ar'?'الخيار الصحيح':'Correct choice'} style={styles.correctTick}>✓</Text>}</View></View>:<View key={i} style={{height:7}}/>)}</View>
  <Pressable accessibilityRole="button" onPress={()=>{void Speech.stop().then(()=>Speech.speak(message.content,{language:locale==='ar'?'ar':'en'}));}}><Text style={styles.source}>{locale==='ar'?'استمع للإجابة':'Listen to answer'}</Text></Pressable>
  {message.sources?.length?<View style={styles.sources}><Text style={[styles.sourceHeading,{textAlign:align}]}>{locale==='ar'?'من المكتبة':'From the library'}</Text>{message.sources.slice(0,3).map(source=><Text key={source.title+'-'+source.page} style={[styles.source,{textAlign:align}]}>{source.title} — {locale==='ar'?'ص':'p.'} {source.page}</Text>)}</View>:null}</View></View>;
 }
@@ -595,7 +595,7 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
 const styles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
   examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#20559C',borderWidth:1,borderColor:'#A4DEFF',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#CB8D26',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#FFF2D3',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#DBA846'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#0C1735',fontWeight:'900'},choiceInk:{color:'#20559C',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#173F7D',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
-  teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:136,height:90,resizeMode:'contain',borderRadius:14},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
+  teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:148,height:106,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
   head: { flexDirection:'row',gap:8,alignItems:'center',flexShrink:0,padding:8,borderRadius:20,...sapphire },
   headButton:{minWidth:44,minHeight:42,borderRadius:15,paddingHorizontal:8,backgroundColor:'#FFFFFF24',alignItems:'center',justifyContent:'center'},headButtonText:{color:palette.white,fontWeight:'800',fontSize:13},
@@ -648,16 +648,17 @@ const styles = StyleSheet.create({
   pdfText: { color: palette.blue, fontWeight: '800', fontSize: 12 },
   threadScroll: { flex: 1, minHeight: 0 },
   thread: { padding: 5, gap: 12 },
-  assistantMessage: { flexDirection: 'row',direction:'ltr',gap:5,alignItems:'flex-start',width:'100%' },
+  assistantMessage: { flexDirection:'row',direction:'ltr',gap:4,alignItems:'flex-start',width:'100%',paddingVertical:1 },
   studentMessage: { flexDirection:'row',alignItems:'center',gap:6,alignSelf: 'flex-end', maxWidth: '92%' },
   studentMessageReverse: { flexDirection: 'row-reverse' },
-  avatar: { width:35,height:35,borderRadius:18,borderWidth:1.5,borderColor:'#FFFFFF' },
+  avatar: { width:35,height:35,resizeMode:'contain',borderRadius:18 },
   assistantBubble: {
     flex: 1,
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius:20,
-    padding:10,
+    padding:9,
+    overflow:'hidden',
     ...pearlGlass,
   },
   studentBubble: {
@@ -668,7 +669,7 @@ const styles = StyleSheet.create({
   },
   messageName: { color: palette.blue, fontSize: 12, fontWeight: '800', marginBottom: 4 },
   studentName: { color: '#DCEBFC' },
-  messageText: { color: palette.ink, fontSize: 15, lineHeight: 23 },
+  messageText: { color: palette.ink, fontSize: 14,lineHeight:21 },
   studentText: { color: palette.white },
   sources: {
     marginTop: 10,
@@ -696,13 +697,13 @@ const styles = StyleSheet.create({
     padding: 10,
     lineHeight: 20,
   },
-  quick: { flexDirection: 'row', gap: 7, paddingHorizontal: 13, paddingTop: 12 },
+  quick: { flexDirection:'row',gap:6,paddingHorizontal:3,paddingTop:6 },
   quickButton: {
     flex: 1,
     borderRadius: 999,
     paddingVertical: 8,
     paddingHorizontal: 9,
-    backgroundColor: palette.ice,
+    ...pearlGlass,
     alignItems: 'center',
   },
   quickText: { color: palette.navy, fontSize: 11, fontWeight: '800' },
@@ -725,7 +726,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     ...pearlGlass,
     borderRadius: 22,
-    fontSize: 15,
+    fontSize: 14,
   },
   send: {
     width: 44,

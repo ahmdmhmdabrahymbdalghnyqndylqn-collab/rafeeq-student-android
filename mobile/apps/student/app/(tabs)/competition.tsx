@@ -396,7 +396,7 @@ export default function CompetitionScreen() {
 
   if (state === 'loading')
     return (
-      <AppSurface>
+      <AppSurface tabbed>
         <View style={styles.center}>
           <ActivityIndicator size="large" color={palette.blue} />
         </View>
@@ -437,7 +437,7 @@ export default function CompetitionScreen() {
     );
 
   return (
-    <AppSurface>
+    <AppSurface tabbed>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <TitleBar title={t('competition')} icon={artwork.competition}/>
         {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material dark radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
@@ -838,7 +838,7 @@ function StatusSurface({
 }) {
   const { direction, locale } = useLocale();
   return (
-    <AppSurface>
+    <AppSurface tabbed>
       <View style={styles.center}>
         <Text style={[styles.title, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
           {title}

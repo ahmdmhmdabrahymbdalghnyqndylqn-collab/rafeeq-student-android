@@ -42,7 +42,7 @@ export default function LibraryScreen() {
     if (supported) await Linking.openURL(url);
   }, []);
 
-  return <AppSurface><ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+  return <AppSurface tabbed><ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <TitleBar title={t('library')} icon={artwork.library}/>
     <GlassPanel style={styles.searchBox}><Text style={{fontSize:20,color:palette.navy}}>⌕</Text><TextInput value={query} onChangeText={setQuery} placeholder={locale==='ar'?'ابحث عن كتاب أو ملخص ...':'Search for a book ...'} placeholderTextColor={palette.muted} style={[styles.searchField,{textAlign}]} accessibilityLabel={locale==='ar'?'البحث في المكتبة':'Search library'}/></GlassPanel>
     {state==='loading'&&<ActivityIndicator size="large" color={palette.blue}/>}

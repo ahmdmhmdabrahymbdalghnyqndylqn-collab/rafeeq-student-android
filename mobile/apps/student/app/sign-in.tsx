@@ -162,7 +162,7 @@ export default function SignInScreen() {
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-          <View style={styles.newAuthHero}><Image source={require('../assets/blue/icon.png')} style={styles.newLogo}/><Text style={styles.newBrand}>{locale==='ar'?'رفيق':'Rafeeq'}</Text>{locale==='ar'&&<Text style={styles.newEnglish}>Rafeeq</Text>}<Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View><View style={{flexDirection:'row',gap:8}}><Pill label="العربية" active={locale==='ar'} onPress={()=>void setLocale('ar')}/><Pill label="English" active={locale==='en'} onPress={()=>void setLocale('en')}/></View>
+          <View style={styles.newAuthHero}><Image source={require('../assets/reference/logo.webp')} style={styles.newLogo}/><Text style={styles.newBrand}>{locale==='ar'?'رفيق':'Rafeeq'}</Text>{locale==='ar'&&<Text style={styles.newEnglish}>Rafeeq</Text>}<Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View><View style={{flexDirection:'row',gap:8}}><Pill label="العربية" active={locale==='ar'} onPress={()=>void setLocale('ar')}/><Pill label="English" active={locale==='en'} onPress={()=>void setLocale('en')}/></View>
 
           <GlassPanel style={styles.formCard}>
             <View style={styles.heading}>
@@ -311,7 +311,7 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
- newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain',borderRadius:14},newBrand:{fontSize:38,fontWeight:'900',color:'#08152F',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#0C1735'},newGreeting:{fontSize:23,fontWeight:'900',color:'#0C1735',marginTop:8},newSubtitle:{fontSize:14,color:'#25487A',textAlign:'center'},
+ newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain'},newBrand:{fontSize:38,fontWeight:'900',color:'#08152F',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#0C1735'},newGreeting:{fontSize:23,fontWeight:'900',color:'#0C1735',marginTop:8},newSubtitle:{fontSize:14,color:'#25487A',textAlign:'center'},
   flex: { flex: 1 },
   page: { padding: 18, paddingBottom: 40, gap: 18 },
   authHero: {
