@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
 import { LiquidTabs } from '../../components/LiquidTabs';
+import {trackUsage} from '../../lib/usage';
 import { useAppearance } from '../../lib/appearance';
 import { artwork } from '../../components/Premium';
 import { Material, sapphire, AppSurface, palette } from '../../components/AppSurface';
@@ -73,6 +74,7 @@ export default function StudentTabsLayout() {
         <Tabs.Screen
           key={name}
           name={name}
+          listeners={{focus:()=>{void trackUsage(name==='index'?'home':name);}}}
           options={{
             title: label,
             tabBarStyle: bar,
