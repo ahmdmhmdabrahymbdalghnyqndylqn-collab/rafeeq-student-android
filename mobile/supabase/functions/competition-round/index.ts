@@ -98,6 +98,7 @@ Deno.serve(async (request) => {
       subject = subjectRow?.name_ar || subject;
       if(claimed.unit_label)subject += ' — الوحدة: '+claimed.unit_label+' — '+(claimed.lesson_label==='*'?'جميع دروس الوحدة':'الدرس: '+claimed.lesson_label);
     }
+    if(!claimed.subject_id){const {data:shared,error:sharedError}=await admin.rpc('competition_shared_subject_names',{requested_room_id:roomId});if(sharedError||!shared?.length)throw new Error('Shared curriculum unavailable');subject='المواد المشتركة فقط: '+shared.map((s:{name_ar:string})=>s.name_ar).join('، ');}
     const generator = await fetch(generatorUrl, {
       method: 'POST',
       headers: {
