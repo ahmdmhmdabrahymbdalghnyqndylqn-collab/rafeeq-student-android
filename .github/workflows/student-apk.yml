@@ -3,7 +3,7 @@ name: Build Rafeeq Student APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, rafeeq-next-staging]
     paths:
       - 'mobile/**'
       - '.github/workflows/student-apk.yml'
@@ -101,6 +101,7 @@ jobs:
           if-no-files-found: error
 
   publish-apk:
+    if: github.ref == 'refs/heads/main'
     name: Publish installable APK
     needs: build-android
     runs-on: ubuntu-24.04
