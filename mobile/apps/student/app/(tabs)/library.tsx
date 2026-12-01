@@ -1,3 +1,4 @@
+import {useAppearance,nightStyles} from '../../lib/appearance';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GlassPanel, AppSurface, palette } from '../../components/AppSurface';
@@ -6,6 +7,8 @@ import { artwork,TitleBar,Pill,JewelButton } from '../../components/Premium';
 import { useLocale } from '../../lib/locale';
 
 export default function LibraryScreen() {
+  const {dark}=useAppearance();
+  const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
   const { direction, locale, t } = useLocale();
   const [books, setBooks] = useState<LibraryBook[]>([]);
   const [query, setQuery] = useState('');
@@ -51,4 +54,7 @@ export default function LibraryScreen() {
     {!filtered.length?<Text style={styles.empty}>{locale==='ar'?'لا توجد كتب مطابقة لبحثك.':'No matching books.'}</Text>:<View style={styles.coverGrid}>{filtered.map(book=><Pressable key={book.id} accessibilityRole="button" accessibilityLabel={book.title} onPress={()=>setSelected(book)} style={styles.book}><View style={styles.coverFrame}><Image source={{uri:book.coverUrl}} style={styles.originalCover} resizeMode="contain"/></View><Text numberOfLines={2} style={styles.coverLabel}>{book.title}</Text></Pressable>)}</View>}</>}
   </ScrollView><Modal transparent visible={!!selected} onRequestClose={()=>setSelected(null)} animationType="slide"><View style={styles.overlay}><GlassPanel style={styles.sheet}>{selected&&<><Pressable accessibilityRole="button" onPress={()=>setSelected(null)} style={{alignSelf:'flex-end'}}><Text style={{color:palette.blue,fontWeight:'900'}}>OK</Text></Pressable><Image source={{uri:selected.coverUrl}} style={styles.sheetCover} resizeMode="contain"/><Text style={[styles.sheetTitle,{textAlign}]}>{selected.title}</Text><Text style={[styles.sheetInfo,{textAlign}]}>{selected.pages} {locale==='ar'?'صفحة':'pages'} · {formatMegabytes(selected.size)}</Text><JewelButton label={locale==='ar'?'قراءة الكتاب':'Read book'} onPress={()=>void open(selected.readUrl)}/><JewelButton label={locale==='ar'?'تنزيل':'Download'} onPress={()=>void open(selected.downloadUrl)}/></>}</GlassPanel></View></Modal></AppSurface>;
 }
-const styles=StyleSheet.create({page:{padding:12,gap:12,paddingBottom:26},searchBox:{minHeight:40,borderRadius:24,flexDirection:'row',alignItems:'center',paddingHorizontal:14,gap:7},searchField:{flex:1,minHeight:40,fontSize:14,color:palette.ink},filters:{gap:7,paddingBottom:4},coverGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:12},book:{width:'31.5%',alignItems:'center',gap:4},coverFrame:{width:'100%',aspectRatio:.7,borderRadius:8,backgroundColor:'#E6EEFF',borderColor:'#F2D39A',borderWidth:1.5,elevation:5,overflow:'hidden'},originalCover:{width:'100%',height:'100%'},coverLabel:{fontSize:11,color:palette.ink,fontWeight:'800',textAlign:'center'},empty:{textAlign:'center',color:palette.ink,padding:18},error:{color:'#8C3232',fontSize:14},overlay:{flex:1,backgroundColor:'#00000088',justifyContent:'flex-end',padding:12},sheet:{padding:16,gap:12,borderRadius:24},sheetCover:{width:'100%',height:230},sheetTitle:{color:palette.ink,fontSize:18,fontWeight:'900'},sheetInfo:{color:palette.muted,fontSize:13}});
+const baseAppearanceStyles = StyleSheet.create({page:{padding:12,gap:12,paddingBottom:26},searchBox:{minHeight:40,borderRadius:24,flexDirection:'row',alignItems:'center',paddingHorizontal:14,gap:7},searchField:{flex:1,minHeight:40,fontSize:14,color:palette.ink},filters:{gap:7,paddingBottom:4},coverGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:12},book:{width:'31.5%',alignItems:'center',gap:4},coverFrame:{width:'100%',aspectRatio:.7,borderRadius:8,backgroundColor:'#E6EEFF',borderColor:'#F2D39A',borderWidth:1.5,elevation:5,overflow:'hidden'},originalCover:{width:'100%',height:'100%'},coverLabel:{fontSize:11,color:palette.ink,fontWeight:'800',textAlign:'center'},empty:{textAlign:'center',color:palette.ink,padding:18},error:{color:'#8C3232',fontSize:14},overlay:{flex:1,backgroundColor:'#00000088',justifyContent:'flex-end',padding:12},sheet:{padding:16,gap:12,borderRadius:24},sheetCover:{width:'100%',height:230},sheetTitle:{color:palette.ink,fontSize:18,fontWeight:'900'},sheetInfo:{color:palette.muted,fontSize:13}});
+
+// Shared helper components retain their original styles until individually themed.
+const styles=baseAppearanceStyles;
