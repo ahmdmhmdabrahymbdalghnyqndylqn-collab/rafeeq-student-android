@@ -507,6 +507,11 @@ export default function CompetitionScreen() {
   );
 }
 
+function NumberPicker({label,value,onChange,locale,disabled=false,all=false}:{label:string;value:string;onChange:(v:string)=>void;locale:'ar'|'en';disabled?:boolean;all?:boolean}){
+ const [open,setOpen]=useState(false);const ar=locale==='ar';const choices=[...Array.from({length:12},(_,i)=>String(i+1)),...(all?['*']:[])];const name=(v:string)=>v==='*'?(ar?'جميع دروس الوحدة':'All lessons in unit'):label+' '+v;
+ return <View style={{gap:6}}><Text style={styles.label}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={()=>{Keyboard.dismiss();setOpen(true);}} style={[pearlGlass,{padding:13,borderRadius:14,flexDirection:'row',justifyContent:'space-between'},disabled&&styles.disabled]}><Text style={{color:palette.ink,fontWeight:'700'}}>{value?name(value):(ar?'اختر '+label:'Choose '+label)}</Text><Text style={{color:palette.gold}}>⌄</Text></Pressable><Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}><AppSurface><View style={{flex:1,padding:14,gap:10}}><TitleBar title={label} onBack={()=>setOpen(false)}/><ScrollView contentContainerStyle={{gap:8,paddingBottom:24}}>{choices.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:value===v}} style={[pearlGlass,{padding:15,borderRadius:14},value===v&&{borderColor:palette.gold,backgroundColor:'#FFF1CB'}]} onPress={()=>{onChange(v);setOpen(false);}}><Text style={{fontSize:16,fontWeight:'700',color:palette.ink}}>{value===v?'✓  ':''}{name(v)}</Text></Pressable>)}</ScrollView></View></AppSurface></Modal></View>;
+}
+
 function MatchSetup({
   busy,
   difficulty,
@@ -580,8 +585,8 @@ function MatchSetup({
                 />
               ))}
             </ScrollView>
-            <Text style={[styles.label,{textAlign}]}>{locale==='ar'?'الوحدة (عنوان الوحدة أو رقمها)':'Unit (title or number)'}</Text><TextInput value={unit} onChangeText={v=>{setUnit(v);setLesson('');}} maxLength={100} style={[styles.input,{textAlign,flex:0}]} placeholder={locale==='ar'?'مثال: الوحدة الأولى — الحركة':'e.g. Unit 1 — Motion'} placeholderTextColor={palette.muted}/>
-            <Text style={[styles.label,{textAlign}]}>{locale==='ar'?'الدرس':'Lesson'}</Text><TextInput value={lesson==='*'?'':lesson} onChangeText={setLesson} editable={!!unit.trim()} maxLength={100} style={[styles.input,{textAlign,flex:0}]} placeholder={locale==='ar'?'عنوان الدرس أو رقمه':'Lesson title or number'} placeholderTextColor={palette.muted}/><Choice label={locale==='ar'?'جميع دروس الوحدة':'All lessons in unit'} active={lesson==='*'} onPress={()=>setLesson(lesson==='*'?'':'*')}/>
+            <NumberPicker label={locale==='ar'?'الوحدة':'Unit'} value={unit} onChange={v=>{setUnit(v);setLesson('');}} locale={locale}/>
+            <NumberPicker label={locale==='ar'?'الدرس':'Lesson'} value={lesson} disabled={!unit} onChange={setLesson} locale={locale} all/>
           </>
         ) : null}
         <Text style={[styles.label, { textAlign }]}>
