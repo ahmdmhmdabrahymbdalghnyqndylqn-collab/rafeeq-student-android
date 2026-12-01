@@ -1,3 +1,5 @@
+import {useLocalSearchParams} from 'expo-router';
+import {notifyCompetitionMessage} from '../../lib/competition-push';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -97,6 +99,8 @@ export default function CompetitionScreen() {
   const [contactsOpen,setContactsOpen]=useState(false);
   const [section,setSection]=useState<'menu'|'setup'|'available'>('menu');
   const [chatPeer,setChatPeer]=useState<string|undefined>();
+  const {peer}=useLocalSearchParams<{peer?:string}>();
+  useEffect(()=>{if(typeof peer==='string'&&/^[0-9a-f-]{36}$/i.test(peer)){setChatPeer(peer);setContactsOpen(true);}},[peer]);
   const [sending,setSending]=useState(false);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -379,6 +383,7 @@ export default function CompetitionScreen() {
   const sendChat=useCallback(async()=>{
     const content=chatInput.trim();const client=supabase;if(!client||!room||!content||sending||!['active','finished'].includes(room.status)||!userId)return;
     setSending(true);setFeedback('');try{const {data,error}=await client.from('competition_messages').insert({room_id:room.id,sender_id:userId,content}).select('id,sender_id,content,created_at').single();if(error||!data)throw error??Error('No saved message');
+    notifyCompetitionMessage(data.id);
     setMessages(current=>current.some(m=>m.id===data.id)?current:[...current,data as RoomMessage].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)));setChatInput(current=>current.trim()===content?'':current);
     }catch{setFeedback(locale==='ar'?'تعذر إرسال الرسالة. حاول مرة أخرى.':'Message could not be sent. Try again.');}finally{setSending(false);}
   },[chatInput,room,sending,userId,locale]);
