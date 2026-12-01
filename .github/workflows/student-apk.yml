@@ -8,6 +8,10 @@ on:
       - 'mobile/**'
       - '.github/workflows/student-apk.yml'
 
+concurrency:
+  group: rafeeq-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -98,6 +102,42 @@ jobs:
         with:
           name: rafeeq-student-apk
           path: mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  build-admin:
+    name: Build and verify admin APK
+    if: github.ref == 'refs/heads/rafeeq-next-staging'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.RAFEEQ_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.RAFEEQ_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @rafeeq/admin typecheck
+      - run: pnpm --filter @rafeeq/admin lint
+      - run: pnpm --filter @rafeeq/admin exec expo prebuild --platform android --no-install
+      - run: ./gradlew :app:assembleRelease --no-daemon
+        working-directory: mobile/apps/admin/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafeeq-admin-apk-staging
+          path: mobile/apps/admin/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
   publish-apk:
