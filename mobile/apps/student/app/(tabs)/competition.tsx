@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Alert,
   Image,
   Modal,
@@ -107,7 +108,7 @@ export default function CompetitionScreen() {
   const generationRequestedForRoom = useRef<string | null>(null);
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const roomId = room?.id;
-  useEffect(()=>{const client=supabase;if(!client||!userId)return;let active=true;const fetchWaiting=async()=>{const {data,error}=await client.rpc('waiting_competitions');if(active){setWaitingError(!!error);if(!error)setWaiting((data??[]) as Waiting[]);}};void fetchWaiting();const timer=setInterval(()=>void fetchWaiting(),5000);return()=>{active=false;clearInterval(timer);};},[userId]);
+  useEffect(()=>{const client=supabase;if(!client||!userId)return;let active=true;const fetchWaiting=async()=>{const {data,error}=await client.rpc('waiting_competitions');if(active){setWaitingError(!!error);if(!error)setWaiting((data??[]) as Waiting[]);}};void fetchWaiting();const timer=setInterval(()=>{if(AppState.currentState==='active')void fetchWaiting();},15000);return()=>{active=false;clearInterval(timer);};},[userId]);
   useEffect(()=>{const client=supabase;if(!client||!roomId||room?.status!=='finished')return;let active=true;void client.rpc('competition_review',{requested_room_id:roomId}).then(({data,error})=>{if(active&&!error)setReview((data??[]) as Review[]);});return()=>{active=false;};},[roomId,room?.status]);
 
   const load = useCallback(async () => {
@@ -223,7 +224,15 @@ export default function CompetitionScreen() {
       } finally {fetching=false;}
     };
     void fetchRoom();
-    const poll = setInterval(() => void fetchRoom(), 2000);
+    // Realtime is the primary signal; keep a slower reconciliation fallback.
+    let realtimeReady = false;
+    let lastPoll = Date.now();
+    const poll = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      const interval = realtimeReady ? 15000 : 4000;
+      if (Date.now() - lastPoll >= interval) { lastPoll = Date.now(); void fetchRoom(); }
+    }, 1000);
+    const resume = AppState.addEventListener('change', state => { if (state === 'active') void fetchRoom(); });
     const channel = client
       .channel(`competition:${roomId}`)
       .on(
@@ -278,10 +287,11 @@ export default function CompetitionScreen() {
         },
         () => void fetchRoom(),
       )
-      .subscribe((status) => { if (status === 'SUBSCRIBED') void fetchRoom(); });
+      .subscribe((status) => { realtimeReady = status === 'SUBSCRIBED'; if (realtimeReady) void fetchRoom(); });
     return () => {
       active = false;
       clearInterval(poll);
+      resume.remove();
       void client.removeChannel(channel);
     };
   }, [roomId]);
