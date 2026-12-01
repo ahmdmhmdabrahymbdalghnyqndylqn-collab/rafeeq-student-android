@@ -3,6 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
+  Keyboard,
+  type ScrollViewInstance,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +14,8 @@ import {
   View,
 } from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
-import { artwork,TitleBar } from '../../components/Premium';
+import { KeyboardFrame } from '../../components/KeyboardFrame';
+import { artwork,TitleBar,JewelButton } from '../../components/Premium';
 import { useLocale } from '../../lib/locale';
 import { supabase } from '../../lib/supabase';
 
@@ -75,6 +79,8 @@ export default function CompetitionScreen() {
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [questionCount, setQuestionCount] = useState<10 | 15 | 20>(10);
   const [room, setRoom] = useState<Room | null>(null);
+  const [historyOpen,setHistoryOpen]=useState(false);
+  const [sending,setSending]=useState(false);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -127,6 +133,7 @@ export default function CompetitionScreen() {
       return;
     }
     const available = (subjectRows ?? []) as Subject[];
+    setUserId(sessionData.session.user.id);
     setSubjects(available);
     setSubjectId((current) => current || available[0]?.id || '');
     setState('ready');
@@ -177,7 +184,7 @@ export default function CompetitionScreen() {
       const next = roomFrom(nextRoom);
       if (!active) return;
       if (next) {setRoom(next);if(next.status==='active'&&next.answer_deadline_at&&Date.parse(next.answer_deadline_at)<=Date.now())void client.rpc('finish_expired_competition',{requested_room_id:roomId});}
-      setMessages((roomMessages ?? []) as RoomMessage[]);
+      if(roomMessages)setMessages(current=>Array.from(new Map([...current,...roomMessages as RoomMessage[]].map(m=>[m.id,m])).values()).sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)));
       setQuestions(questionsFrom(questionRows));
       if(playerRows) setPlayers(playerRows as Player[]);
       setUserId(userData.user?.id ?? '');
@@ -340,17 +347,12 @@ export default function CompetitionScreen() {
     else await leave();
   },[room,busy,locale,resetRoom]);
 
-  const sendChat = useCallback(async () => {
-    const content = chatInput.trim();
-    if (!supabase || !room || !content || !['active', 'finished'].includes(room.status)) return;
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { error } = await supabase
-      .from('competition_messages')
-      .insert({ room_id: room.id, sender_id: userData.user.id, content });
-    if (error) setFeedback(error.message);
-    else setChatInput('');
-  }, [chatInput, room]);
+  const sendChat=useCallback(async()=>{
+    const content=chatInput.trim();const client=supabase;if(!client||!room||!content||sending||!['active','finished'].includes(room.status)||!userId)return;
+    setSending(true);try{const {data,error}=await client.from('competition_messages').insert({room_id:room.id,sender_id:userId,content}).select('id,sender_id,content,created_at').single();if(error||!data)throw error??Error('No saved message');
+    setMessages(current=>current.some(m=>m.id===data.id)?current:[...current,data as RoomMessage].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)));setChatInput(current=>current.trim()===content?'':current);
+    }catch{setFeedback(locale==='ar'?'تعذر إرسال الرسالة. حاول مرة أخرى.':'Message could not be sent. Try again.');}finally{setSending(false);}
+  },[chatInput,room,sending,userId,locale]);
 
   const submitAnswer = useCallback(
     async (question: Question, optionIndex: number) => {
@@ -440,6 +442,7 @@ export default function CompetitionScreen() {
     <AppSurface tabbed>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <TitleBar title={t('competition')} icon={artwork.competition}/>
+        <JewelButton label={locale==='ar'?'سجل منافساتي':'My competition history'} onPress={()=>setHistoryOpen(true)}/>
         {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material dark radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
         {!room ? (
           <MatchSetup
@@ -464,6 +467,8 @@ export default function CompetitionScreen() {
             direction={direction}
             locale={locale}
             messages={messages}
+            sending={sending}
+            sendError={feedback}
             input={chatInput}
             setInput={setChatInput}
             onSend={() => void sendChat()}
@@ -482,7 +487,7 @@ export default function CompetitionScreen() {
             {feedback}
           </Text>
         ) : null}
-      </ScrollView>
+      </ScrollView><CompetitionHistory visible={historyOpen} close={()=>setHistoryOpen(false)} userId={userId} locale={locale}/>
     </AppSurface>
   );
 }
@@ -611,6 +616,8 @@ function CompetitionRoom({
   input,
   locale,
   messages,
+  sending,
+  sendError,
   onAnswer,
   onRetryGeneration,
   onSend,
@@ -627,6 +634,8 @@ function CompetitionRoom({
   input: string;
   locale: 'ar' | 'en';
   messages: RoomMessage[];
+  sending:boolean;
+  sendError:string;
   onAnswer: (question: Question, option: number) => void;
   onRetryGeneration: () => void;
   onSend: () => void;
@@ -640,6 +649,9 @@ function CompetitionRoom({
 }) {
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const canChat = room.status === 'active' || room.status === 'finished';
+  const [chatOpen,setChatOpen]=useState(false);
+  const chatScroll=useRef<ScrollViewInstance>(null);
+  useEffect(()=>{if(chatOpen)requestAnimationFrame(()=>chatScroll.current?.scrollToEnd({animated:true}));},[messages.length,chatOpen]);
   const status =
     room.status === 'waiting'
       ? locale === 'ar'
@@ -718,46 +730,24 @@ function CompetitionRoom({
           <Score label={locale === 'ar' ? 'المنافس' : 'Opponent'} value={opponent?.score ?? 0} />
         </GlassPanel>
       ) : null}
-      <GlassPanel style={styles.chat}>
-        <Text style={[styles.chatTitle, { textAlign }]}>
-          {locale === 'ar' ? 'محادثة المنافسة' : 'Competition chat'}
-        </Text>
-        {messages.length ? (
-          messages.map((message) => (
-            <Text key={message.id} style={[styles.message, { textAlign }]}>
-              {message.content}
-            </Text>
-          ))
-        ) : (
-          <Text style={[styles.chatEmpty, { textAlign }]}>
-            {locale === 'ar'
-              ? 'يمكنكما التواصل هنا بعد بدء المنافسة.'
-              : 'You can chat here once the competition starts.'}
-          </Text>
-        )}
-        <View style={styles.composer}>
-          <TextInput
-            editable={canChat}
-            value={input}
-            onChangeText={setInput}
-            placeholder={locale === 'ar' ? 'اكتب رسالة قصيرة' : 'Write a short message'}
-            placeholderTextColor={palette.muted}
-            style={[styles.input, { textAlign }]}
-            maxLength={500}
-          />
-          <Pressable
-            accessibilityRole="button"
-            disabled={!canChat || !input.trim()}
-            onPress={onSend}
-            style={[styles.send, (!canChat || !input.trim()) && styles.disabled]}
-          >
-            <Text style={styles.sendText}>↑</Text>
-          </Pressable>
-        </View>
-      </GlassPanel>
+      <JewelButton label={(locale==='ar'?'محادثة المنافسة':'Competition chat')+' · '+messages.length} disabled={!canChat} onPress={()=>setChatOpen(true)}/>
+      <Modal visible={chatOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{Keyboard.dismiss();setChatOpen(false);}}><AppSurface><KeyboardFrame><View style={styles.chatPage}><TitleBar title={locale==='ar'?'محادثة المنافسة':'Competition chat'} onBack={()=>{Keyboard.dismiss();setChatOpen(false);}}/><GlassPanel style={styles.chatIdentity}><Text style={styles.chatTitle}>{opponent?.display_name||(locale==='ar'?'المنافس':'Opponent')}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'محادثة خاصة بالمنافسة':'Private competition conversation'}</Text></GlassPanel><ScrollView ref={chatScroll} style={{flex:1,minHeight:0}} contentContainerStyle={styles.chatThread} keyboardShouldPersistTaps="handled" onContentSizeChange={()=>chatScroll.current?.scrollToEnd({animated:false})}>{messages.length?messages.map(message=>{const mine=message.sender_id===userId;const player=players.find(p=>p.user_id===message.sender_id);return <View key={message.id} style={[styles.chatBubble,mine?styles.mine:styles.theirs]}><Text style={[styles.chatName,mine&&{color:'#DCEBFF'}]}>{mine?(locale==='ar'?'أنت':'You'):(player?.display_name||(locale==='ar'?'المنافس':'Opponent'))}</Text><Text style={[styles.chatContent,{textAlign},mine&&{color:'white'}]}>{message.content}</Text><Text style={[styles.chatTime,mine&&{color:'#DCEBFF'}]}>{new Date(message.created_at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})}</Text></View>}):<Text style={styles.chatEmpty}>{locale==='ar'?'ابدأ المحادثة برسالة.':'Start with a message.'}</Text>}</ScrollView>{sendError?<Text accessibilityRole="alert" style={styles.feedback}>{sendError}</Text>:null}<GlassPanel style={styles.chatComposer}><TextInput editable={canChat&&!sending} value={input} onChangeText={setInput} placeholder={locale==='ar'?'اكتب رسالة...':'Write a message...'} placeholderTextColor={palette.muted} style={[styles.input,{textAlign,maxHeight:90}]} multiline maxLength={500}/><Pressable accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرسال':'Send'} disabled={!canChat||!input.trim()||sending} onPress={onSend} style={[styles.send,(!canChat||!input.trim()||sending)&&styles.disabled]}>{sending?<ActivityIndicator color="white"/>:<Text style={styles.sendText}>➜</Text>}</Pressable></GlassPanel></View></KeyboardFrame></AppSurface></Modal>
     </View>
   );
 }
+type HistoryRow={id:string;status:string;date:string;max:number;score:number;otherScore:number|null;opponent:string;subject:string};
+function CompetitionHistory({visible,close,userId,locale}:{visible:boolean;close:()=>void;userId:string;locale:'ar'|'en'}){
+ const [rows,setRows]=useState<HistoryRow[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [page,setPage]=useState(0);const [more,setMore]=useState(false);
+ const load=useCallback(async()=>{const client=supabase;if(!client||!userId)return;setBusy(true);setError('');try{
+ const {data,error:failure}=await client.from('competition_players').select('room_id,score,joined_at,competition_rooms!inner(id,status,max_questions,finished_at,created_at,subject_id,match_scope)').eq('user_id',userId).in('competition_rooms.status',['finished','cancelled']).order('joined_at',{ascending:false}).range(page*20,page*20+19);
+ if(failure)throw failure;
+ const result=await Promise.all((data??[]).map(async entry=>{const room=(Array.isArray(entry.competition_rooms)?entry.competition_rooms[0]:entry.competition_rooms) as {id:string;status:string;max_questions:number;finished_at:string|null;created_at:string;subject_id:string|null;match_scope:string};const {data:cards,error:cardsError}=await client.rpc('competition_player_cards',{requested_room_id:entry.room_id});if(cardsError)throw cardsError;const other=(cards as Player[]|null)?.find(p=>p.user_id!==userId);let subject=locale==='ar'?'جميع المواد':'All subjects';if(room.subject_id){const {data:s}=await client.from('subjects').select('name_ar,name_en').eq('id',room.subject_id).maybeSingle();subject=s?(locale==='ar'?s.name_ar:s.name_en):(locale==='ar'?'مادة دراسية':'Subject');}
+ return {id:entry.room_id,status:room.status,date:room.finished_at||room.created_at,max:room.max_questions,score:entry.score,otherScore:other?.score??null,opponent:other?.display_name||(locale==='ar'?'منافس':'Opponent'),subject};}));setRows(result);setMore(result.length===20);
+ }catch{setError(locale==='ar'?'تعذر تحميل سجل المنافسات.':'Could not load competition history.');}finally{setBusy(false);}},[userId,locale,page]);
+ useEffect(()=>{if(visible)void load();},[visible,load]);
+ return <Modal visible={visible} animationType="slide" onRequestClose={close}><AppSurface><ScrollView contentContainerStyle={styles.page}><TitleBar title={locale==='ar'?'سجل المنافسات':'Competition history'} onBack={close} icon={artwork.competition}/>{busy?<ActivityIndicator color={palette.blue}/>:error?<GlassPanel style={styles.historyCard}><Text style={styles.feedback}>{error}</Text><JewelButton label={locale==='ar'?'إعادة المحاولة':'Retry'} onPress={()=>void load()}/></GlassPanel>:!rows.length?<GlassPanel style={styles.historyCard}><Text style={styles.chatEmpty}>{locale==='ar'?'لا توجد منافسات سابقة بعد.':'No past competitions yet.'}</Text></GlassPanel>:rows.map(row=>{const result=row.status==='cancelled'?(locale==='ar'?'ملغاة':'Cancelled'):row.otherScore===null?(locale==='ar'?'منتهية':'Finished'):row.score>row.otherScore?(locale==='ar'?'فوز':'Win'):row.score<row.otherScore?(locale==='ar'?'خسارة':'Loss'):(locale==='ar'?'تعادل':'Draw');return <GlassPanel key={row.id} style={styles.historyCard}><View style={styles.historyTop}><Text style={styles.chatTitle}>{row.subject}</Text><Text style={styles.historyResult}>{result}</Text></View><Text style={styles.chatEmpty}>{new Date(row.date).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric'})} · {row.opponent}</Text><Text style={styles.historyScore}>{row.score} — {row.otherScore??'—'}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'نقاطك مقابل نقاط المنافس':'Your points vs opponent'} · {row.max} {locale==='ar'?'سؤال':'questions'}</Text></GlassPanel>})}<View style={{flexDirection:'row',gap:10}}>{page>0&&<JewelButton label={locale==='ar'?'السابق':'Previous'} onPress={()=>setPage(p=>p-1)}/>}{more&&<JewelButton label={locale==='ar'?'التالي':'Next'} onPress={()=>setPage(p=>p+1)}/>}</View></ScrollView></AppSurface></Modal>;
+}
+
 export function QuestionCard({
   answer,
   direction,
@@ -877,6 +867,7 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
+ chatPage:{flex:1,minHeight:0,padding:10,gap:8},chatIdentity:{padding:12,borderRadius:16,gap:3},chatThread:{padding:5,gap:9,direction:'ltr'},chatBubble:{maxWidth:'84%',borderRadius:17,padding:11,gap:4,direction:'ltr'},mine:{alignSelf:'flex-start',backgroundColor:'#174D91',borderBottomLeftRadius:4},theirs:{alignSelf:'flex-end',backgroundColor:'#F4F8FF',borderWidth:1,borderColor:'#AEC4E4',borderBottomRightRadius:4},chatName:{fontSize:11,fontWeight:'800',color:palette.blue},chatContent:{color:palette.ink,fontSize:15,lineHeight:22},chatTime:{fontSize:10,color:palette.muted,textAlign:'right'},chatComposer:{borderRadius:20,padding:7,flexDirection:'row',alignItems:'flex-end',gap:7,flexShrink:0},historyCard:{padding:15,borderRadius:18,gap:8},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},historyResult:{fontSize:13,fontWeight:'900',color:'#17603D'},historyScore:{fontSize:25,fontWeight:'900',color:palette.navy,textAlign:'center'},
   page: { padding: 14, gap: 12, paddingBottom: 36 },
   duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr'},playerCard:{flex:1,alignItems:'center',padding:14,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:palette.gold,fontSize:24,fontWeight:'900'},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
   center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' },

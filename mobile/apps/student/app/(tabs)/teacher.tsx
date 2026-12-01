@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../lib/auth';
 import { useAvatar } from '../../lib/avatar';
-import { useFocusEffect } from 'expo-router';
+import { router,useFocusEffect } from 'expo-router';
 import * as Speech from 'expo-speech';
 import {
   ExpoSpeechRecognitionModule as Mic,
@@ -12,6 +12,7 @@ import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Image,
   Keyboard,
   Platform,
@@ -115,7 +116,9 @@ export default function TeacherScreen() {
       void AsyncStorage.getItem(historyKey)
         .then((raw) => {
           if (active) {
-            setMessages(raw ? JSON.parse(raw) : []);
+            const parsed:unknown=raw?JSON.parse(raw):[];
+            if(!Array.isArray(parsed))throw Error('Invalid history');
+            setMessages(parsed.filter((m):m is ChatMessage=>!!m&&typeof m.id==='string'&&['student','assistant'].includes(m.role)&&typeof m.content==='string').map(m=>({...m,sources:Array.isArray(m.sources)?m.sources.filter(source=>source&&typeof source.title==='string'&&typeof source.page==='number'):undefined})));
             setLoaded(historyKey);
           }
         })
@@ -193,10 +196,7 @@ export default function TeacherScreen() {
   });
   useFocusEffect(
     useCallback(
-      () => () => {
-        Mic.abort();
-        void Speech.stop();
-      },
+      () => {const back=BackHandler.addEventListener('hardwareBackPress',()=>{if(Keyboard.isVisible()){Keyboard.dismiss();return true;}router.navigate('/(tabs)');return true;});return()=>{back.remove();try{Mic.abort();}catch{/* native recognition may already be stopped */}void Speech.stop().catch(()=>undefined);};},
       [],
     ),
   );
@@ -385,7 +385,7 @@ export default function TeacherScreen() {
     <AppSurface>
       <View ref={rootRef} collapsable={false} onLayout={measureKeyboard} style={styles.flex}>
         <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
-          <TitleBar title={t('teacher')} />
+          <TitleBar title={t('teacher')} onBack={()=>{Keyboard.dismiss();router.navigate('/(tabs)');}} />
           {!keyboardOpen&&<View style={styles.teacherHero}><Image source={artwork.teacher} style={styles.heroRobot}/><Text style={styles.heroCaption}>{locale==='ar'?'مساعدك في الشرح، الحل، والمذاكرة':'Your companion for lessons, practice and revision'}</Text></View>}
           {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant')} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
           {options && (

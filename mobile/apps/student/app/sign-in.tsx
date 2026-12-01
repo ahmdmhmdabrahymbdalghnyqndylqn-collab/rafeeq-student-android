@@ -42,6 +42,7 @@ export default function SignInScreen() {
   const [mode, setMode] = useState<Mode>('sign-in');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword,setShowPassword]=useState(false);
   const [phone, setPhone] = useState('');
   const [country, setCountry] = useState<Country>('EG');
   const [track, setTrack] = useState<Track>('scientific');
@@ -158,7 +159,7 @@ export default function SignInScreen() {
   return (
     <AppSurface>
       <KeyboardAvoidingView
-        behavior={Platform.select({ ios: 'padding', android: 'height' })}
+        behavior={Platform.select({ ios: 'padding' })}
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
@@ -228,9 +229,12 @@ export default function SignInScreen() {
               onChangeText={setPassword}
               textAlign="left"
               autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-              secureTextEntry
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
               placeholder={locale === 'ar' ? '8 أحرف أو أكثر' : '8 characters or more'}
             />
+            <Pressable accessibilityRole="button" accessibilityLabel={showPassword?(locale==='ar'?'إخفاء كلمة المرور':'Hide password'):(locale==='ar'?'إظهار كلمة المرور':'Show password')} accessibilityState={{selected:showPassword}} onPress={()=>setShowPassword(v=>!v)} style={styles.passwordToggle}><Text style={styles.passwordToggleText}>{showPassword?(locale==='ar'?'إخفاء كلمة المرور':'Hide password'):(locale==='ar'?'إظهار كلمة المرور':'Show password')}</Text></Pressable>
             <Pressable
               accessibilityRole="button"
               disabled={busy}
@@ -255,7 +259,7 @@ export default function SignInScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
-                  setMessage('');
+                  setMessage('');setShowPassword(false);
                   setMode((current) => (current === 'sign-in' ? 'sign-up' : 'sign-in'));
                 }}
               >
@@ -362,6 +366,7 @@ const styles = StyleSheet.create({
   title: { color: palette.navy, fontWeight: '900', fontSize: 27 },
   subtitle: { color: palette.muted, lineHeight: 21 },
   field: { gap: 7 },
+  passwordToggle:{alignSelf:'flex-start',paddingHorizontal:8,paddingVertical:6},passwordToggleText:{color:palette.blue,fontSize:13,fontWeight:'700'},
   label: { color: palette.ink, fontWeight: '800', fontSize: 14 },
   input: {
     minHeight: 54,
