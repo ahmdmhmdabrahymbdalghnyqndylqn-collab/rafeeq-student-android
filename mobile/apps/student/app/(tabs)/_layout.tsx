@@ -3,6 +3,7 @@ import {supabase} from '../../lib/supabase';
 import { ActivityIndicator, AppState, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
+import { artwork } from '../../components/Premium';
 import { Material, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { useAuth } from '../../lib/auth';
 import { useLocale } from '../../lib/locale';
@@ -39,26 +40,26 @@ export default function StudentTabsLayout() {
     ['planner', t('planner'), require('../../assets/material/nav-planner.png')],
   ] as const;
   const bar = {
-    height: 55 + insets.bottom,
+    height: 65 + insets.bottom,
     paddingBottom: Math.max(4, insets.bottom),
-    paddingTop: 4,
+    paddingTop: 5,
     ...sapphire,
-    borderRadius: 23,
-    marginHorizontal: 4,
+    borderRadius: 27,
+    marginHorizontal: 8,
     marginBottom: 0,
-    backgroundColor: '#11161E',
-    borderTopColor: '#343940',
+    backgroundColor: '#101010',
+    borderTopColor: '#373737',
     direction: 'ltr' as const,
   };
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        sceneStyle:{backgroundColor:'#FAFAFB'},
+        sceneStyle:{backgroundColor:'#FFFFFF'},
         tabBarStyle: bar,
-        tabBarBackground: () => <Material dark radius={24} />,
-        tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:3},
-        tabBarActiveTintColor: '#F4C76D',
+        tabBarBackground: () => <Material dark radius={27} />,
+        tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:1},
+        tabBarActiveTintColor: '#FFD45D',
         tabBarInactiveTintColor: '#F2F3F5',
         tabBarHideOnKeyboard: true,
         animation: 'fade',
@@ -72,14 +73,14 @@ export default function StudentTabsLayout() {
             title: label,
             tabBarStyle: bar,
             tabBarIcon: ({ focused }) => (
-              <View style={focused ? { ...sapphire, borderRadius: 28, borderColor:'#E4B652', width:46,height:46,alignItems:'center',justifyContent:'center',overflow:'hidden',marginTop:-8 } : {width:40,height:37,alignItems:'center',justifyContent:'center'}}>{focused&&<Material dark radius={28}/>}<Image
-                source={icon}
+              <View style={focused ? { borderRadius: 29, width:54,height:54,alignItems:'center',justifyContent:'center',marginTop:-7 } : {width:40,height:38,alignItems:'center',justifyContent:'center'}}>{focused&&<Image source={artwork.navActive} style={{position:'absolute',width:58,height:58}}/>}<Image
+                source={focused&&name==='index'?artwork.homeFilled:icon}
                 style={{
-                  width: name === 'index' ? 27 : 23,
-                  height: name === 'index' ? 35 : 25,
+                  width: focused ? 29 : 24,
+                  height: focused ? 29 : 25,
                   borderRadius: 8,
                   opacity: 1,
-                  tintColor: focused ? '#F4C76D' : '#FFFFFF',
+                  tintColor: focused&&name==='index'?undefined:focused?'#FFD45D':'#FFFFFF',resizeMode:'contain',
                 }}
               /></View>
             ),

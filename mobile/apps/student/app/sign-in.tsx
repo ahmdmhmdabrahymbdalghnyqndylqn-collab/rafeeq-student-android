@@ -315,7 +315,7 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
- newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain'},newBrand:{fontSize:38,fontWeight:'900',color:'#08152F',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#0C1735'},newGreeting:{fontSize:23,fontWeight:'900',color:'#0C1735',marginTop:8},newSubtitle:{fontSize:14,color:'#25487A',textAlign:'center'},
+ newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain'},newBrand:{fontSize:38,fontWeight:'900',color:'#121212',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#A96D07'},newGreeting:{fontSize:23,fontWeight:'900',color:'#121212',marginTop:8},newSubtitle:{fontSize:14,color:'#666666',textAlign:'center'},
   flex: { flex: 1 },
   page: { padding: 18, paddingBottom: 40, gap: 18 },
   authHero: {

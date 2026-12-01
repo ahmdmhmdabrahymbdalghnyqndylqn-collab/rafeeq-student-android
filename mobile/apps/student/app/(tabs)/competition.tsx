@@ -458,7 +458,7 @@ export default function CompetitionScreen() {
     <AppSurface tabbed>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <TitleBar title={room?t('competition'):section==='setup'?(locale==='ar'?'إعداد المنافسة':'Competition setup'):section==='available'?(locale==='ar'?'المتنافسون المتاحون':'Available competitors'):t('competition')} icon={artwork.competition} onBack={!room&&section!=='menu'?()=>setSection('menu'):undefined}/>
-        {!room&&section==='menu'&&<><View style={styles.landing}><Material dark radius={20}/><Image source={artwork.competition} style={{width:76,height:76,tintColor:'#F5D486',resizeMode:'contain'}}/><Text style={{fontSize:22,fontWeight:'900',color:'#FFFFFF'}}>{locale==='ar'?'نافس وتعلّم':'Compete and learn'}</Text><Text style={{color:'#E6E7EB',textAlign:'center'}}>{locale==='ar'?'تحدَّ نفسك وتنافس مع طلاب من مختلف الدول':'Challenge yourself with students from different countries'}</Text><JewelButton label={locale==='ar'?'＋  بدء منافسة جديدة':'＋ New competition'} onPress={()=>setSection('setup')} style={{alignSelf:'stretch'}}/></View>{[{label:locale==='ar'?'المتنافسون المتاحون':'Available competitors',detail:String(waiting.length),action:()=>setSection('available')},{label:locale==='ar'?'سجل المنافسات':'Competition history',detail:'',action:()=>setHistoryOpen(true)},{label:locale==='ar'?'محادثات المنافسين':'Competitor chats',detail:'',action:()=>{setChatPeer(undefined);setContactsOpen(true);}},{label:locale==='ar'?'قواعد المنافسة':'Competition rules',detail:'',action:()=>Alert.alert(locale==='ar'?'قواعد المنافسة':'Competition rules',locale==='ar'?'اختر نفس إعدادات المنافس. لا تظهر الإجابات الصحيحة حتى انتهاء الجولة.':'Match the opponent settings. Correct answers are revealed after the round.')}].map(item=><Pressable key={item.label} onPress={item.action} style={styles.menuRow}><Text style={styles.waitingName}>{item.label}</Text><Text style={styles.chatEmpty}>{item.detail}  ‹</Text></Pressable>)}</>}
+        {!room&&section==='menu'&&<><View style={styles.landing}><Image source={artwork.competition} style={{width:145,height:112,resizeMode:'contain'}}/><Text style={{fontSize:22,fontWeight:'900',color:palette.ink}}>{locale==='ar'?'نافس وتعلّم':'Compete and learn'}</Text><Text style={{color:palette.muted,textAlign:'center'}}>{locale==='ar'?'تحدَّ نفسك وتنافس مع طلاب من مختلف الدول':'Challenge yourself with students from different countries'}</Text><JewelButton label={locale==='ar'?'＋  بدء منافسة جديدة':'＋ New competition'} onPress={()=>setSection('setup')} style={{alignSelf:'stretch'}}/></View>{[{label:locale==='ar'?'المتنافسون المتاحون':'Available competitors',detail:String(waiting.length),action:()=>setSection('available')},{label:locale==='ar'?'سجل المنافسات':'Competition history',detail:'',action:()=>setHistoryOpen(true)},{label:locale==='ar'?'محادثات المنافسين':'Competitor chats',detail:'',action:()=>{setChatPeer(undefined);setContactsOpen(true);}},{label:locale==='ar'?'قواعد المنافسة':'Competition rules',detail:'',action:()=>Alert.alert(locale==='ar'?'قواعد المنافسة':'Competition rules',locale==='ar'?'اختر نفس إعدادات المنافس. لا تظهر الإجابات الصحيحة حتى انتهاء الجولة.':'Match the opponent settings. Correct answers are revealed after the round.')}].map(item=><Pressable key={item.label} onPress={item.action} style={styles.menuRow}><Text style={styles.waitingName}>{item.label}</Text><Text style={styles.chatEmpty}>{item.detail}  ‹</Text></Pressable>)}</>}
         {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material dark radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
         {!room ? (section==='setup'&&<MatchSetup
             direction={direction}
@@ -552,7 +552,7 @@ function MatchSetup({
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   return (
     <>
-      <View style={styles.duel}><PlayerCard locale={locale}/><Text style={styles.versus}>VS</Text><PlayerCard locale={locale}/></View>
+      
       <GlassPanel style={styles.form}>
         <Text style={[styles.label, { textAlign }]}>
           {locale === 'ar' ? 'نطاق المنافسة' : 'Competition scope'}
@@ -708,7 +708,7 @@ function CompetitionRoom({
   const opponent = players.find((player) => player.user_id !== userId);
   return (
     <View style={styles.room}>
-      <View style={styles.duel}><PlayerCard player={ownPlayer} locale={locale} photo={ownPlayer&&photos[ownPlayer.user_id]}/><Text style={styles.versus}>VS</Text><PlayerCard player={opponent} locale={locale} photo={opponent&&photos[opponent.user_id]}/></View>
+      <View style={styles.duel}><Image source={artwork.duel} style={[StyleSheet.absoluteFill,{width:'100%',height:'100%',borderRadius:20}]} resizeMode="stretch" accessible={false}/><PlayerCard player={ownPlayer} locale={locale} photo={ownPlayer&&photos[ownPlayer.user_id]}/><Text style={styles.versus}>VS</Text><PlayerCard player={opponent} locale={locale} photo={opponent&&photos[opponent.user_id]}/></View>
       <GlassPanel style={styles.roomStatus}>
         {room.status !== 'finished' && room.status !== 'cancelled' ? (
           <ActivityIndicator color={palette.blue} />
@@ -737,6 +737,16 @@ function CompetitionRoom({
           ? ` · ${locale === 'ar' ? 'المهلة حتى' : 'Deadline'} ${new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date(room.answer_deadline_at))}`
           : ''}
       </Text></GlassPanel>
+      {room.status === 'finished' ? (
+        <GlassPanel style={styles.scoreboard}>
+          <Image source={artwork.competition} style={{width:88,height:68,alignSelf:'center',resizeMode:'contain'}}/><Text style={[styles.scoreTitle, { textAlign }]}>
+            {locale === 'ar' ? 'النتيجة' : 'Result'}
+          </Text>
+          <Score label={locale === 'ar' ? 'أنت' : 'You'} value={ownPlayer?.score ?? 0} />
+          <Score label={locale === 'ar' ? 'المنافس' : 'Opponent'} value={opponent?.score ?? 0} />
+        </GlassPanel>
+      ) : null}
+      {questions.length>0&&room.status==='active'&&<GlassPanel style={{padding:12,borderRadius:15,gap:8}}><Text style={{color:palette.ink,fontWeight:'800',textAlign}}>{locale==='ar'?'الإجابات المحفوظة':'Saved answers'} {Object.keys(answers).length} / {room.max_questions}</Text><View style={{height:8,backgroundColor:'#EEEEEE',borderRadius:5,overflow:'hidden'}}><View style={{height:8,width:Math.min(100,Object.keys(answers).length/Math.max(1,room.max_questions)*100)+'%',borderRadius:5,backgroundColor:'#F6C447'}}><Material gold radius={5}/></View></View></GlassPanel>}
       {questions.length ? (
         <View style={styles.questionList}>
           {questions.map((question) => (
@@ -754,15 +764,7 @@ function CompetitionRoom({
           ))}
         </View>
       ) : null}
-      {room.status === 'finished' ? (
-        <GlassPanel style={styles.scoreboard}>
-          <Text style={[styles.scoreTitle, { textAlign }]}>
-            {locale === 'ar' ? 'النتيجة' : 'Result'}
-          </Text>
-          <Score label={locale === 'ar' ? 'أنت' : 'You'} value={ownPlayer?.score ?? 0} />
-          <Score label={locale === 'ar' ? 'المنافس' : 'Opponent'} value={opponent?.score ?? 0} />
-        </GlassPanel>
-      ) : null}
+
       <JewelButton label={(locale==='ar'?'محادثة المنافسة':'Competition chat')+' · '+messages.length} disabled={!canChat} onPress={()=>{if(opponent)onOpenChat(opponent.user_id);else setChatOpen(true);}}/>
       <Modal visible={chatOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{Keyboard.dismiss();setChatOpen(false);}}><AppSurface><KeyboardFrame><View style={styles.chatPage}><TitleBar title={locale==='ar'?'محادثة المنافسة':'Competition chat'} onBack={()=>{Keyboard.dismiss();setChatOpen(false);}}/><GlassPanel style={styles.chatIdentity}><Text style={styles.chatTitle}>{opponent?.display_name||(locale==='ar'?'المنافس':'Opponent')}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'محادثة خاصة بالمنافسة':'Private competition conversation'}</Text></GlassPanel><ScrollView ref={chatScroll} style={{flex:1,minHeight:0}} contentContainerStyle={styles.chatThread} keyboardShouldPersistTaps="handled" onContentSizeChange={()=>chatScroll.current?.scrollToEnd({animated:false})}>{messages.length?messages.map(message=>{const mine=message.sender_id===userId;const player=players.find(p=>p.user_id===message.sender_id);return <View key={message.id} testID={mine?'my-chat-message':'opponent-chat-message'} style={[styles.chatBubble,mine?styles.mine:styles.theirs]}><Text style={[styles.chatName,mine&&{color:'#E3E5E9'}]}>{mine?(locale==='ar'?'أنت':'You'):(player?.display_name||(locale==='ar'?'المنافس':'Opponent'))}</Text><Text style={[styles.chatContent,{textAlign},mine&&{color:'white'}]}>{message.content}</Text><Text style={[styles.chatTime,mine&&{color:'#E3E5E9'}]}>{new Date(message.created_at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})}</Text></View>}):<Text style={styles.chatEmpty}>{locale==='ar'?'ابدأ المحادثة برسالة.':'Start with a message.'}</Text>}</ScrollView>{sendError?<Text accessibilityRole="alert" style={styles.feedback}>{sendError}</Text>:null}<GlassPanel style={styles.chatComposer}><TextInput editable={canChat&&!sending} value={input} onChangeText={setInput} placeholder={locale==='ar'?'اكتب رسالة...':'Write a message...'} placeholderTextColor={palette.muted} style={[styles.input,{textAlign,maxHeight:90}]} multiline maxLength={500}/><Pressable accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرسال':'Send'} disabled={!canChat||!input.trim()||sending} onPress={onSend} style={[styles.send,(!canChat||!input.trim()||sending)&&styles.disabled]}>{sending?<ActivityIndicator color="white"/>:<Text style={styles.sendText}>➜</Text>}</Pressable></GlassPanel></View></KeyboardFrame></AppSurface></Modal>
     </View>
@@ -822,7 +824,7 @@ export function QuestionCard({
             onPress={() => setDraft(index)}
             style={[styles.option, selected === index && styles.optionSelected,correctOption!==undefined&&(index===correctOption?styles.reviewCorrect:selected===index?styles.reviewWrong:null)]}
           >
-            {correctOption===undefined&&<Material dark={selected===index} radius={12}/>}<Text
+            {correctOption===undefined&&<Material gold={selected===index} radius={12}/>}<Text
               style={[
                 styles.optionText,
                 selected === index && correctOption===undefined && styles.optionTextSelected,
@@ -897,17 +899,17 @@ function Choice({
       onPress={onPress}
       style={[styles.choice, active && styles.choiceActive]}
     >
-      <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
+      {active&&<Material gold radius={999}/>}<Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
- landing:{...sapphire,padding:20,borderRadius:20,alignItems:'center',gap:12},menuRow:{...pearlGlass,borderRadius:15,padding:16,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
- waitingCard:{padding:12,borderRadius:13,backgroundColor:'#F8F8FA',borderColor:'#D6D7DB',borderWidth:1,gap:5},waitingName:{color:'#20242A',fontWeight:'800',fontSize:14},reviewCorrect:{backgroundColor:'#D9F4E1',borderColor:'#39965A'},reviewWrong:{backgroundColor:'#FADDDD',borderColor:'#B74A4A'},
+ landing:{...pearlGlass,padding:20,borderRadius:20,alignItems:'center',gap:12},menuRow:{...pearlGlass,borderRadius:15,padding:16,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+ waitingCard:{padding:12,borderRadius:13,backgroundColor:'#FFFFFF',borderColor:'#D6D7DB',borderWidth:1,gap:5},waitingName:{color:'#20242A',fontWeight:'800',fontSize:14},reviewCorrect:{backgroundColor:'#D9F4E1',borderColor:'#39965A'},reviewWrong:{backgroundColor:'#FADDDD',borderColor:'#B74A4A'},
  chatPage:{flex:1,minHeight:0,padding:10,gap:8},chatIdentity:{padding:12,borderRadius:16,gap:3},chatThread:{padding:5,gap:9,direction:'ltr'},chatBubble:{maxWidth:'84%',borderRadius:17,padding:11,gap:4,direction:'ltr'},mine:{alignSelf:'flex-start',backgroundColor:'#1B232E',borderBottomLeftRadius:4},theirs:{alignSelf:'flex-end',backgroundColor:'#F5F5F7',borderWidth:1,borderColor:'#C9CDD4',borderBottomRightRadius:4},chatName:{fontSize:11,fontWeight:'800',color:palette.blue},chatContent:{color:palette.ink,fontSize:15,lineHeight:22},chatTime:{fontSize:10,color:palette.muted,textAlign:'right'},chatComposer:{borderRadius:20,padding:7,flexDirection:'row',alignItems:'flex-end',gap:7,flexShrink:0},historyCard:{padding:15,borderRadius:18,gap:8},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},historyResult:{fontSize:13,fontWeight:'900',color:'#17603D'},historyScore:{fontSize:25,fontWeight:'900',color:palette.navy,textAlign:'center'},
   page: { padding: 14, gap: 12, paddingBottom: 36 },
-  duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr'},playerCard:{flex:1,alignItems:'center',padding:14,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:palette.gold,fontSize:24,fontWeight:'900'},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
+  duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr',padding:9,borderRadius:20,backgroundColor:'#141414',overflow:'hidden'},playerCard:{flex:1,alignItems:'center',padding:10,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:'#FFD563',fontSize:30,fontWeight:'900',textShadowColor:'#D49A25',textShadowRadius:9},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
   center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' },
   heading: { flexDirection:'row',justifyContent:'space-between',alignItems:'center',...sapphire,borderRadius:22,padding:15 },
   eyebrow: { color: '#E6E7EB', fontSize: 13 },
@@ -941,9 +943,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  choiceActive: { ...sapphire, borderColor: palette.blue },
+  choiceActive: { backgroundColor:'#FFE397', borderColor:'#D5A13A' },
   choiceText: { color: palette.ink, fontWeight: '700', fontSize: 13 },
-  choiceTextActive: { color: palette.white },
+  choiceTextActive: { color: palette.ink },
   start: {
     ...sapphire,
     borderRadius: 14,
@@ -994,11 +996,11 @@ const styles = StyleSheet.create({
     padding: 11,
     ...pearlGlass,
   },
-  optionSelected: { ...sapphire, borderColor: palette.blue },
+  optionSelected: { backgroundColor:'#F8D465', borderColor:'#D8A437' },
   optionText: { color: palette.ink, lineHeight: 19 },
-  optionTextSelected: { color: palette.white, fontWeight: '800' },
+  optionTextSelected: { color: palette.ink, fontWeight: '800' },
   submitted: { color: '#142F7C', fontSize: 12, fontWeight: '800' },
-  scoreboard: { borderRadius: 18, padding: 15, backgroundColor: '#EAF5FF', gap: 10 },
+  scoreboard: { borderRadius: 18, padding: 15, backgroundColor: '#FFFFFF', gap: 10 },
   scoreTitle: { color: palette.navy, fontSize: 18, fontWeight: '900' },
   score: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   scoreValue: { color: palette.blue, fontSize: 23, fontWeight: '900' },

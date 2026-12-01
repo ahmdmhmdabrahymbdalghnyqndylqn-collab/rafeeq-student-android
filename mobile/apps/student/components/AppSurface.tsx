@@ -2,18 +2,16 @@ import { type ReactNode } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image, Pressable, StyleSheet, View, type ViewStyle, type ViewProps, type PressableProps } from 'react-native';
 import { useLocale } from '../lib/locale';
-export const palette={navy:'#11161E',blue:'#3D434C',ice:'#E8EAEF',ink:'#171A20',white:'#FFFFFF',muted:'#535B67',border:'#D4D7DE',forest:'#141A22',mint:'#5B626C',cream:'#FAFAFB',cyan:'#F3C66B',gold:'#A66D18',champagne:'#F5D486'};
-export const pearlGlass:ViewStyle={backgroundColor:'#FFFFFF',borderWidth:1,borderTopColor:'#FFFFFF',borderLeftColor:'#F8F8FA',borderRightColor:'#D4D7DE',borderBottomColor:'#C5C9D0',shadowColor:'#000000',shadowOffset:{width:0,height:3},shadowOpacity:.09,shadowRadius:4,elevation:1};
-export const sapphire:ViewStyle={backgroundColor:'#171D26',borderWidth:1,borderTopColor:'#6B727D',borderLeftColor:'#494F58',borderRightColor:'#AA7A31',borderBottomColor:'#DDB15B',shadowColor:'#000000',shadowOffset:{width:0,height:3},shadowOpacity:.35,shadowRadius:5,elevation:3};
-const glassImage=require('../assets/onyx/pearl.png');
-const jewelImage=require('../assets/onyx/black.png');
-const backdrop=require('../assets/onyx/background.png');
-const homeBackdrop=require('../assets/onyx/light.png');
-const goldImage=require('../assets/onyx/gold.png');
+export const palette={navy:'#101010',blue:'#775019',ice:'#FFFFFF',ink:'#121212',white:'#FFFFFF',muted:'#626262',border:'#E5E5E5',forest:'#101010',mint:'#5B626C',cream:'#FFFFFF',cyan:'#F6C447',gold:'#A96D07',champagne:'#FFE08B'};
+export const pearlGlass:ViewStyle={backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#EEEEEE',borderBottomColor:'#DEDEDE',shadowColor:'#000000',shadowOffset:{width:0,height:2},shadowOpacity:.09,shadowRadius:5,elevation:2};
+export const sapphire:ViewStyle={backgroundColor:'#141414',borderWidth:1,borderTopColor:'#484848',borderLeftColor:'#444444',borderRightColor:'#A66C14',borderBottomColor:'#D7A73C',shadowColor:'#000000',shadowOffset:{width:0,height:3},shadowOpacity:.18,shadowRadius:5,elevation:3};
+const jewelImage=require('../assets/luxury/black.png');
+const goldImage=require('../assets/luxury/gold.png');
 export function Material({dark=false,gold=false,radius=20}:{dark?:boolean;gold?:boolean;radius?:number}){
- return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill,{borderRadius:radius,overflow:'hidden'}]}><Image source={gold?goldImage:dark?jewelImage:glassImage} resizeMode="stretch" style={[StyleSheet.absoluteFill,{width:'100%',height:'100%',borderRadius:radius}]} accessible={false}/></View>;
+ if(!dark&&!gold)return null;
+ return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill,{borderRadius:radius,overflow:'hidden'}]}><Image source={gold?goldImage:jewelImage} resizeMode="stretch" style={[StyleSheet.absoluteFill,{width:'100%',height:'100%',borderRadius:radius}]} accessible={false}/></View>;
 }
-export function GlassPanel({children,style,...props}:ViewProps){const radius=StyleSheet.flatten(style)?.borderRadius;return <View {...props} style={[pearlGlass,style]}><Material radius={typeof radius==='number'?radius:20}/>{children}</View>;}
-export function GlassPressable({children,style,...props}:PressableProps){return <Pressable {...props} style={state=>[pearlGlass,typeof style==='function'?style(state):style,state.pressed&&{opacity:.86}]}>{state=>{const radius=StyleSheet.flatten(typeof style==='function'?style(state):style)?.borderRadius;return <><Material radius={typeof radius==='number'?radius:20}/>{typeof children==='function'?children(state):children}</>;}}</Pressable>}
-export function AppSurface({children,style,tabbed=false,home=false,light=true}:{children:ReactNode;style?:ViewStyle;tabbed?:boolean;home?:boolean;light?:boolean}){const {direction}=useLocale();return <View style={[styles.outer,home&&{backgroundColor:'#FAFAFB'}]}><Image source={light?homeBackdrop:backdrop} resizeMode="stretch" style={[StyleSheet.absoluteFill,{width:'100%',height:'100%'}]} accessible={false}/><SafeAreaView edges={tabbed?['top','left','right']:['top','left','right','bottom']} style={[styles.safe,{direction},style]}><View style={styles.page}>{children}</View></SafeAreaView></View>;}
-const styles=StyleSheet.create({outer:{flex:1,backgroundColor:palette.cream},safe:{flex:1,backgroundColor:'transparent'},page:{flex:1,minHeight:0,backgroundColor:'transparent'}});
+export function GlassPanel({children,style,...props}:ViewProps){return <View {...props} style={[pearlGlass,style]}>{children}</View>;}
+export function GlassPressable({children,style,...props}:PressableProps){return <Pressable {...props} style={state=>[pearlGlass,typeof style==='function'?style(state):style,state.pressed&&{opacity:.86}]}>{children}</Pressable>}
+export function AppSurface({children,style,tabbed=false,home=false,light=true}:{children:ReactNode;style?:ViewStyle;tabbed?:boolean;home?:boolean;light?:boolean}){const {direction}=useLocale();return <View style={[styles.outer,{backgroundColor:home||light?'#FFFFFF':'#101010'}]}><SafeAreaView edges={tabbed?['top','left','right']:['top','left','right','bottom']} style={[styles.safe,{direction},style]}><View style={styles.page}>{children}</View></SafeAreaView></View>;}
+const styles=StyleSheet.create({outer:{flex:1,backgroundColor:'#FFFFFF'},safe:{flex:1,backgroundColor:'transparent'},page:{flex:1,minHeight:0,backgroundColor:'transparent'}});
