@@ -1,18 +1,18 @@
 import {useEffect,useRef,useState,type ComponentProps} from 'react';
 import {Animated,Image,Keyboard,PanResponder,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
-import {Tabs} from 'expo-router';
+import {Tabs,router,type Href} from 'expo-router';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 type TabProps=Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 type Entry=readonly [string,string,ImageSourcePropType];
-export function LiquidTabs({state,navigation,entries}:TabProps&{entries:readonly Entry[]}){
+export function LiquidTabs({state,entries}:TabProps&{entries:readonly Entry[]}){
  const {bottom}=useSafeAreaInsets();
  const [width,setWidth]=useState(0),[hidden,setHidden]=useState(false);
  const selected=Math.max(0,entries.findIndex(e=>e[0]===state.routes[state.index]?.name));
  const cell=width/entries.length;
  const position=useRef(new Animated.Value(0)).current,stretch=useRef(new Animated.Value(1)).current;
  const dragging=useRef(false),origin=useRef(0);
- const current=useRef({selected,cell,state,navigation,entries});current.current={selected,cell,state,navigation,entries};
- const move=(index:number)=>{const d=current.current;const target=d.state.routes.find(r=>r.name===d.entries[index]?.[0]);if(!target)return;const event=d.navigation.emit({type:'tabPress',target:target.key,canPreventDefault:true});if(!event.defaultPrevented&&d.state.routes[d.state.index]?.key!==target.key)d.navigation.navigate(target.name,target.params);};
+ const current=useRef({selected,cell,state,entries});current.current={selected,cell,state,entries};
+ const move=(index:number)=>{const d=current.current;const target=d.state.routes.find(r=>r.name===d.entries[index]?.[0]);if(!target)return;if(d.state.routes[d.state.index]?.key!==target.key)router.navigate((target.name==='index'?'/(tabs)':'/(tabs)/'+target.name) as Href);};
  const settle=(x:number)=>{Animated.parallel([Animated.spring(position,{toValue:x,useNativeDriver:true,tension:110,friction:15}),Animated.spring(stretch,{toValue:1,useNativeDriver:true,tension:140,friction:12})]).start();};
  useEffect(()=>{if(!dragging.current)settle(selected*cell);},[selected,cell]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{const a=Keyboard.addListener('keyboardDidShow',()=>setHidden(true));const b=Keyboard.addListener('keyboardDidHide',()=>setHidden(false));return()=>{a.remove();b.remove();};},[]);
