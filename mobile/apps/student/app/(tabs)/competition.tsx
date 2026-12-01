@@ -20,6 +20,8 @@ import { useLocale } from '../../lib/locale';
 import { supabase } from '../../lib/supabase';
 
 type Subject = { id: string; name_ar: string; name_en: string };
+type Waiting={room_id:string;display_name:string;country_code:string;subject_ar:string|null;subject_en:string|null;own_subject_id:string|null;scope:'subject'|'all';difficulty:'easy'|'medium'|'hard';question_count:10|15|20;unit_label:string;lesson_label:string};
+type Review={question_id:string;correct_option:number;selected_option:number|null};
 type Room = {
   id: string;
   status: 'waiting' | 'active' | 'finished' | 'cancelled';
@@ -28,6 +30,9 @@ type Room = {
   finished_at: string | null;
   answer_deadline_at: string | null;
   question_generation_error: string | null;
+  unit_label?:string;
+  lesson_label?:string;
+  difficulty?:string;
 };
 type RoomMessage = { id: string; sender_id: string; content: string; created_at: string };
 type Question = { id: string; ordinal: number; prompt: string; options: string[] };
@@ -48,6 +53,7 @@ function roomFrom(value: unknown): Room | null {
         finished_at: row.finished_at ?? null,
         answer_deadline_at: row.answer_deadline_at ?? null,
         question_generation_error: row.question_generation_error ?? null,
+        unit_label:row.unit_label,lesson_label:row.lesson_label,difficulty:row.difficulty,
       }
     : null;
 }
@@ -76,6 +82,9 @@ export default function CompetitionScreen() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [scope, setScope] = useState<'subject' | 'all'>('subject');
   const [subjectId, setSubjectId] = useState('');
+  const [unit,setUnit]=useState('');const [lesson,setLesson]=useState('');
+  const [waiting,setWaiting]=useState<Waiting[]>([]);const [review,setReview]=useState<Review[]>([]);
+  const [waitingError,setWaitingError]=useState(false);
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [questionCount, setQuestionCount] = useState<10 | 15 | 20>(10);
   const [room, setRoom] = useState<Room | null>(null);
@@ -94,6 +103,8 @@ export default function CompetitionScreen() {
   const generationRequestedForRoom = useRef<string | null>(null);
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const roomId = room?.id;
+  useEffect(()=>{const client=supabase;if(!client||!userId)return;let active=true;const fetchWaiting=async()=>{const {data,error}=await client.rpc('waiting_competitions');if(active){setWaitingError(!!error);if(!error)setWaiting((data??[]) as Waiting[]);}};void fetchWaiting();const timer=setInterval(()=>void fetchWaiting(),5000);return()=>{active=false;clearInterval(timer);};},[userId]);
+  useEffect(()=>{const client=supabase;if(!client||!roomId||room?.status!=='finished')return;let active=true;void client.rpc('competition_review',{requested_room_id:roomId}).then(({data,error})=>{if(active&&!error)setReview((data??[]) as Review[]);});return()=>{active=false;};},[roomId,room?.status]);
 
   const load = useCallback(async () => {
     if (!supabase) {
@@ -164,7 +175,7 @@ export default function CompetitionScreen() {
         client
           .from('competition_rooms')
           .select(
-            'id, status, max_questions, started_at, finished_at, answer_deadline_at, question_generation_error',
+            'id, status, max_questions, started_at, finished_at, answer_deadline_at, question_generation_error, unit_label, lesson_label, difficulty',
           )
           .eq('id', roomId)
           .single(),
@@ -307,14 +318,15 @@ export default function CompetitionScreen() {
     [locale, subjects],
   );
   const startMatch = useCallback(async () => {
-    if (!supabase || busy || (scope === 'subject' && !subjectId)) return;
+    if (!supabase || busy || (scope === 'subject' && (!subjectId||!unit.trim()||!lesson.trim()))) return;
     setBusy(true);
     setFeedback('');
-    const { data, error } = await supabase.rpc('join_competition', {
+    const { data, error } = await supabase.rpc('join_scoped_competition', {
       requested_scope: scope,
       requested_subject_id: scope === 'subject' ? subjectId : null,
       requested_difficulty: difficulty,
       requested_question_count: questionCount,
+      requested_unit:scope==='subject'?unit.trim():'',requested_lesson:scope==='subject'?lesson.trim():'',
     });
     if (error || !data)
       setFeedback(
@@ -324,7 +336,7 @@ export default function CompetitionScreen() {
     else {
       generationRequestedForRoom.current = null;
       setQuestions([]);
-      setAnswers({});setPlayers([]);setMessages([]);setPhotos({});
+      setReview([]);setAnswers({});setPlayers([]);setMessages([]);setPhotos({});
       setRoom({
         id: data as string,
         status: 'waiting',
@@ -336,9 +348,9 @@ export default function CompetitionScreen() {
       });
     }
     setBusy(false);
-  }, [busy, difficulty, locale, questionCount, scope, subjectId]);
+  }, [busy, difficulty, locale, questionCount, scope, subjectId,unit,lesson]);
 
-  const resetRoom = useCallback(()=>{generationRequestedForRoom.current=null;setRoom(null);setQuestions([]);setAnswers({});setPlayers([]);setMessages([]);setPhotos({});setChatInput('');setFeedback('');},[]);
+  const resetRoom = useCallback(()=>{generationRequestedForRoom.current=null;setRoom(null);setReview([]);setQuestions([]);setAnswers({});setPlayers([]);setMessages([]);setPhotos({});setChatInput('');setFeedback('');},[]);
   const leaveWaiting = useCallback(async () => {
     if (!supabase || !room || busy) return;
     if (room.status === 'finished' || room.status === 'cancelled') {resetRoom();return;}
@@ -452,7 +464,8 @@ export default function CompetitionScreen() {
             setScope={setScope}
             subjects={subjects}
             subjectId={subjectId}
-            setSubjectId={setSubjectId}
+            setSubjectId={id=>{setSubjectId(id);setUnit('');setLesson('');}}
+            unit={unit} lesson={lesson} setUnit={setUnit} setLesson={setLesson}
             subjectLabel={subjectLabel}
             difficulty={difficulty}
             setDifficulty={setDifficulty}
@@ -473,6 +486,7 @@ export default function CompetitionScreen() {
             setInput={setChatInput}
             onSend={() => void sendChat()}
             questions={questions}
+            review={review}
             answers={answers}
             players={players}
             photos={photos}
@@ -482,6 +496,7 @@ export default function CompetitionScreen() {
             onRetryGeneration={retryQuestionGeneration}
           />
         )}
+        {!room&&<GlassPanel style={styles.form}><Text style={styles.chatTitle}>{locale==='ar'?'طلاب جاهزون للمنافسة':'Students ready to compete'}</Text>{waitingError?<Text style={styles.chatEmpty}>{locale==='ar'?'تعذر تحديث القائمة':'Could not refresh list'}</Text>:!waiting.length?<Text style={styles.chatEmpty}>{locale==='ar'?'لا يوجد منافس منتظر الآن':'No waiting competitors right now'}</Text>:waiting.map(w=><Pressable key={w.room_id} accessibilityRole="button" style={styles.waitingCard} onPress={()=>{setScope(w.scope);setSubjectId(w.own_subject_id??'');setUnit(w.unit_label);setLesson(w.lesson_label);setDifficulty(w.difficulty);setQuestionCount(w.question_count);setFeedback(locale==='ar'?'تم اختيار إعدادات المنافس. اضغط بدء المنافسة.':'Settings copied. Press Start competition.');}}><Text style={styles.waitingName}>{w.display_name} · {w.country_code==='EG'?'🇪🇬':'🇯🇴'}</Text><Text style={styles.chatEmpty}>{(locale==='ar'?w.subject_ar:w.subject_en)||(locale==='ar'?'جميع المواد':'All subjects')} · {w.unit_label} · {w.lesson_label}</Text><Text style={styles.chatEmpty}>{w.question_count} {locale==='ar'?'سؤال':'questions'} · {locale==='ar'?({easy:'سهل',medium:'متوسط',hard:'صعب'}[w.difficulty]):w.difficulty}</Text><Text style={styles.waitingName}>{locale==='ar'?'اختيار نفس الإعدادات ←':'Copy match settings →'}</Text></Pressable>)}</GlassPanel>}
         {feedback ? (
           <Text accessibilityRole="alert" style={[styles.feedback, { textAlign }]}>
             {feedback}
@@ -504,6 +519,7 @@ function MatchSetup({
   setScope,
   setSubjectId,
   subjectId,
+  unit,lesson,setUnit,setLesson,
   subjectLabel,
   subjects,
   onStart,
@@ -519,6 +535,7 @@ function MatchSetup({
   setScope: (value: 'subject' | 'all') => void;
   setSubjectId: (value: string) => void;
   subjectId: string;
+  unit:string;lesson:string;setUnit:(v:string)=>void;setLesson:(v:string)=>void;
   subjectLabel: Map<string, string>;
   subjects: Subject[];
   onStart: () => void;
@@ -563,6 +580,8 @@ function MatchSetup({
                 />
               ))}
             </ScrollView>
+            <Text style={[styles.label,{textAlign}]}>{locale==='ar'?'الوحدة (عنوان الوحدة أو رقمها)':'Unit (title or number)'}</Text><TextInput value={unit} onChangeText={v=>{setUnit(v);setLesson('');}} maxLength={100} style={[styles.input,{textAlign}]} placeholder={locale==='ar'?'مثال: الوحدة الأولى — الحركة':'e.g. Unit 1 — Motion'} placeholderTextColor={palette.muted}/>
+            <Text style={[styles.label,{textAlign}]}>{locale==='ar'?'الدرس':'Lesson'}</Text><TextInput value={lesson==='*'?'':lesson} onChangeText={setLesson} editable={!!unit.trim()} maxLength={100} style={[styles.input,{textAlign}]} placeholder={locale==='ar'?'عنوان الدرس أو رقمه':'Lesson title or number'} placeholderTextColor={palette.muted}/><Choice label={locale==='ar'?'جميع دروس الوحدة':'All lessons in unit'} active={lesson==='*'} onPress={()=>setLesson(lesson==='*'?'':'*')}/>
           </>
         ) : null}
         <Text style={[styles.label, { textAlign }]}>
@@ -593,9 +612,9 @@ function MatchSetup({
         </View>
         <Pressable
           accessibilityRole="button"
-          disabled={busy || (scope === 'subject' && !subjectId)}
+          disabled={busy || (scope === 'subject' && (!subjectId||!unit.trim()||!lesson.trim()))}
           onPress={onStart}
-          style={[styles.start, (busy || (scope === 'subject' && !subjectId)) && styles.disabled]}
+          style={[styles.start, (busy || (scope === 'subject' && (!subjectId||!unit.trim()||!lesson.trim()))) && styles.disabled]}
         >
           <Material dark radius={24}/>{busy ? (
             <ActivityIndicator color={palette.white} />
@@ -624,6 +643,7 @@ function CompetitionRoom({
   players,
   photos,
   questions,
+  review,
   room,
   setInput,
   submittingQuestion,
@@ -642,6 +662,7 @@ function CompetitionRoom({
   players: Player[];
   photos:Record<string,string>;
   questions: Question[];
+  review:Review[];
   room: Room;
   setInput: (value: string) => void;
   submittingQuestion: string;
@@ -700,7 +721,7 @@ function CompetitionRoom({
         </View>
       ) : null}
       <GlassPanel style={{padding:12,borderRadius:18}}><Text style={[styles.roomMeta, { textAlign }]}>
-        {room.max_questions} {locale === 'ar' ? 'أسئلة' : 'questions'}
+        {room.unit_label||''} {room.lesson_label==='*'?(locale==='ar'?'جميع الدروس':'All lessons'):room.lesson_label||''} · {room.difficulty||''} · {room.max_questions} {locale === 'ar' ? 'أسئلة' : 'questions'}
         {room.answer_deadline_at
           ? ` · ${locale === 'ar' ? 'المهلة حتى' : 'Deadline'} ${new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date(room.answer_deadline_at))}`
           : ''}
@@ -712,6 +733,7 @@ function CompetitionRoom({
               key={question.id}
               question={question}
               answer={answers[question.id]}
+              correctOption={room.status==='finished'?review.find(r=>r.question_id===question.id)?.correct_option:undefined}
               disabled={room.status !== 'active' || Boolean(submittingQuestion)}
               submitting={submittingQuestion === question.id}
               locale={locale}
@@ -750,6 +772,7 @@ function CompetitionHistory({visible,close,userId,locale}:{visible:boolean;close
 
 export function QuestionCard({
   answer,
+  correctOption,
   direction,
   disabled,
   locale,
@@ -758,6 +781,7 @@ export function QuestionCard({
   submitting,
 }: {
   answer: number | undefined;
+  correctOption?:number;
   direction: 'rtl' | 'ltr';
   disabled: boolean;
   locale: 'ar' | 'en';
@@ -785,20 +809,21 @@ export function QuestionCard({
             }}
             disabled={disabled || answer !== undefined}
             onPress={() => setDraft(index)}
-            style={[styles.option, selected === index && styles.optionSelected]}
+            style={[styles.option, selected === index && styles.optionSelected,correctOption!==undefined&&(index===correctOption?styles.reviewCorrect:selected===index?styles.reviewWrong:null)]}
           >
-            <Material dark={selected===index} radius={12}/><Text
+            {correctOption===undefined&&<Material dark={selected===index} radius={12}/>}<Text
               style={[
                 styles.optionText,
-                selected === index && styles.optionTextSelected,
+                selected === index && correctOption===undefined && styles.optionTextSelected,
                 { textAlign },
               ]}
             >
-              {option}
+              {correctOption===index?'✓ ':correctOption!==undefined&&selected===index?'✗ ':''}{option}
             </Text>
           </Pressable>
         ))}
       </View>
+      {correctOption!==undefined?<Text style={{color:'#17603D',fontWeight:'800',textAlign}}>{locale==='ar'?'الإجابة الصحيحة: ':'Correct answer: '}{question.options[correctOption]}</Text>:null}
       {submitting ? (
         <ActivityIndicator color={palette.blue} />
       ) : answer !== undefined ? (
@@ -867,6 +892,7 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
+ waitingCard:{padding:12,borderRadius:13,backgroundColor:'#F8F8FA',borderColor:'#D6D7DB',borderWidth:1,gap:5},waitingName:{color:'#20242A',fontWeight:'800',fontSize:14},reviewCorrect:{backgroundColor:'#D9F4E1',borderColor:'#39965A'},reviewWrong:{backgroundColor:'#FADDDD',borderColor:'#B74A4A'},
  chatPage:{flex:1,minHeight:0,padding:10,gap:8},chatIdentity:{padding:12,borderRadius:16,gap:3},chatThread:{padding:5,gap:9,direction:'ltr'},chatBubble:{maxWidth:'84%',borderRadius:17,padding:11,gap:4,direction:'ltr'},mine:{alignSelf:'flex-start',backgroundColor:'#174D91',borderBottomLeftRadius:4},theirs:{alignSelf:'flex-end',backgroundColor:'#F4F8FF',borderWidth:1,borderColor:'#AEC4E4',borderBottomRightRadius:4},chatName:{fontSize:11,fontWeight:'800',color:palette.blue},chatContent:{color:palette.ink,fontSize:15,lineHeight:22},chatTime:{fontSize:10,color:palette.muted,textAlign:'right'},chatComposer:{borderRadius:20,padding:7,flexDirection:'row',alignItems:'flex-end',gap:7,flexShrink:0},historyCard:{padding:15,borderRadius:18,gap:8},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},historyResult:{fontSize:13,fontWeight:'900',color:'#17603D'},historyScore:{fontSize:25,fontWeight:'900',color:palette.navy,textAlign:'center'},
   page: { padding: 14, gap: 12, paddingBottom: 36 },
   duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr'},playerCard:{flex:1,alignItems:'center',padding:14,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:palette.gold,fontSize:24,fontWeight:'900'},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},

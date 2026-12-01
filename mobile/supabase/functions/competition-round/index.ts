@@ -61,7 +61,7 @@ Deno.serve(async (request) => {
   const { data: room, error: roomError } = await admin
     .from('competition_rooms')
     .select(
-      'id, subject_id, match_scope, difficulty, max_questions, status, question_generation_started_at',
+      'id, subject_id, match_scope, difficulty, max_questions, unit_label, lesson_label, status, question_generation_started_at',
     )
     .eq('id', roomId)
     .maybeSingle();
@@ -83,7 +83,7 @@ Deno.serve(async (request) => {
     .eq('id', roomId)
     .eq('status', 'active')
     .is('question_generation_started_at', null)
-    .select('id, subject_id, match_scope, difficulty, max_questions')
+    .select('id, subject_id, match_scope, difficulty, max_questions, unit_label, lesson_label')
     .maybeSingle();
   if (!claimed) return reply({ state: 'preparing' }, 202);
 
@@ -96,6 +96,7 @@ Deno.serve(async (request) => {
         .eq('id', claimed.subject_id)
         .maybeSingle();
       subject = subjectRow?.name_ar || subject;
+      if(claimed.unit_label)subject += ' — الوحدة: '+claimed.unit_label+' — '+(claimed.lesson_label==='*'?'جميع دروس الوحدة':'الدرس: '+claimed.lesson_label);
     }
     const generator = await fetch(generatorUrl, {
       method: 'POST',
@@ -107,6 +108,7 @@ Deno.serve(async (request) => {
       body: JSON.stringify({
         roomId,
         subject,
+        unit:claimed.unit_label,lesson:claimed.lesson_label,
         difficulty: claimed.difficulty,
         questionCount: claimed.max_questions,
       }),
