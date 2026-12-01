@@ -506,7 +506,7 @@ export default function CompetitionScreen() {
             {feedback}
           </Text>
         ) : null}
-      </ScrollView><CompetitorChat key={'chat-'+userId} visible={contactsOpen} close={()=>setContactsOpen(false)} userId={userId} locale={locale} initialPeer={chatPeer}/><CompetitionHistory key={'history-'+userId} visible={historyOpen} close={()=>setHistoryOpen(false)} userId={userId} locale={locale}/>
+      </ScrollView>{contactsOpen&&<CompetitorChat key={'chat-'+userId} visible={contactsOpen} close={()=>setContactsOpen(false)} userId={userId} locale={locale} initialPeer={chatPeer}/>}<CompetitionHistory key={'history-'+userId} visible={historyOpen} close={()=>setHistoryOpen(false)} userId={userId} locale={locale}/>
     </AppSurface>
   );
 }
