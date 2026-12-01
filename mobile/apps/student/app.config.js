@@ -1,0 +1,2 @@
+// Optional Firebase config is supplied securely at build time; no service-account key belongs in the APK.
+module.exports=({config})=>({...config,android:{...config.android,...(process.env.RAFEEQ_GOOGLE_SERVICES_FILE?{googleServicesFile:process.env.RAFEEQ_GOOGLE_SERVICES_FILE}:{})},extra:{...config.extra,...(process.env.EXPO_PUBLIC_RAFEEQ_EXPO_PROJECT_ID?{eas:{projectId:process.env.EXPO_PUBLIC_RAFEEQ_EXPO_PROJECT_ID}}:{})}});
