@@ -28,5 +28,5 @@ export function nightStyle<T extends ViewStyle|TextStyle|ImageStyle>(style:T):T{
  return result as T;
 }
 export function nightStyles<T extends Record<string,ViewStyle|TextStyle|ImageStyle>>(styles:T):T{
- return Object.fromEntries(Object.entries(styles).map(([key,style])=>[key,nightStyle(StyleSheet.flatten(style))])) as T;
+ return Object.fromEntries(Object.entries(styles).map(([key,style])=>[key,nightStyle(StyleSheet.flatten(style)??{})])) as T;
 }
