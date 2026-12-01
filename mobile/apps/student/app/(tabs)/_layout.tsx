@@ -13,7 +13,7 @@ export default function StudentTabsLayout() {
   const { t } = useLocale();
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
   const userId=session?.user.id;
-  useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};touch(AppState.currentState==='active');const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>touch(state==='active'));return()=>{clearInterval(timer);subscription.remove();touch(false);};},[userId]);
+  useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};if(AppState.currentState!=='background'&&AppState.currentState!=='inactive')touch(true);const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>{if(state==='active')touch(true);});return()=>{clearInterval(timer);subscription.remove();};},[userId]);
   if (!ready)
     return (
       <AppSurface>
@@ -59,7 +59,7 @@ export default function StudentTabsLayout() {
         tabBarStyle: bar,
         tabBarBackground: () => <Material dark radius={27} />,
         tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:1},
-        tabBarActiveTintColor: '#FFD45D',
+        tabBarActiveTintColor: '#F6F6F6',
         tabBarInactiveTintColor: '#F2F3F5',
         tabBarHideOnKeyboard: true,
         animation: 'fade',
@@ -80,7 +80,7 @@ export default function StudentTabsLayout() {
                   height: focused ? 29 : 25,
                   borderRadius: 8,
                   opacity: 1,
-                  tintColor: focused&&name==='index'?undefined:focused?'#FFD45D':'#FFFFFF',resizeMode:'contain',
+                  tintColor: focused&&name==='index'?undefined:focused?'#FFFFFF':'#D5D5D5',resizeMode:'contain',
                 }}
               /></View>
             ),
