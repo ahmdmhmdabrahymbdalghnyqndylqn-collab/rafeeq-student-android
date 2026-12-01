@@ -107,7 +107,7 @@ jobs:
   build-admin:
     name: Build and verify admin APK
     if: github.ref == 'refs/heads/rafeeq-next-staging'
-    runs-on: ubuntu-24.04
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: mobile
