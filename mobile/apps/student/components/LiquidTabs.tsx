@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useRef,useState,type ComponentProps} from 'react';
+import {useCallback,useEffect,useRef,useState,type ComponentProps} from 'react';
 import {Animated,Image,Keyboard,PanResponder,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
 import {Tabs,router,type Href} from 'expo-router';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -17,15 +17,19 @@ export function LiquidTabs({state,entries}:TabProps&{entries:readonly Entry[]}){
  const settle=useCallback((x:number)=>{Animated.parallel([Animated.spring(position,{toValue:x,useNativeDriver:true,tension:110,friction:15}),Animated.spring(stretch,{toValue:1,useNativeDriver:true,tension:140,friction:12})]).start();},[position,stretch]);
  useEffect(()=>{if(!dragging.current)settle(selected*cell);},[selected,cell,settle]);
  useEffect(()=>{const a=Keyboard.addListener('keyboardDidShow',()=>setHidden(true));const b=Keyboard.addListener('keyboardDidHide',()=>setHidden(false));return()=>{a.remove();b.remove();};},[]);
- const gesture=useMemo(()=>PanResponder.create({
+ const [gesture,setGesture]=useState<ReturnType<typeof PanResponder.create>|null>(null);
+ useEffect(()=>{
+ const responder=PanResponder.create({
   onMoveShouldSetPanResponderCapture:(_,g)=>Math.abs(g.dx)>9&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
   onPanResponderGrant:()=>{dragging.current=true;position.stopAnimation();origin.current=current.current.selected*current.current.cell;},
   onPanResponderMove:(_,g)=>{const d=current.current;position.setValue(Math.max(0,Math.min((d.entries.length-1)*d.cell,origin.current+g.dx)));stretch.setValue(1+Math.min(.18,Math.abs(g.vx)*.055));},
   onPanResponderRelease:(_,g)=>{dragging.current=false;const d=current.current;const i=d.cell?Math.max(0,Math.min(d.entries.length-1,Math.round((origin.current+g.dx)/d.cell))):d.selected;move(i);settle(i*d.cell);},
   onPanResponderTerminate:()=>{dragging.current=false;settle(current.current.selected*current.current.cell);},
- }),[move,settle,position,stretch]);
+ });
+ const setup=setTimeout(()=>setGesture(responder),0);return()=>clearTimeout(setup);
+ },[move,settle,position,stretch]);
  if(hidden)return null;
- return <View style={[s.safe,{paddingBottom:Math.max(5,bottom)}]}><View style={s.bar} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...gesture.panHandlers}>
+ return <View style={[s.safe,{paddingBottom:Math.max(5,bottom)}]}><View style={s.bar} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...gesture?.panHandlers}>
  <View pointerEvents="none" style={s.gloss}/>
  {cell>0&&<Animated.View pointerEvents="none" style={[s.drop,{width:cell-6,transform:[{translateX:position},{scaleX:stretch}]}]}><View style={s.reflection}/><View style={s.rim}/></Animated.View>}
  {entries.map(([name,label,icon],i)=><Pressable key={name} style={s.item} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:i===selected}} onPress={()=>move(i)}><Image source={icon} style={[s.icon,{tintColor:i===selected?'#FFFFFF':'#C2C4C9'}]}/><Text numberOfLines={1} style={[s.label,i===selected&&s.selected]}>{label}</Text></Pressable>)}
