@@ -157,13 +157,13 @@ export default function SignInScreen() {
   }, [busy, copy, country, locale, mode, name, password, phone, track]);
 
   return (
-    <AppSurface>
+    <AppSurface light>
       <KeyboardAvoidingView
         behavior={Platform.select({ ios: 'padding' })}
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-          <View style={styles.newAuthHero}><Image source={require('../assets/reference/logo.webp')} style={styles.newLogo}/><Text style={styles.newBrand}>{locale==='ar'?'رفيق':'Rafeeq'}</Text>{locale==='ar'&&<Text style={styles.newEnglish}>Rafeeq</Text>}<Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View><View style={{flexDirection:'row',gap:8}}><Pill label="العربية" active={locale==='ar'} onPress={()=>void setLocale('ar')}/><Pill label="English" active={locale==='en'} onPress={()=>void setLocale('en')}/></View>
+          <View style={styles.newAuthHero}><Image source={require('../assets/onyx/logo.png')} style={styles.newLogo}/><Text style={styles.newBrand}>{locale==='ar'?'رفيق':'Rafeeq'}</Text>{locale==='ar'&&<Text style={styles.newEnglish}>Rafeeq</Text>}<Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View><View style={{flexDirection:'row',gap:8}}><Pill label="العربية" active={locale==='ar'} onPress={()=>void setLocale('ar')}/><Pill label="English" active={locale==='en'} onPress={()=>void setLocale('en')}/></View>
 
           <GlassPanel style={styles.formCard}>
             <View style={styles.heading}>

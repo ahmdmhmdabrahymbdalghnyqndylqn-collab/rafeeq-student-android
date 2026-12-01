@@ -42,7 +42,7 @@ export default function StudentTabsLayout() {
     borderRadius: 23,
     marginHorizontal: 4,
     marginBottom: 0,
-    backgroundColor: '#DCE8FA',
+    backgroundColor: '#F5F5F7',
     borderTopColor: '#FFFFFF',
     direction: 'ltr' as const,
   };
@@ -50,12 +50,12 @@ export default function StudentTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        sceneStyle:{backgroundColor:'#DCE4F7'},
+        sceneStyle:{backgroundColor:'#111821'},
         tabBarStyle: bar,
         tabBarBackground: () => <Material radius={24} />,
         tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:3},
-        tabBarActiveTintColor: '#08152F',
-        tabBarInactiveTintColor: '#0C1735',
+        tabBarActiveTintColor: '#A66D18',
+        tabBarInactiveTintColor: '#171A20',
         tabBarHideOnKeyboard: true,
         animation: 'fade',
       }}
@@ -75,7 +75,7 @@ export default function StudentTabsLayout() {
                   height: name === 'index' ? 35 : 25,
                   borderRadius: 8,
                   opacity: 1,
-                  tintColor: focused ? '#FFFFFF' : '#0C1735',
+                  tintColor: focused ? '#F4C76D' : '#171A20',
                 }}
               /></View>
             ),

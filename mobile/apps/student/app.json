@@ -3,17 +3,17 @@
     "name": "Rafeeq",
     "slug": "rafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.7",
+    "version": "1.2.8",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/blue/icon.png",
+    "icon": "./assets/onyx/icon.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 11,
+      "versionCode": 12,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/blue/icon.png",
-        "backgroundColor": "#E4EAFA"
+        "foregroundImage": "./assets/onyx/logo.png",
+        "backgroundColor": "#10151C"
       }
     },
     "plugins": [
@@ -24,7 +24,7 @@
         "expo-notifications",
         {
           "icon": "./assets/blue/icon.png",
-          "color": "#20559C",
+          "color": "#E7B756",
           "defaultChannel": "study-reminders"
         }
       ],
