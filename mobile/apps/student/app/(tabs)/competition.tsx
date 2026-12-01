@@ -219,7 +219,7 @@ export default function CompetitionScreen() {
       } finally {fetching=false;}
     };
     void fetchRoom();
-    const poll = setInterval(() => void fetchRoom(), 5000);
+    const poll = setInterval(() => void fetchRoom(), 2000);
     const channel = client
       .channel(`competition:${roomId}`)
       .on(
@@ -496,7 +496,7 @@ export default function CompetitionScreen() {
             onRetryGeneration={retryQuestionGeneration}
           />
         )}
-        {!room&&<GlassPanel style={styles.form}><Text style={styles.chatTitle}>{locale==='ar'?'طلاب جاهزون للمنافسة':'Students ready to compete'}</Text>{waitingError?<Text style={styles.chatEmpty}>{locale==='ar'?'تعذر تحديث القائمة':'Could not refresh list'}</Text>:!waiting.length?<Text style={styles.chatEmpty}>{locale==='ar'?'لا يوجد منافس منتظر الآن':'No waiting competitors right now'}</Text>:waiting.map(w=><Pressable key={w.room_id} accessibilityRole="button" style={styles.waitingCard} onPress={()=>{setScope(w.scope);setSubjectId(w.own_subject_id??'');setUnit(w.unit_label);setLesson(w.lesson_label);setDifficulty(w.difficulty);setQuestionCount(w.question_count);setFeedback(locale==='ar'?'تم اختيار إعدادات المنافس. اضغط بدء المنافسة.':'Settings copied. Press Start competition.');}}><Text style={styles.waitingName}>{w.display_name} · {w.country_code==='EG'?'🇪🇬':'🇯🇴'}</Text><Text style={styles.chatEmpty}>{(locale==='ar'?w.subject_ar:w.subject_en)||(locale==='ar'?'جميع المواد':'All subjects')} · {w.unit_label} · {w.lesson_label}</Text><Text style={styles.chatEmpty}>{w.question_count} {locale==='ar'?'سؤال':'questions'} · {locale==='ar'?({easy:'سهل',medium:'متوسط',hard:'صعب'}[w.difficulty]):w.difficulty}</Text><Text style={styles.waitingName}>{locale==='ar'?'اختيار نفس الإعدادات ←':'Copy match settings →'}</Text></Pressable>)}</GlassPanel>}
+        {!room&&<GlassPanel style={styles.form}><Text style={styles.chatTitle}>{locale==='ar'?'طلاب جاهزون للمنافسة':'Students ready to compete'}</Text>{waitingError?<Text style={styles.chatEmpty}>{locale==='ar'?'تعذر تحديث القائمة':'Could not refresh list'}</Text>:!waiting.length?<Text style={styles.chatEmpty}>{locale==='ar'?'لا يوجد منافس منتظر الآن':'No waiting competitors right now'}</Text>:waiting.map(w=><Pressable key={w.room_id} accessibilityRole="button" style={styles.waitingCard} onPress={()=>{setScope(w.scope);setSubjectId(w.own_subject_id??'');setUnit(w.unit_label);setLesson(w.lesson_label);setDifficulty(w.difficulty);setQuestionCount(w.question_count);setFeedback(locale==='ar'?'تم اختيار إعدادات المنافس. اضغط بدء المنافسة.':'Settings copied. Press Start competition.');}}><Text style={styles.waitingName}>{w.display_name} · {w.country_code==='EG'?'🇪🇬':'🇯🇴'}</Text><Text style={styles.chatEmpty}>{(locale==='ar'?w.subject_ar:w.subject_en)||(locale==='ar'?'جميع المواد':'All subjects')} · {w.unit_label} · {w.lesson_label==='*'?(locale==='ar'?'جميع الدروس':'All lessons'):w.lesson_label}</Text><Text style={styles.chatEmpty}>{w.question_count} {locale==='ar'?'سؤال':'questions'} · {locale==='ar'?({easy:'سهل',medium:'متوسط',hard:'صعب'}[w.difficulty]):w.difficulty}</Text><Text style={styles.waitingName}>{locale==='ar'?'اختيار نفس الإعدادات ←':'Copy match settings →'}</Text></Pressable>)}</GlassPanel>}
         {feedback ? (
           <Text accessibilityRole="alert" style={[styles.feedback, { textAlign }]}>
             {feedback}
@@ -580,8 +580,8 @@ function MatchSetup({
                 />
               ))}
             </ScrollView>
-            <Text style={[styles.label,{textAlign}]}>{locale==='ar'?'الوحدة (عنوان الوحدة أو رقمها)':'Unit (title or number)'}</Text><TextInput value={unit} onChangeText={v=>{setUnit(v);setLesson('');}} maxLength={100} style={[styles.input,{textAlign}]} placeholder={locale==='ar'?'مثال: الوحدة الأولى — الحركة':'e.g. Unit 1 — Motion'} placeholderTextColor={palette.muted}/>
-            <Text style={[styles.label,{textAlign}]}>{locale==='ar'?'الدرس':'Lesson'}</Text><TextInput value={lesson==='*'?'':lesson} onChangeText={setLesson} editable={!!unit.trim()} maxLength={100} style={[styles.input,{textAlign}]} placeholder={locale==='ar'?'عنوان الدرس أو رقمه':'Lesson title or number'} placeholderTextColor={palette.muted}/><Choice label={locale==='ar'?'جميع دروس الوحدة':'All lessons in unit'} active={lesson==='*'} onPress={()=>setLesson(lesson==='*'?'':'*')}/>
+            <Text style={[styles.label,{textAlign}]}>{locale==='ar'?'الوحدة (عنوان الوحدة أو رقمها)':'Unit (title or number)'}</Text><TextInput value={unit} onChangeText={v=>{setUnit(v);setLesson('');}} maxLength={100} style={[styles.input,{textAlign,flex:0}]} placeholder={locale==='ar'?'مثال: الوحدة الأولى — الحركة':'e.g. Unit 1 — Motion'} placeholderTextColor={palette.muted}/>
+            <Text style={[styles.label,{textAlign}]}>{locale==='ar'?'الدرس':'Lesson'}</Text><TextInput value={lesson==='*'?'':lesson} onChangeText={setLesson} editable={!!unit.trim()} maxLength={100} style={[styles.input,{textAlign,flex:0}]} placeholder={locale==='ar'?'عنوان الدرس أو رقمه':'Lesson title or number'} placeholderTextColor={palette.muted}/><Choice label={locale==='ar'?'جميع دروس الوحدة':'All lessons in unit'} active={lesson==='*'} onPress={()=>setLesson(lesson==='*'?'':'*')}/>
           </>
         ) : null}
         <Text style={[styles.label, { textAlign }]}>
@@ -616,10 +616,10 @@ function MatchSetup({
           onPress={onStart}
           style={[styles.start, (busy || (scope === 'subject' && (!subjectId||!unit.trim()||!lesson.trim()))) && styles.disabled]}
         >
-          <Material dark radius={24}/>{busy ? (
+          <Material gold radius={24}/>{busy ? (
             <ActivityIndicator color={palette.white} />
           ) : (
-            <Text style={styles.startText}>
+            <Text style={[styles.startText,{color:palette.ink}]}>
               {locale === 'ar' ? '▶  بدء المنافسة' : '▶ Start competition'}
             </Text>
           )}
@@ -753,7 +753,7 @@ function CompetitionRoom({
         </GlassPanel>
       ) : null}
       <JewelButton label={(locale==='ar'?'محادثة المنافسة':'Competition chat')+' · '+messages.length} disabled={!canChat} onPress={()=>setChatOpen(true)}/>
-      <Modal visible={chatOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{Keyboard.dismiss();setChatOpen(false);}}><AppSurface><KeyboardFrame><View style={styles.chatPage}><TitleBar title={locale==='ar'?'محادثة المنافسة':'Competition chat'} onBack={()=>{Keyboard.dismiss();setChatOpen(false);}}/><GlassPanel style={styles.chatIdentity}><Text style={styles.chatTitle}>{opponent?.display_name||(locale==='ar'?'المنافس':'Opponent')}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'محادثة خاصة بالمنافسة':'Private competition conversation'}</Text></GlassPanel><ScrollView ref={chatScroll} style={{flex:1,minHeight:0}} contentContainerStyle={styles.chatThread} keyboardShouldPersistTaps="handled" onContentSizeChange={()=>chatScroll.current?.scrollToEnd({animated:false})}>{messages.length?messages.map(message=>{const mine=message.sender_id===userId;const player=players.find(p=>p.user_id===message.sender_id);return <View key={message.id} testID={mine?'my-chat-message':'opponent-chat-message'} style={[styles.chatBubble,mine?styles.mine:styles.theirs]}><Text style={[styles.chatName,mine&&{color:'#DCEBFF'}]}>{mine?(locale==='ar'?'أنت':'You'):(player?.display_name||(locale==='ar'?'المنافس':'Opponent'))}</Text><Text style={[styles.chatContent,{textAlign},mine&&{color:'white'}]}>{message.content}</Text><Text style={[styles.chatTime,mine&&{color:'#DCEBFF'}]}>{new Date(message.created_at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})}</Text></View>}):<Text style={styles.chatEmpty}>{locale==='ar'?'ابدأ المحادثة برسالة.':'Start with a message.'}</Text>}</ScrollView>{sendError?<Text accessibilityRole="alert" style={styles.feedback}>{sendError}</Text>:null}<GlassPanel style={styles.chatComposer}><TextInput editable={canChat&&!sending} value={input} onChangeText={setInput} placeholder={locale==='ar'?'اكتب رسالة...':'Write a message...'} placeholderTextColor={palette.muted} style={[styles.input,{textAlign,maxHeight:90}]} multiline maxLength={500}/><Pressable accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرسال':'Send'} disabled={!canChat||!input.trim()||sending} onPress={onSend} style={[styles.send,(!canChat||!input.trim()||sending)&&styles.disabled]}>{sending?<ActivityIndicator color="white"/>:<Text style={styles.sendText}>➜</Text>}</Pressable></GlassPanel></View></KeyboardFrame></AppSurface></Modal>
+      <Modal visible={chatOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{Keyboard.dismiss();setChatOpen(false);}}><AppSurface><KeyboardFrame><View style={styles.chatPage}><TitleBar title={locale==='ar'?'محادثة المنافسة':'Competition chat'} onBack={()=>{Keyboard.dismiss();setChatOpen(false);}}/><GlassPanel style={styles.chatIdentity}><Text style={styles.chatTitle}>{opponent?.display_name||(locale==='ar'?'المنافس':'Opponent')}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'محادثة خاصة بالمنافسة':'Private competition conversation'}</Text></GlassPanel><ScrollView ref={chatScroll} style={{flex:1,minHeight:0}} contentContainerStyle={styles.chatThread} keyboardShouldPersistTaps="handled" onContentSizeChange={()=>chatScroll.current?.scrollToEnd({animated:false})}>{messages.length?messages.map(message=>{const mine=message.sender_id===userId;const player=players.find(p=>p.user_id===message.sender_id);return <View key={message.id} testID={mine?'my-chat-message':'opponent-chat-message'} style={[styles.chatBubble,mine?styles.mine:styles.theirs]}><Text style={[styles.chatName,mine&&{color:'#E3E5E9'}]}>{mine?(locale==='ar'?'أنت':'You'):(player?.display_name||(locale==='ar'?'المنافس':'Opponent'))}</Text><Text style={[styles.chatContent,{textAlign},mine&&{color:'white'}]}>{message.content}</Text><Text style={[styles.chatTime,mine&&{color:'#E3E5E9'}]}>{new Date(message.created_at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})}</Text></View>}):<Text style={styles.chatEmpty}>{locale==='ar'?'ابدأ المحادثة برسالة.':'Start with a message.'}</Text>}</ScrollView>{sendError?<Text accessibilityRole="alert" style={styles.feedback}>{sendError}</Text>:null}<GlassPanel style={styles.chatComposer}><TextInput editable={canChat&&!sending} value={input} onChangeText={setInput} placeholder={locale==='ar'?'اكتب رسالة...':'Write a message...'} placeholderTextColor={palette.muted} style={[styles.input,{textAlign,maxHeight:90}]} multiline maxLength={500}/><Pressable accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرسال':'Send'} disabled={!canChat||!input.trim()||sending} onPress={onSend} style={[styles.send,(!canChat||!input.trim()||sending)&&styles.disabled]}>{sending?<ActivityIndicator color="white"/>:<Text style={styles.sendText}>➜</Text>}</Pressable></GlassPanel></View></KeyboardFrame></AppSurface></Modal>
     </View>
   );
 }
@@ -893,12 +893,12 @@ function Choice({
 
 const styles = StyleSheet.create({
  waitingCard:{padding:12,borderRadius:13,backgroundColor:'#F8F8FA',borderColor:'#D6D7DB',borderWidth:1,gap:5},waitingName:{color:'#20242A',fontWeight:'800',fontSize:14},reviewCorrect:{backgroundColor:'#D9F4E1',borderColor:'#39965A'},reviewWrong:{backgroundColor:'#FADDDD',borderColor:'#B74A4A'},
- chatPage:{flex:1,minHeight:0,padding:10,gap:8},chatIdentity:{padding:12,borderRadius:16,gap:3},chatThread:{padding:5,gap:9,direction:'ltr'},chatBubble:{maxWidth:'84%',borderRadius:17,padding:11,gap:4,direction:'ltr'},mine:{alignSelf:'flex-start',backgroundColor:'#174D91',borderBottomLeftRadius:4},theirs:{alignSelf:'flex-end',backgroundColor:'#F4F8FF',borderWidth:1,borderColor:'#AEC4E4',borderBottomRightRadius:4},chatName:{fontSize:11,fontWeight:'800',color:palette.blue},chatContent:{color:palette.ink,fontSize:15,lineHeight:22},chatTime:{fontSize:10,color:palette.muted,textAlign:'right'},chatComposer:{borderRadius:20,padding:7,flexDirection:'row',alignItems:'flex-end',gap:7,flexShrink:0},historyCard:{padding:15,borderRadius:18,gap:8},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},historyResult:{fontSize:13,fontWeight:'900',color:'#17603D'},historyScore:{fontSize:25,fontWeight:'900',color:palette.navy,textAlign:'center'},
+ chatPage:{flex:1,minHeight:0,padding:10,gap:8},chatIdentity:{padding:12,borderRadius:16,gap:3},chatThread:{padding:5,gap:9,direction:'ltr'},chatBubble:{maxWidth:'84%',borderRadius:17,padding:11,gap:4,direction:'ltr'},mine:{alignSelf:'flex-start',backgroundColor:'#1B232E',borderBottomLeftRadius:4},theirs:{alignSelf:'flex-end',backgroundColor:'#F5F5F7',borderWidth:1,borderColor:'#C9CDD4',borderBottomRightRadius:4},chatName:{fontSize:11,fontWeight:'800',color:palette.blue},chatContent:{color:palette.ink,fontSize:15,lineHeight:22},chatTime:{fontSize:10,color:palette.muted,textAlign:'right'},chatComposer:{borderRadius:20,padding:7,flexDirection:'row',alignItems:'flex-end',gap:7,flexShrink:0},historyCard:{padding:15,borderRadius:18,gap:8},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},historyResult:{fontSize:13,fontWeight:'900',color:'#17603D'},historyScore:{fontSize:25,fontWeight:'900',color:palette.navy,textAlign:'center'},
   page: { padding: 14, gap: 12, paddingBottom: 36 },
   duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr'},playerCard:{flex:1,alignItems:'center',padding:14,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:palette.gold,fontSize:24,fontWeight:'900'},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
   center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' },
   heading: { flexDirection:'row',justifyContent:'space-between',alignItems:'center',...sapphire,borderRadius:22,padding:15 },
-  eyebrow: { color: '#DCE4F7', fontSize: 13 },
+  eyebrow: { color: '#E6E7EB', fontSize: 13 },
   title: { color: palette.navy, fontSize: 27, fontWeight: '800' },
   live: {
     flexDirection: 'row',
@@ -909,8 +909,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     ...pearlGlass,
   },
-  liveDot: { color: '#1E42A9', fontSize: 10 },
-  liveText: { color: '#132C72', fontWeight: '800', fontSize: 12 },
+  liveDot: { color: '#BA8732', fontSize: 10 },
+  liveText: { color: '#7A5117', fontWeight: '800', fontSize: 12 },
   intro: {
     color: palette.ink,
     lineHeight: 22,
