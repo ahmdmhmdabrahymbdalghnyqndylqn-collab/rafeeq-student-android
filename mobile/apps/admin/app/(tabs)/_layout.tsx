@@ -10,12 +10,13 @@ export default function AdminTabsLayout() {
   if (state === 'unauthenticated') return <Redirect href="/sign-in"/>;
   if (state === 'forbidden') return <Redirect href="/access-denied"/>;
   return (
-    <Tabs screenOptions={{ headerShown: false }}>
+    <Tabs screenOptions={{ headerShown: false,tabBarActiveTintColor:'#151619',tabBarInactiveTintColor:'#737780' }}>
       <Tabs.Screen name="index" options={{ title: 'نظرة عامة' }} />
       <Tabs.Screen name="users" options={{ title: 'الطلاب' }} />
       <Tabs.Screen name="analytics" options={{ title: 'التحليلات' }} />
       <Tabs.Screen name="moderation" options={{ title: 'المتابعة' }} />
       <Tabs.Screen name="security" options={{ title: 'الأمان' }} />
+      <Tabs.Screen name="settings" options={{ title: 'الإعدادات' }} />
     </Tabs>
   );
 }
