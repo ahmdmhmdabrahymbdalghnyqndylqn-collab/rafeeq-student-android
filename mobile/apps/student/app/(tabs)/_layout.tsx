@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
 import { LiquidTabs } from '../../components/LiquidTabs';
+import {useCompetitionPush} from '../../lib/competition-push';
 import {trackUsage} from '../../lib/usage';
 import { useAppearance } from '../../lib/appearance';
 import { artwork } from '../../components/Premium';
@@ -17,6 +18,7 @@ export default function StudentTabsLayout() {
   const { t } = useLocale();
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
   const userId=session?.user.id;
+  useCompetitionPush(profileComplete?userId:undefined);
   useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};if(AppState.currentState!=='background'&&AppState.currentState!=='inactive')touch(true);const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>{if(state==='active')touch(true);});return()=>{clearInterval(timer);subscription.remove();};},[userId]);
   if (!ready)
     return (
