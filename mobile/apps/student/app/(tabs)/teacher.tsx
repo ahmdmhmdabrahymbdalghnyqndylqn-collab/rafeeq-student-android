@@ -1,3 +1,4 @@
+import {trackUsage} from '../../lib/usage';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../lib/auth';
@@ -250,6 +251,7 @@ function TeacherContent() {
       const question = (preset ?? input).trim();
       if (!historyKey || loaded !== historyKey || !question || thinking) return;
 
+      void trackUsage('teacher_request');
       const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: question };
       setMessages((current) => [...current, studentMessage]);
       setInput('');
@@ -349,6 +351,7 @@ function TeacherContent() {
         if(interactive){if(!quizQuestions.length)throw Error('No validated quiz questions');setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان تفاعلي جاهز':'Interactive exam ready',quiz:quizQuestions}]);if(quizQuestions.length<count)setError(locale==='ar'?'تم تجهيز '+quizQuestions.length+' من '+count+' سؤالًا.':'Prepared '+quizQuestions.length+' of '+count+' questions.');}
         if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
+        void trackUsage('teacher_error');
         setError((longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
         setExamProgress('');
