@@ -40,6 +40,14 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: pnpm install --frozen-lockfile
+      - name: Verify approved artwork decodes and retains transparency
+        run: |
+          for asset in apps/student/assets/reference/*.webp; do
+            sips -g pixelWidth -g pixelHeight -g hasAlpha "$asset" | tee /tmp/rafeeq-asset-info
+            grep -q 'hasAlpha: yes' /tmp/rafeeq-asset-info
+            sips -s format png "$asset" --out /tmp/rafeeq-artwork.png >/dev/null
+            test -s /tmp/rafeeq-artwork.png
+          done
       - run: pnpm --filter @rafeeq/student typecheck
       - run: pnpm --filter @rafeeq/student lint
       - run: pnpm --filter @rafeeq/student exec jest --config jest.config.cjs --runInBand
