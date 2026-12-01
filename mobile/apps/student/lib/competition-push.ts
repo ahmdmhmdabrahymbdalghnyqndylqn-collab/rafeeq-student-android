@@ -1,6 +1,7 @@
 import {useEffect} from 'react';
 import {AppState,Platform} from 'react-native';
 import * as Notifications from 'expo-notifications';
+import {AndroidImportance} from 'expo-notifications';
 import {router} from 'expo-router';
 import {supabase} from './supabase';
 
@@ -23,7 +24,7 @@ export function useCompetitionPush(userId?:string){
   const register=async()=>{
    if(busy||!active)return;busy=true;
    try{
-    await Notifications.setNotificationChannelAsync('competition-messages',{name:'رسائل المنافسة',importance:Notifications.AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,180,100,180]});
+    await Notifications.setNotificationChannelAsync('competition-messages',{name:'رسائل المنافسة',importance:AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,180,100,180]});
     let {status}=await Notifications.getPermissionsAsync();
     if(status!=='granted')status=(await Notifications.requestPermissionsAsync()).status;
     if(status!=='granted'||!active)return;

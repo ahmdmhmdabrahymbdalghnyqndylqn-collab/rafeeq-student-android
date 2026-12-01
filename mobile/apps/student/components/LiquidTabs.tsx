@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ComponentProps} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type ComponentProps} from 'react';
 import {Animated,Image,Keyboard,PanResponder,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
 import {Tabs,router,type Href} from 'expo-router';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -9,20 +9,21 @@ export function LiquidTabs({state,entries}:TabProps&{entries:readonly Entry[]}){
  const [width,setWidth]=useState(0),[hidden,setHidden]=useState(false);
  const selected=Math.max(0,entries.findIndex(e=>e[0]===state.routes[state.index]?.name));
  const cell=width/entries.length;
- const position=useRef(new Animated.Value(0)).current,stretch=useRef(new Animated.Value(1)).current;
+ const [position]=useState(()=>new Animated.Value(0));const [stretch]=useState(()=>new Animated.Value(1));
  const dragging=useRef(false),origin=useRef(0);
- const current=useRef({selected,cell,state,entries});current.current={selected,cell,state,entries};
- const move=(index:number)=>{const d=current.current;const target=d.state.routes.find(r=>r.name===d.entries[index]?.[0]);if(!target)return;if(d.state.routes[d.state.index]?.key!==target.key)router.navigate((target.name==='index'?'/(tabs)':'/(tabs)/'+target.name) as Href);};
- const settle=(x:number)=>{Animated.parallel([Animated.spring(position,{toValue:x,useNativeDriver:true,tension:110,friction:15}),Animated.spring(stretch,{toValue:1,useNativeDriver:true,tension:140,friction:12})]).start();};
- useEffect(()=>{if(!dragging.current)settle(selected*cell);},[selected,cell]); // eslint-disable-line react-hooks/exhaustive-deps
+ const current=useRef({selected,cell,state,entries});
+ useEffect(()=>{current.current={selected,cell,state,entries};},[selected,cell,state,entries]);
+ const move=useCallback((index:number)=>{const d=current.current;const target=d.state.routes.find(r=>r.name===d.entries[index]?.[0]);if(!target)return;if(d.state.routes[d.state.index]?.key!==target.key)router.navigate((target.name==='index'?'/(tabs)':'/(tabs)/'+target.name) as Href);},[]);
+ const settle=useCallback((x:number)=>{Animated.parallel([Animated.spring(position,{toValue:x,useNativeDriver:true,tension:110,friction:15}),Animated.spring(stretch,{toValue:1,useNativeDriver:true,tension:140,friction:12})]).start();},[position,stretch]);
+ useEffect(()=>{if(!dragging.current)settle(selected*cell);},[selected,cell,settle]);
  useEffect(()=>{const a=Keyboard.addListener('keyboardDidShow',()=>setHidden(true));const b=Keyboard.addListener('keyboardDidHide',()=>setHidden(false));return()=>{a.remove();b.remove();};},[]);
- const gesture=useRef(PanResponder.create({
+ const gesture=useMemo(()=>PanResponder.create({
   onMoveShouldSetPanResponderCapture:(_,g)=>Math.abs(g.dx)>9&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
   onPanResponderGrant:()=>{dragging.current=true;position.stopAnimation();origin.current=current.current.selected*current.current.cell;},
   onPanResponderMove:(_,g)=>{const d=current.current;position.setValue(Math.max(0,Math.min((d.entries.length-1)*d.cell,origin.current+g.dx)));stretch.setValue(1+Math.min(.18,Math.abs(g.vx)*.055));},
   onPanResponderRelease:(_,g)=>{dragging.current=false;const d=current.current;const i=d.cell?Math.max(0,Math.min(d.entries.length-1,Math.round((origin.current+g.dx)/d.cell))):d.selected;move(i);settle(i*d.cell);},
   onPanResponderTerminate:()=>{dragging.current=false;settle(current.current.selected*current.current.cell);},
- })).current;
+ }),[move,settle,position,stretch]);
  if(hidden)return null;
  return <View style={[s.safe,{paddingBottom:Math.max(5,bottom)}]}><View style={s.bar} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...gesture.panHandlers}>
  <View pointerEvents="none" style={s.gloss}/>

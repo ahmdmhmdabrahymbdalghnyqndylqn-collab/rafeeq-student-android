@@ -40,7 +40,7 @@ export default function PlannerScreen() {
 
   const refresh = useCallback(async () => {
     try { setTasks(await loadStudyTasks()); } catch { setNotice(locale === 'ar' ? 'تعذر قراءة جدولك المحفوظ.' : 'We could not read your saved plan.'); } finally { setLoading(false); }
-  }, [locale]);
+  }, [locale,setNotice,setTasks,setLoading]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -70,7 +70,7 @@ export default function PlannerScreen() {
     } catch {
       setNotice(locale === 'ar' ? 'تعذر حفظ الجلسة. حاول مرة أخرى.' : 'We could not save the session. Please try again.');
     }
-  }, [date, duration, locale, subject, tasks, time, title]);
+  }, [date, duration, locale, subject, tasks, time, title,setNotice,setTasks,setTitle,setSelectedDay,setFormOpen]);
 
   const toggleTask = useCallback(async (task: StudyTask) => {
     const changed = { ...task, completed: !task.completed };
@@ -79,7 +79,7 @@ export default function PlannerScreen() {
     const next = tasks.map((current) => current.id === task.id ? changed : current);
 
     setTasks(next);
-  }, [tasks,locale]);
+  }, [tasks,locale,setNotice,setTasks]);
 
   const deleteTask = useCallback(async (task: StudyTask) => {
     try { await updateTask(task,true); } catch { setNotice(locale==='ar'?'تعذر حذف الجلسة':'Could not delete session'); return; }
@@ -87,7 +87,7 @@ export default function PlannerScreen() {
     const next = tasks.filter((current) => current.id !== task.id);
 
     setTasks(next);
-  }, [tasks,locale]);
+  }, [tasks,locale,setNotice,setTasks]);
 
   const dayKey=(value:string)=>{const d=new Date(value);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
   const weekEnd=new Date(selectedDay+'T12:00:00');weekEnd.setDate(weekEnd.getDate()+6);
