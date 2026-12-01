@@ -1,5 +1,6 @@
 import {fireEvent,render} from '@testing-library/react-native';
 import {router} from 'expo-router';
+import {palette,pearlGlass} from '../components/AppSurface';
 import HomeScreen from '../app/(tabs)/index';
 import Planner from '../app/(tabs)/planner';
 import {AuthProvider} from '../lib/auth';
@@ -9,6 +10,13 @@ jest.mock('../lib/library',()=>({fetchLibraryCatalog:async()=>[{subject:'ريا�
 jest.mock('../lib/study-plan',()=>({loadStudyTasks:async()=>[]}));
 it('opens the dedicated planner from the home schedule',async()=>{
  const home=await render(<LocaleProvider><AuthProvider><HomeScreen/></AuthProvider></LocaleProvider>);
+ expect(palette.cream).toBe('#FFFFFF');
+ expect(pearlGlass.backgroundColor).toBe('#FFFFFF');
+ expect(home.getByText('المعلّم الخاص')).toBeTruthy();
+ expect(home.getByText('المنافسة')).toBeTruthy();
+ expect(home.getByText('مهامي')).toBeTruthy();
+ expect(home.getByText('المكتبة')).toBeTruthy();
+ expect(home.getByText('إحصائياتي')).toBeTruthy();
  await fireEvent.press(home.getByLabelText('فتح جدولي'));
  expect(router.navigate).toHaveBeenCalledWith('/planner');
  const planner=await render(<LocaleProvider><Planner/></LocaleProvider>);

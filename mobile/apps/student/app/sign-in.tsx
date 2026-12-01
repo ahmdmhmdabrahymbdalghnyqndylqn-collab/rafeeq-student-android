@@ -241,7 +241,7 @@ export default function SignInScreen() {
               onPress={() => void submitPhone()}
               style={[styles.primary, busy && styles.disabled]}
             >
-              <Material dark radius={20}/>{busy ? (
+              <Material gold radius={17}/>{busy ? (
                 <ActivityIndicator color={palette.white} />
               ) : (
                 <Text style={styles.primaryText}>{copy.continue}</Text>
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 3,
   },
-  primaryText: { color: palette.white, fontWeight: '900', fontSize: 16 },
+  primaryText: { color: palette.ink, fontWeight: '900', fontSize: 16 },
   disabled: { opacity: 0.55 },
   message: {
     color: '#8E3434',

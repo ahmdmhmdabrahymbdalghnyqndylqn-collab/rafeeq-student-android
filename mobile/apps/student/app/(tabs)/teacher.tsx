@@ -543,7 +543,7 @@ function TeacherContent() {
                 {thinking ? (
                   <ActivityIndicator color={palette.white} />
                 ) : (
-                  <><Material dark radius={22}/><Text style={styles.sendText}>➜</Text></>
+                  <><Material gold radius={22}/><Text style={styles.sendText}>➜</Text></>
                 )}
               </Pressable>
             </View>
@@ -749,6 +749,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendText: { color: palette.champagne, fontWeight: '900', fontSize: 24 },
+  sendText: { color: palette.ink, fontWeight: '900', fontSize: 24 },
   disabled: { opacity: 0.45 },
 });

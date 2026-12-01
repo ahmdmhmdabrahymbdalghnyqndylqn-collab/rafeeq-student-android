@@ -48,6 +48,20 @@ jobs:
             sips -s format png "$asset" --out /tmp/rafeeq-artwork.png >/dev/null
             test -s /tmp/rafeeq-artwork.png
           done
+      - name: Verify approved luxury artwork files
+        run: |
+          for asset in apps/student/assets/luxury/*; do
+            sips -g pixelWidth -g pixelHeight "$asset"
+            sips -s format png "$asset" --out /tmp/rafeeq-luxury-art.png >/dev/null
+            test -s /tmp/rafeeq-luxury-art.png
+          done
+          test "$(git hash-object apps/student/assets/luxury/hero.webp)" = "7517989aecab459b394214e1130413d5fec057fe"
+          test "$(git hash-object apps/student/assets/luxury/teacher.webp)" = "bae71870c4543e7eb01fb1c71dce8c0bfce7c9a6"
+          test "$(git hash-object apps/student/assets/luxury/competition.webp)" = "b6c565fa5c95f0b56ff6b63ee5781237249dbbf2"
+          test "$(git hash-object apps/student/assets/luxury/stats.webp)" = "6efb6b8fd7a01473d5d99628b2a85218ceb52938"
+          test "$(git hash-object apps/student/assets/luxury/library.webp)" = "7161c87caeb5b68c6e3509ceade9d0f259cec72e"
+          test "$(git hash-object apps/student/assets/luxury/planner.webp)" = "da5a3f985d33ac7dd4de9e6fd6f28b43c473cf9f"
+          test "$(git hash-object apps/student/assets/luxury/tasks.webp)" = "7258f4800dce180b5d29dd7df9a28ebf016e69ed"
       - run: pnpm --filter @rafeeq/student typecheck
       - run: pnpm --filter @rafeeq/student lint
       - run: pnpm --filter @rafeeq/student exec jest --config jest.config.cjs --runInBand
