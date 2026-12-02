@@ -1,3 +1,4 @@
+import {freshQuizQuestions} from '../lib/interactive-exam';
 import {render,fireEvent,waitFor} from '@testing-library/react-native';
 import Teacher from '../app/(tabs)/teacher';
 import {LocaleProvider} from '../lib/locale';
@@ -11,3 +12,5 @@ it('opens voice input and hides generated answers before the student begins',asy
  const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async()=>({ok:true,json:async()=>({answer:Array.from({length:3},(_,i)=>'سؤال: نموذج '+i+'؟\nأ) خيار أول\nب) خيار ثان\nج) خيار ثالث\nد) خيار رابع\nالإجابة: ب').join('\n'),sources:[]})}) as Response);
  try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByLabelText('الميكروفون'));await waitFor(()=>expect(Mic.start).toHaveBeenCalledWith(expect.objectContaining({lang:'ar-JO'})));await fireEvent.press(screen.getByText('امتحان قصير'));expect(await screen.findByText('ابدأ الامتحان')).toBeTruthy();expect(screen.queryByText(/الإجابة الصحيحة:/)).toBeNull();}finally{fetchMock.mockRestore();}
 },60000);
+
+it('deduplicates repeated Arabic quiz prompts across exams and inside one batch',()=>{const q=(prompt:string)=>({prompt,options:['1','2','3','4'],correct:0,explanation:''});expect(freshQuizQuestions([q('ما أهمية الماء؟')],[q('ما أهميّة الماء!'),q('أين يقع القلب؟'),q('اين يقع القلب!'),q('ما وظيفة الرئة؟')],5).map(x=>x.prompt)).toEqual(['أين يقع القلب؟','ما وظيفة الرئة؟']);});
