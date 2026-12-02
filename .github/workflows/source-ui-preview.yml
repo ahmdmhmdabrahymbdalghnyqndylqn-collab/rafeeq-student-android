@@ -34,7 +34,9 @@ jobs:
           python -m pip install Pillow==11.3.0 CairoSVG==2.8.2
           python scripts/generate-aqua-assets.py
           python scripts/generate-premium-art.py
-          pnpm --filter @rafeeq/student exec expo install react-dom react-native-web @expo/metro-runtime --pnpm
+          pnpm --filter @rafeeq/student exec expo install react-native-web @expo/metro-runtime --pnpm
+          REACT_VERSION=$(node -p "require('./apps/student/node_modules/react/package.json').version")
+          pnpm --filter @rafeeq/student add --save-exact "react-dom@$REACT_VERSION"
       - name: Isolate browser-only student fixture (never production)
         working-directory: mobile/apps/student
         run: |
