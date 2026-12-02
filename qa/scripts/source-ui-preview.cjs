@@ -32,22 +32,37 @@ const server=http.createServer((req,res)=>{
     }
     await page.getByTestId('liquid-tab-index').click();await toggle.waitFor();
    }
-   // Match the empty schedule in the approved visual reference, as well as the populated state.
-   await page.evaluate(()=>{localStorage.setItem('preview.empty','1');localStorage.setItem('rafeeq.appearance','light');});
-   await page.reload({waitUntil:'networkidle'});
-   await toggle.waitFor({timeout:30000});
-   await page.waitForTimeout(250);
-   for(const theme of ['light','dark']){
-    if(theme==='dark'){await toggle.click();await page.waitForTimeout(300);}
-    await page.screenshot({path:path.join(out,width+'-'+theme+'-empty-home.png')});
-    for(const id of ['teacher','competition','planner','library','schedule','statistics']){
-      const tile=page.getByTestId('home-service-'+id);
-      await tile.waitFor({state:'visible'});
-      const box=await tile.boundingBox(),bar=await page.getByTestId('liquid-tab-bar').boundingBox();
-      if(!box||!bar||box.y+box.height>bar.y+1)throw new Error('Service '+id+' is clipped in '+width+' '+theme+' empty home');
-    }
-   }
    await context.close();
+   // Start a completely fresh isolated browser session at the root URL.
+   // Reloading the existing tab after navigation can restore a non-home route.
+   const empty=await browser.newContext({viewport:{width,height},deviceScaleFactor:2,locale:'ar-JO',isMobile:true,hasTouch:true});
+   await empty.route('**/*',route=>{const url=route.request().url();return url.startsWith('http://127.0.0.1:4173/')||url.startsWith('data:')?route.continue():route.abort();});
+   await empty.addInitScript(()=>{localStorage.setItem('preview.empty','1');localStorage.setItem('rafeeq.appearance','light');});
+   const emptyPage=await empty.newPage();
+   emptyPage.on('pageerror',e=>errors.push('empty '+width+': '+String(e)));
+   emptyPage.on('console',m=>{if(m.type()==='error')errors.push('empty console '+width+': '+m.text());});
+   try{
+    await emptyPage.goto('http://127.0.0.1:4173/',{waitUntil:'networkidle'});
+    const emptyToggle=emptyPage.getByTestId('home-theme-toggle');
+    await emptyToggle.waitFor({timeout:30000});
+    await emptyPage.getByTestId('liquid-tab-index').waitFor({state:'visible'});
+    await emptyPage.waitForTimeout(350);
+    for(const theme of ['light','dark']){
+     if(theme==='dark'){await emptyToggle.click();await emptyPage.waitForTimeout(300);}
+     await emptyPage.screenshot({path:path.join(out,width+'-'+theme+'-empty-home.png')});
+     for(const id of ['teacher','competition','planner','library','schedule','statistics']){
+      const tile=emptyPage.getByTestId('home-service-'+id);
+      await tile.waitFor({state:'visible',timeout:10000});
+      const box=await tile.boundingBox(),bar=await emptyPage.getByTestId('liquid-tab-bar').boundingBox();
+      if(!box||!bar||box.y+box.height>bar.y+1)throw new Error('Service '+id+' is clipped in '+width+' '+theme+' empty home');
+     }
+    }
+   }catch(e){
+    errors.push('Failed empty preview URL: '+emptyPage.url());
+    errors.push('Visible page: '+(await emptyPage.locator('body').innerText().catch(()=>'' )).slice(0,1500));
+    await emptyPage.screenshot({path:path.join(out,width+'-empty-failure.png')}).catch(()=>{});
+    throw e;
+   }finally{await empty.close();}
   }
  }catch(e){errors.push(String(e));throw e;}
  finally{fs.writeFileSync(path.join(out,'browser-notes.txt'),'Browser-only source preview; synthetic tasks; no external requests; native Android verification still required.\n'+errors.join('\n'));await browser.close();server.close();}
