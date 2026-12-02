@@ -1,0 +1,153 @@
+name: Visual QA for Rafeeq Aqua 1.2.13
+
+on:
+  push:
+    branches: [rafeeq-next-staging]
+    paths:
+      - '.github/workflows/visual-qa-aqua.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  artwork:
+    name: Render actual packaged artwork
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 243a9038618797d19afdc7f409edfbf248ce9977
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate and capture actual assets
+        run: |
+          python -m pip install Pillow==11.3.0 CairoSVG==2.8.2
+          python mobile/scripts/generate-aqua-assets.py
+          python mobile/scripts/generate-premium-art.py
+          mkdir -p /tmp/rafeeq-visual-art
+          cp mobile/apps/student/assets/aqua/artwork-check.png /tmp/rafeeq-visual-art/artwork.png
+          cp mobile/apps/student/assets/aqua/launcher.png /tmp/rafeeq-visual-art/launcher.png
+          cp mobile/apps/student/assets/aqua/hero.png /tmp/rafeeq-visual-art/hero.png
+      - name: Save reviewable artwork on isolated evidence branch
+        run: |
+          git config user.name "Rafeeq visual QA"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c rafeeq-qa-art-1.2.13
+          mkdir -p qa/visual
+          cp /tmp/rafeeq-visual-art/*.png qa/visual/
+          git add -f qa/visual
+          git commit -m "Actual generated artwork for visual review"
+          git push origin HEAD:refs/heads/rafeeq-qa-art-1.2.13
+
+  native-home:
+    name: Screenshot real native home in both themes (isolated fixture)
+    runs-on: macos-15-intel
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 243a9038618797d19afdc7f409edfbf248ce9977
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile
+      - name: Generate exact source artwork
+        run: |
+          python -m pip install Pillow==11.3.0 CairoSVG==2.8.2
+          brew list cairo >/dev/null 2>&1 || brew install cairo
+          python scripts/generate-aqua-assets.py
+          DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
+      - name: Install local-only synthetic student fixture in scratch checkout
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("apps/student/lib/auth.tsx")
+          p.write_text("""import type {ReactNode} from 'react';
+          export function AuthProvider({children}:{children:ReactNode}){return children;}
+          export function useAuth(){return {configured:false,ready:true,profileReady:true,profileComplete:true,session:{user:{id:'visual-qa-only',user_metadata:{display_name:'Ahmed'}}},refreshProfile:async()=>{}};}
+          """)
+          p=Path("apps/student/lib/supabase.ts")
+          p.write_text("export const supabase=null;\nexport const supabaseIsConfigured=false;\n")
+          p=Path("apps/student/lib/study-plan.ts")
+          t=p.read_text()
+          a=t.index("export async function loadStudyTasks()")
+          b=t.index("async function account()",a)
+          p.write_text(t[:a]+"export async function loadStudyTasks():Promise<StudyTask[]>{return [];}\n\n"+t[b:])
+          PY
+      - run: pnpm --filter @rafeeq/student exec expo prebuild --platform android --no-install
+      - run: ./gradlew :app:assembleRelease --no-daemon
+        working-directory: mobile/apps/student/android
+      - name: Capture native light and dark screenshots and assert theme toggle
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            set -e
+            out="$GITHUB_WORKSPACE/qa-native"
+            mkdir -p "$out"
+            adb shell wm size 1080x2400
+            adb shell wm density 440
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            adb install -r "$GITHUB_WORKSPACE/mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk"
+            adb shell monkey -p com.rafeeq.student -c android.intent.category.LAUNCHER 1
+            sleep 10
+            adb shell uiautomator dump /sdcard/visual-qa.xml
+            adb pull /sdcard/visual-qa.xml "$out/light.xml"
+            adb exec-out screencap -p > "$out/light.png"
+            coords="$(python -c 'import xml.etree.ElementTree as E,re,sys; a=E.parse(sys.argv[1]); n=next(n for n in a.iter("node") if "home-theme-toggle" in n.get("resource-id","") or n.get("content-desc") in ("الوضع الليلي","Dark mode")); v=list(map(int,re.findall(r"\d+",n.get("bounds")))); print((v[0]+v[2])//2,(v[1]+v[3])//2)' "$out/light.xml")"
+            adb shell input tap $coords
+            sleep 3
+            adb shell uiautomator dump /sdcard/visual-qa.xml
+            adb pull /sdcard/visual-qa.xml "$out/dark.xml"
+            adb exec-out screencap -p > "$out/dark.png"
+            python -c 'import xml.etree.ElementTree as E,sys; a=E.parse(sys.argv[1]); assert any(n.get("content-desc") in ("الوضع النهاري","Light mode") for n in a.iter("node")), "Dark mode did not activate"' "$out/dark.xml"
+            adb shell input swipe 540 1820 540 880 500
+            sleep 2
+            adb exec-out screencap -p > "$out/dark-scroll.png"
+            adb shell input swipe 540 880 540 1820 500
+            sleep 2
+            adb shell input tap $coords
+            sleep 2
+            adb shell input swipe 540 1820 540 880 500
+            sleep 2
+            adb exec-out screencap -p > "$out/light-scroll.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-native-visual-qa
+          path: qa-native/
+          if-no-files-found: warn
+      - name: Save only screenshot evidence (never publish fixture APK)
+        if: always()
+        working-directory: .
+        run: |
+          test -d qa-native || exit 0
+          git restore -- mobile/apps/student/lib/auth.tsx mobile/apps/student/lib/supabase.ts mobile/apps/student/lib/study-plan.ts
+          git config user.name "Rafeeq visual QA"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c rafeeq-qa-native-1.2.13
+          mkdir -p qa/visual
+          cp qa-native/*.png qa/visual/
+          git add -f qa/visual
+          git commit -m "Native UI evidence from offline synthetic student"
+          git push origin HEAD:refs/heads/rafeeq-qa-native-1.2.13
