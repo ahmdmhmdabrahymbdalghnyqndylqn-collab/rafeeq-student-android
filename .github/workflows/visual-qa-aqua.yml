@@ -1,4 +1,4 @@
-name: Visual QA for Rafeeq Aqua 1.2.13
+name: Visual QA for Rafeeq Aqua 1.2.14
 
 on:
   push:
@@ -15,8 +15,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 243a9038618797d19afdc7f409edfbf248ce9977
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -33,12 +31,12 @@ jobs:
         run: |
           git config user.name "Rafeeq visual QA"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "rafeeq-qa-art-1.2.13-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "rafeeq-qa-art-1.2.14-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -p qa/visual
           cp /tmp/rafeeq-visual-art/*.png qa/visual/
           git add -f qa/visual
           git commit -m "Actual generated artwork for visual review"
-          git push origin "HEAD:refs/heads/rafeeq-qa-art-1.2.13-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git push origin "HEAD:refs/heads/rafeeq-qa-art-1.2.14-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
   native-home:
     name: Screenshot real native home in both themes (isolated fixture)
@@ -48,8 +46,6 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 243a9038618797d19afdc7f409edfbf248ce9977
       - uses: pnpm/action-setup@v4
         with:
           version: 11.25.0
@@ -72,6 +68,9 @@ jobs:
           brew list cairo >/dev/null 2>&1 || brew install cairo
           python scripts/generate-aqua-assets.py
           DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
+      - run: pnpm --filter @rafeeq/student typecheck
+      - run: pnpm --filter @rafeeq/student lint
+      - run: pnpm --filter @rafeeq/student exec jest --config jest.config.cjs --runInBand
       - name: Install local-only synthetic student fixture in scratch checkout
         run: |
           python - <<'PY'
@@ -119,9 +118,9 @@ jobs:
           git restore -- mobile/apps/student/lib/auth.tsx mobile/apps/student/lib/supabase.ts mobile/apps/student/lib/study-plan.ts
           git config user.name "Rafeeq visual QA"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "rafeeq-qa-native-1.2.13-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "rafeeq-qa-native-1.2.14-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -p qa/visual
           cp qa-native/*.png qa/visual/
           git add -f qa/visual
           git commit -m "Native UI evidence from offline synthetic student"
-          git push origin "HEAD:refs/heads/rafeeq-qa-native-1.2.13-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git push origin "HEAD:refs/heads/rafeeq-qa-native-1.2.14-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
