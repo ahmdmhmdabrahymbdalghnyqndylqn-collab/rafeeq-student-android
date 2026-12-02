@@ -196,7 +196,7 @@ def flame():
     o.location.y=-.20
 def lighting(target,scale,hero_mode=False):
     s=bpy.context.scene
-    s.render.engine='CYCLES';s.cycles.samples=24;s.cycles.use_denoising=True
+    s.render.engine='CYCLES';s.cycles.samples=64;s.cycles.use_denoising=False
     s.render.resolution_x=720 if hero_mode else 512;s.render.resolution_y=s.render.resolution_x;s.render.resolution_percentage=100
     s.render.film_transparent=True;s.render.image_settings.file_format='PNG';s.render.image_settings.color_mode='RGBA'
     s.world.color=(.15,.15,.15);s.view_settings.view_transform='AgX' if bpy.app.version>=(4,0,0) else 'Filmic'
