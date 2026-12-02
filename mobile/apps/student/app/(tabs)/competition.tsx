@@ -175,9 +175,9 @@ export default function CompetitionScreen() {
     const client = supabase;
     if (!client || !roomId) return;
     let active = true;
-    let fetching=false;
+    let fetching=false,queued=false;
     const fetchRoom = async () => {
-      if(fetching)return;fetching=true;
+      if(!active)return;if(fetching){queued=true;return;}fetching=true;
       try {
       const [
         { data: nextRoom },
@@ -197,7 +197,7 @@ export default function CompetitionScreen() {
           .from('competition_messages')
           .select('id, sender_id, content, created_at')
           .eq('room_id', roomId)
-          .order('created_at'),
+          .order('created_at',{ascending:false}).limit(100),
         client
           .from('competition_questions')
           .select('id, ordinal, prompt, options')
@@ -230,7 +230,7 @@ export default function CompetitionScreen() {
             ),
           );
       }
-      } finally {fetching=false;}
+      } finally {fetching=false;if(queued&&active){queued=false;void fetchRoom();}}
     };
     void fetchRoom();
     // Realtime is the primary signal; keep a slower reconciliation fallback.

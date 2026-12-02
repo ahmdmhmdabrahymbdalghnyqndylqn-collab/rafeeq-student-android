@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { AdminSurface, adminPalette } from '../../components/AdminSurface';
@@ -11,10 +11,12 @@ export default function OverviewScreen() {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const fetching=useRef(false);
   const load = useCallback(async () => {
+    if(fetching.current)return;fetching.current=true;
     try { setError(''); setMetrics(await getDashboardMetrics()); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'تعذر تحميل المؤشرات.'); }
-    finally { setLoading(false); }
+    finally { fetching.current=false;setLoading(false); }
   }, []);
   useEffect(() => {
     const timer = setTimeout(() => { void load(); }, 0);

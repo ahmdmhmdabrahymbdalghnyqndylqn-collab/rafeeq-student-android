@@ -482,7 +482,7 @@ function TeacherContent() {
                 </Text>
               ) : null}
             </ScrollView>
-            {!keyboardOpen && <View style={styles.quick}>
+            {!keyboardOpen && <View style={{gap:5}}><View style={styles.quick}>{([{ar:'حل سؤال',en:'Solve a question',promptAr:'ساعدني على حل سؤال خطوة بخطوة. اطلب مني السؤال إن لم أرسله.',promptEn:'Help me solve a question step by step. Ask for the question if needed.'},{ar:'تلخيص',en:'Summarize',promptAr:'لخص الدرس المحدد في نقاط واضحة. اطلب اسم الدرس إن لم أحدده.',promptEn:'Summarize the selected lesson in clear points. Ask for the lesson if unspecified.'},{ar:'مراجعة',en:'Review',promptAr:'راجع معي أهم أفكار الدرس المحدد، ثم اسألني سؤال مراجعة.',promptEn:'Review the selected lesson with me, then ask a review question.'}]).map(item=><QuickButton key={item.en} label={locale==='ar'?item.ar:item.en} onPress={()=>void send(locale==='ar'?item.promptAr:item.promptEn)}/>)}</View><View style={styles.quick}>
               <QuickButton
                 label={locale === 'ar' ? 'اشرح الدرس' : 'Explain a lesson'}
                 onPress={() =>
@@ -514,7 +514,7 @@ function TeacherContent() {
                   )
                 }
               />
-            </View>}
+            </View></View>}
           </View>
             <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
               <Pressable
@@ -523,7 +523,7 @@ function TeacherContent() {
                 onPress={() => void microphone()}
                 style={styles.micButton}
               ><Material radius={22}/>
-                {listening?<Text style={styles.micText}>■</Text>:<Image source={artwork.mic} style={{width:28,height:28,resizeMode:'contain'}}/>}
+                {listening?<Text style={styles.micText}>■</Text>:<Image source={artwork.mic} style={{width:28,height:28,resizeMode:'contain',tintColor:dark?'#68FFF2':palette.blue}}/>}
               </Pressable>
               <TextInput
                 accessibilityLabel={t('teacher')}

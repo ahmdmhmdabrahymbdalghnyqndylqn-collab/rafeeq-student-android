@@ -51,8 +51,10 @@ for name in ("hero","teacher","competition","library","planner","clock","tasks",
     im=ImageOps.expand(im,border=6,fill=(0,0,0,0))
     im.save(out/(name+".png"),optimize=True)
 
-for name in ("active-ring","home-filled","duel"):
-    aqua(Image.open(root/"luxury"/(name+".png")),False).save(out/(name+".png"),optimize=True)
+for name in ("nav-active","active-ring","home-filled","duel"):
+    src=root/"luxury"/(name+".png")
+    if not src.exists() and name=="nav-active":src=root/"luxury"/"active-ring.png"
+    aqua(Image.open(src),False).save(out/(name+".png"),optimize=True)
 
 # Single brand graphic reused in every header and launcher. Draw the cap with
 # precise geometry rather than reusing an opaque square from the old theme.
