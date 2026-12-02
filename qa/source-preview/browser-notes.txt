@@ -1,0 +1,5 @@
+Browser-only source preview; synthetic tasks; no external requests; native Android verification still required.
+Error: Minified React error #527; visit https://react.dev/errors/527?args[]=19.3.1&args[]=19.3.0 for the full message or use the non-minified dev environment for full errors and additional helpful warnings.
+TimeoutError: locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByTestId('home-theme-toggle') to be visible
