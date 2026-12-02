@@ -530,8 +530,10 @@ function CompetitionPoints({userId,refreshKey,locale}:{userId:string;refreshKey:
 function NumberPicker({label,value,onChange,locale,disabled=false,all=false}:{label:string;value:string;onChange:(v:string)=>void;locale:'ar'|'en';disabled?:boolean;all?:boolean}){
  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
 
+ const pickerGlass=dark?{...pearlGlass,backgroundColor:'#111D21',borderColor:'#31474C',borderTopColor:'#31474C',borderBottomColor:'#31474C'}:pearlGlass;
+ const pickerInk=dark?'#F3FCFE':palette.ink;
  const [open,setOpen]=useState(false);const ar=locale==='ar';const choices=[...Array.from({length:12},(_,i)=>String(i+1)),...(all?['*']:[])];const name=(v:string)=>v==='*'?(ar?'جميع دروس الوحدة':'All lessons in unit'):label+' '+v;
- return <View style={{gap:6}}><Text style={styles.label}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={()=>{Keyboard.dismiss();setOpen(true);}} style={[pearlGlass,{padding:13,borderRadius:14,flexDirection:'row',justifyContent:'space-between'},disabled&&styles.disabled]}><Text style={{color:palette.ink,fontWeight:'700'}}>{value?name(value):(ar?'اختر '+label:'Choose '+label)}</Text><Text style={{color:palette.gold}}>⌄</Text></Pressable><Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}><AppSurface><View style={{flex:1,padding:14,gap:10}}><TitleBar title={label} onBack={()=>setOpen(false)}/><ScrollView contentContainerStyle={{gap:8,paddingBottom:24}}>{choices.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:value===v}} style={[pearlGlass,{padding:15,borderRadius:14},value===v&&{borderColor:palette.gold,backgroundColor:'#D7F7F4'}]} onPress={()=>{onChange(v);setOpen(false);}}><Text style={{fontSize:16,fontWeight:'700',color:palette.ink}}>{value===v?'✓  ':''}{name(v)}</Text></Pressable>)}</ScrollView></View></AppSurface></Modal></View>;
+ return <View style={{gap:6}}><Text style={styles.label}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={()=>{Keyboard.dismiss();setOpen(true);}} style={[pickerGlass,{padding:13,borderRadius:14,flexDirection:'row',justifyContent:'space-between'},disabled&&styles.disabled]}><Text style={{color:pickerInk,fontWeight:'700'}}>{value?name(value):(ar?'اختر '+label:'Choose '+label)}</Text><Text style={{color:dark?'#72EDE4':palette.gold}}>⌄</Text></Pressable><Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}><AppSurface><View style={{flex:1,padding:14,gap:10}}><TitleBar title={label} onBack={()=>setOpen(false)}/><ScrollView contentContainerStyle={{gap:8,paddingBottom:24}}>{choices.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:value===v}} style={[pickerGlass,{padding:15,borderRadius:14},value===v&&{borderColor:palette.gold,backgroundColor:dark?'#17474B':'#D7F7F4'}]} onPress={()=>{onChange(v);setOpen(false);}}><Text style={{fontSize:16,fontWeight:'700',color:pickerInk}}>{value===v?'✓  ':''}{name(v)}</Text></Pressable>)}</ScrollView></View></AppSurface></Modal></View>;
 }
 
 function MatchSetup({
@@ -894,22 +896,18 @@ function StatusSurface({
 }) {
  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
 
-  const { direction, locale } = useLocale();
+  const { locale } = useLocale();
   return (
     <AppSurface tabbed>
-      <View style={styles.center}>
-        <Text style={[styles.title, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
-          {title}
-        </Text>
-        <Text style={[styles.statusBody, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
-          {body}
-        </Text>
-        {retry ? (
-          <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-            <Text style={styles.retryText}>{locale === 'ar' ? 'إعادة المحاولة' : 'Try again'}</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <ScrollView contentContainerStyle={[styles.page,{flexGrow:1}]}>
+        <TitleBar title={title} icon={artwork.competition}/>
+        <GlassPanel style={[styles.landing,{padding:22,marginTop:12}]}>
+          <Image source={artwork.competition} style={{width:145,height:112,resizeMode:'contain'}} accessible={false}/>
+          <Text style={[styles.title,{fontSize:22,textAlign:'center'}]}>{title}</Text>
+          <Text style={[styles.statusBody,{textAlign:'center'}]}>{body}</Text>
+          {retry?<JewelButton label={locale==='ar'?'إعادة المحاولة':'Try again'} onPress={retry} style={{alignSelf:'stretch'}}/>:null}
+        </GlassPanel>
+      </ScrollView>
     </AppSurface>
   );
 }
