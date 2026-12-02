@@ -1,5 +1,6 @@
+import {Text, TextInput} from '../components/Typography';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import { router } from 'expo-router';
 import { GlassPanel,Material,pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
 import { useAuth } from '../lib/auth';

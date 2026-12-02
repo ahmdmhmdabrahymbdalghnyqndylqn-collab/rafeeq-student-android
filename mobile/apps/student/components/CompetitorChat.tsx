@@ -1,6 +1,7 @@
+import {Text, TextInput} from './Typography';
 import {useAppearance,nightStyles} from '../lib/appearance';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,Image,Keyboard,Linking,Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View,type ScrollViewInstance} from 'react-native';
+import {ActivityIndicator, AppState, Image, Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Crypto from 'expo-crypto';

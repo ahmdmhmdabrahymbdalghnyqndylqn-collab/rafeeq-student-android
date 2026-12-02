@@ -1,7 +1,8 @@
+import {Text} from '../components/Typography';
 import { router, Redirect } from 'expo-router';
 import {useEffect,useState} from 'react';
 import {configureReminders,remindersEnabled} from '../lib/study-plan';
-import { Switch,Linking, Pressable, Text, View, ScrollView, Image } from 'react-native';
+import {Switch, Linking, Pressable, View, ScrollView, Image} from 'react-native';
 import { GlassPanel, GlassPressable, pearlGlass, AppSurface, palette } from '../components/AppSurface';
 import {TitleBar,artwork,Pill} from '../components/Premium';
 import { useAppearance } from '../lib/appearance';

@@ -1,3 +1,4 @@
+import {Text, TextInput} from '../components/Typography';
 import {useAppearance,nightStyles} from '../lib/appearance';
 import {clearCompetitionPush} from '../lib/competition-push';
 import * as Picker from 'expo-image-picker';
@@ -7,7 +8,7 @@ import * as Notifications from 'expo-notifications';
 import {artwork,TitleBar,Stats,JewelButton} from '../components/Premium';
 import {loadStudyTasks,type StudyTask} from '../lib/study-plan';
 import {router,Redirect} from 'expo-router';
-import {Image,Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Image, Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {AppSurface,GlassPanel,GlassPressable,Material,palette,pearlGlass,sapphire} from '../components/AppSurface';
 import {useAuth} from '../lib/auth';
 import {supabase} from '../lib/supabase';

@@ -1,6 +1,7 @@
+import {Text} from './Typography';
 import {useAppearance,nightStyles} from '../lib/appearance';
 import {useState} from 'react';
-import {Pressable,Text,View,ScrollView,Modal,StyleSheet,Image} from 'react-native';
+import {Pressable, View, ScrollView, Modal, StyleSheet, Image} from 'react-native';
 import {AppSurface,GlassPanel,Material,palette,pearlGlass} from './AppSurface';
 import {JewelButton,TitleBar,artwork} from './Premium';
 import {quizReport,type QuizQuestion} from '../lib/interactive-exam';

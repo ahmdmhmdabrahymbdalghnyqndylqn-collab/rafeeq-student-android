@@ -1,16 +1,6 @@
+import {Text, TextInput} from '../components/Typography';
 import { useCallback, useMemo, useState, type ComponentProps } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import {ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import { router } from 'expo-router';
 import { Material, GlassPanel, pearlGlass, sapphire, AppSurface, palette } from '../components/AppSurface';
 import {Pill} from '../components/Premium';
