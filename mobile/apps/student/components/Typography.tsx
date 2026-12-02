@@ -5,7 +5,7 @@ import {Platform,StyleSheet,Text as NativeText,TextInput as NativeTextInput,type
 // The supplied iOS reference is a visual guide only, not a bundled font.
 // Preserve system font scaling and Arabic ascenders/descenders.
 const base:TextStyle={fontFamily:Platform.OS==='android'?'sans-serif':undefined,fontWeight:'500'};
-function comfort(style:TextStyle|undefined):TextStyle{
+function comfort(style:Readonly<Partial<TextStyle>>|null|undefined):TextStyle{
   const weight=style?.fontWeight;
   if(weight==='800'||weight==='900')return {fontWeight:'700'};
   if(weight==='bold')return {fontWeight:'700'};
