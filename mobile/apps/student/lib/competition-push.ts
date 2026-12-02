@@ -5,7 +5,7 @@ import {AndroidImportance} from 'expo-notifications';
 import {router} from 'expo-router';
 import {supabase} from './supabase';
 
-const projectId=process.env.EXPO_PUBLIC_RAFEEQ_EXPO_PROJECT_ID;
+const projectId=process.env.EXPO_PUBLIC_RAFEEQ_EXPO_PROJECT_ID||'dd5c74de-028a-4b81-ba78-5ce22af66ca8';
 let registeredToken:string|undefined;
 let lastResponse:string|undefined;
 export async function clearCompetitionPush(){

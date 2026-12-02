@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Rafeeq",
-    "slug": "rafeeq-student",
+    "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
     "version": "1.2.12",
     "orientation": "portrait",
@@ -39,6 +39,11 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "dd5c74de-028a-4b81-ba78-5ce22af66ca8"
+      }
     }
   }
 }
