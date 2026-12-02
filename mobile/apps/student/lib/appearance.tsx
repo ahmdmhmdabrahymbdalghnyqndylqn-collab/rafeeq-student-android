@@ -1,15 +1,14 @@
 import {createContext,useContext,useEffect,useState,type ReactNode} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {useColorScheme,StyleSheet,type ViewStyle,type TextStyle,type ImageStyle} from 'react-native';
+import {StyleSheet,type ViewStyle,type TextStyle,type ImageStyle} from 'react-native';
 
 type Mode='light'|'dark';
 const ThemeContext=createContext<{dark:boolean;toggle:()=>void}>({dark:false,toggle:()=>{}});
 const storageKey='rafeeq.appearance';
 export function AppearanceProvider({children}:{children:ReactNode}){
- const system=useColorScheme();
  const [mode,setMode]=useState<Mode|null>(null);
  useEffect(()=>{let active=true;void AsyncStorage.getItem(storageKey).then(value=>{if(active&&(value==='light'||value==='dark'))setMode(current=>current??value);}).catch(()=>undefined);return()=>{active=false;};},[]);
- const dark=(mode??(system==='dark'?'dark':'light'))==='dark';
+ const dark=(mode??'light')==='dark';
  const toggle=()=>{const next=dark?'light':'dark';setMode(next);void AsyncStorage.setItem(storageKey,next).catch(()=>undefined);};
  return <ThemeContext.Provider value={{dark,toggle}}>{children}</ThemeContext.Provider>;
 }
@@ -21,9 +20,9 @@ export function nightStyle<T extends ViewStyle|TextStyle|ImageStyle>(style:T):T{
  for(const key of Object.keys(result)){
   const value=result[key];if(!isHex(value))continue;const light=luminance(value);
   if(key==='color'||key==='placeholderTextColor'){
-   if(light<155)result[key]=light<85?'#F5F5F5':'#BFC2C8';
-  }else if(key==='backgroundColor'&&light>215)result[key]='#202226';
-  else if(key.startsWith('border')&&key.endsWith('Color')&&light>175)result[key]='#3B3D43';
+   if(light<155){const [r,g,b]=[parseInt(value.slice(1,3),16),parseInt(value.slice(3,5),16),parseInt(value.slice(5,7),16)];result[key]=g>r*1.4&&b>r*1.4?'#57E5DF':r>g*1.4?'#FF9696':g>r*1.4?'#79E8AA':light<85?'#F3FCFE':'#A9C4CC';}
+  }else if(key==='backgroundColor'&&light>200)result[key]='#14272F';
+  else if(key.startsWith('border')&&key.endsWith('Color')&&light>175)result[key]='#2D4A53';
  }
  return result as T;
 }

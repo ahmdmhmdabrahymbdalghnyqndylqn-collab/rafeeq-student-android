@@ -113,4 +113,13 @@ for name in ("hero","teacher","competition","library","planner","tasks","stats",
     im=Image.open(out/(name+".png"))
     if im.mode!="RGBA" or im.getchannel("A").getextrema()[0]!=0:
         raise RuntimeError("Expected transparent artwork: "+name)
+button=Image.new("RGBA",(512,112)); bp=button.load()
+for y in range(112):
+    t=y/111
+    if t<.38:
+        k=t/.38; rgb=tuple(round(a+(b-a)*k) for a,b in zip((143,255,246),(10,231,224)))
+    else:
+        k=(t-.38)/.62;rgb=tuple(round(a+(b-a)*k) for a,b in zip((10,231,224),(0,153,166)))
+    for x in range(512):bp[x,y]=(*rgb,255)
+button.save(out/"button.png",optimize=True)
 print("Aqua artwork generated and transparency verified.")
