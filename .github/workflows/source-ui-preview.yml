@@ -10,6 +10,10 @@ on:
       - 'mobile/apps/student/components/AquaHeader.tsx'
       - 'mobile/apps/student/components/AppSurface.tsx'
       - 'mobile/apps/student/components/LiquidTabs.tsx'
+      - 'mobile/apps/student/assets/physical-aqua/**'
+      - 'mobile/apps/student/app/(tabs)/index.tsx'
+      - 'mobile/apps/student/app/(tabs)/teacher.tsx'
+      - 'mobile/apps/student/components/Premium.tsx'
 concurrency:
   group: rafeeq-source-preview-${{ github.ref }}
   cancel-in-progress: true

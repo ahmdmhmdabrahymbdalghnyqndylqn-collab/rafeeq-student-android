@@ -425,7 +425,7 @@ function TeacherContent() {
                 placeholder={
                   locale === 'ar' ? 'الوحدة أو الدرس (اختياري)' : 'Unit or lesson (optional)'
                 }
-                placeholderTextColor={palette.muted}
+                placeholderTextColor={dark?'#B4CED2':palette.muted}
                 style={[styles.unit, { textAlign }]}
               />
               <Pressable accessibilityRole="button" onPress={()=>setOptions(false)} style={styles.subjectConfirm}><Material dark radius={18}/><Text style={{color:'white',fontWeight:'800'}}>OK</Text></Pressable>
@@ -518,7 +518,7 @@ function TeacherContent() {
                 onChangeText={setInput}
                 onFocus={() => {setOptions(false);requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));}}
                 placeholder={locale==='ar'?'اكتب سؤالك هنا ...':'Type your question here ...'}
-                placeholderTextColor={palette.muted}
+                placeholderTextColor={dark?'#B4CED2':palette.muted}
                 editable={!thinking}
                 style={[styles.input, { textAlign }]}
                 testID="teacher-composer"
