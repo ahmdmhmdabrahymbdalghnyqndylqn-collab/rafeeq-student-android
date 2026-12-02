@@ -31,9 +31,9 @@ export function LiquidTabs({state,entries}:TabProps&{entries:readonly Entry[]}){
  const setup=setTimeout(()=>setGesture(responder),0);return()=>clearTimeout(setup);
  },[move,settle,position,stretch,squash]);
  if(hidden)return null;
- return <View testID="liquid-tab-bar" style={[s.safe,{backgroundColor:dark?'#070D10':'#FFFFFF',paddingBottom:Math.max(3,bottom)}]}><View style={[s.bar,{height:Math.max(windowWidth<300?53:57,62*densityScale),backgroundColor:dark?'#0D191D':'#FFFFFF',borderColor:dark?'#27454B':'#DCE8E9'}]} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...gesture?.panHandlers}>
+ return <View testID="liquid-tab-bar" style={[s.safe,{backgroundColor:dark?'#070D10':'#FFFFFF',paddingBottom:Math.max(3,bottom)}]}><View style={[s.bar,{height:Math.max(windowWidth<300?53:57,62*densityScale),backgroundColor:dark?'#0B2024':'#FFFFFF',borderColor:dark?'#27454B':'#DCE8E9'}]} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...gesture?.panHandlers}>
  <View pointerEvents="none" style={[s.gloss,{backgroundColor:dark?'#FFFFFF08':'#EAF7F833'}]}/>
- {cell>0&&<Animated.View pointerEvents="none" testID="elastic-drop" style={[s.drop,{width:cell-8,top:4*densityScale,bottom:4*densityScale,transform:[{translateX:position},{scaleX:stretch},{scaleY:squash}]}]}><Image source={require('../assets/aqua/liquid-drop.png')} style={s.dropArtwork} resizeMode="stretch" accessible={false}/></Animated.View>}
+ {cell>0&&<Animated.View pointerEvents="none" testID="elastic-drop" style={[s.drop,{width:cell-8,top:6*densityScale,bottom:6*densityScale,transform:[{translateX:position},{scaleX:stretch},{scaleY:squash}]}]}><Image source={require('../assets/aqua/liquid-drop.png')} style={s.dropArtwork} resizeMode="stretch" accessible={false}/></Animated.View>}
  {entries.map(([name,label,icon],i)=><Pressable key={name} testID={'liquid-tab-'+name} style={s.item} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:i===selected}} onPress={()=>move(i)}><Image source={icon} style={[s.icon,{width:23*densityScale,height:23*densityScale,tintColor:i===selected?'#FFFFFF':dark?'#D7F1F1':'#12323A'}]}/><Text numberOfLines={2} style={[s.label,{color:dark?'#D7F1F1':'#12323A',fontSize:Math.max(10,11*densityScale),lineHeight:Math.max(13,14*densityScale),includeFontPadding:false},i===selected&&s.selected]}>{label}</Text></Pressable>)}
  </View></View>;
 }

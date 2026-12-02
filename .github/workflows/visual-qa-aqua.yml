@@ -1,4 +1,4 @@
-name: Visual QA for Rafeeq Aqua 1.2.17
+name: Visual QA for Rafeeq Aqua 1.2.18
 
 on:
   workflow_dispatch:
@@ -38,12 +38,12 @@ jobs:
         run: |
           git config user.name "Rafeeq visual QA"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "rafeeq-qa-art-1.2.17-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "rafeeq-qa-art-1.2.18-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -p qa/visual
           cp /tmp/rafeeq-visual-art/*.png qa/visual/
           git add -f qa/visual
           git commit -m "Actual generated artwork for visual review"
-          git push origin "HEAD:refs/heads/rafeeq-qa-art-1.2.17-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git push origin "HEAD:refs/heads/rafeeq-qa-art-1.2.18-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
   native-home:
     name: Capture home and study screens in both themes (isolated fixture)
@@ -135,9 +135,9 @@ jobs:
           git restore -- mobile/apps/student/lib/auth.tsx mobile/apps/student/lib/supabase.ts mobile/apps/student/lib/study-plan.ts
           git config user.name "Rafeeq visual QA"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "rafeeq-qa-native-1.2.17-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "rafeeq-qa-native-1.2.18-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -p qa/visual
           cp qa-native/*.png qa/visual/
           git add -f qa/visual
           git commit -m "Native UI evidence from offline synthetic student"
-          git push origin "HEAD:refs/heads/rafeeq-qa-native-1.2.17-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git push origin "HEAD:refs/heads/rafeeq-qa-native-1.2.18-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
