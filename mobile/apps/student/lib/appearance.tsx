@@ -9,7 +9,8 @@ export function AppearanceProvider({children}:{children:ReactNode}){
  const [mode,setMode]=useState<Mode|null>(null);
  useEffect(()=>{let active=true;void AsyncStorage.getItem(storageKey).then(value=>{if(active&&(value==='light'||value==='dark'))setMode(current=>current??value);}).catch(()=>undefined);return()=>{active=false;};},[]);
  const dark=(mode??'light')==='dark';
- const toggle=()=>{const next=dark?'light':'dark';setMode(next);void AsyncStorage.setItem(storageKey,next).catch(()=>undefined);};
+ useEffect(()=>{if(mode!==null)void AsyncStorage.setItem(storageKey,mode).catch(()=>undefined);},[mode]);
+ const toggle=()=>setMode(current=>current==='dark'?'light':'dark');
  return <ThemeContext.Provider value={{dark,toggle}}>{children}</ThemeContext.Provider>;
 }
 export const useAppearance=()=>useContext(ThemeContext);
