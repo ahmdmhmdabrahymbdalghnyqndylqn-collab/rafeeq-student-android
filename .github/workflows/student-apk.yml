@@ -76,7 +76,7 @@ jobs:
           python scripts/generate-aqua-assets.py
           brew list cairo >/dev/null 2>&1 || brew install cairo
           python -m pip install CairoSVG==2.8.2
-          python scripts/generate-premium-art.py
+          DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
       - run: pnpm --filter @rafeeq/student typecheck
       - run: pnpm --filter @rafeeq/student lint
       - run: pnpm --filter @rafeeq/student exec jest --config jest.config.cjs --runInBand
@@ -150,7 +150,7 @@ jobs:
           python scripts/generate-aqua-assets.py
           brew list cairo >/dev/null 2>&1 || brew install cairo
           python -m pip install CairoSVG==2.8.2
-          python scripts/generate-premium-art.py
+          DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
           cp apps/student/assets/aqua/launcher.png apps/admin/rafeeq-admin-icon.png
           cp apps/student/assets/aqua/adaptive.png apps/admin/rafeeq-admin-adaptive.png
       - run: pnpm --filter @rafeeq/admin typecheck
@@ -198,3 +198,39 @@ jobs:
           else
             gh release create apk-3 release/Rafeeq.apk --title "Rafeeq Android APK" --notes "Latest tested Android build." --repo "$GITHUB_REPOSITORY"
           fi
+
+  publish-aqua-redesign:
+    name: Publish versioned Aqua redesign APKs
+    if: github.ref == 'refs/heads/rafeeq-next-staging'
+    needs: [build-android, build-admin]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: student
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-admin-apk-staging
+          path: admin
+      - name: Publish validated files without altering previous releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(jq -r .expo.version mobile/apps/student/app.json)"
+          admin_version="$(jq -r .expo.version mobile/apps/admin/app.json)"
+          tag="aqua-$version"
+          mkdir -p release
+          cp student/app-release.apk release/Rafeeq.apk
+          cp admin/app-release.apk release/Rafeeq-Dashboard.apk
+          unzip -tq release/Rafeeq.apk
+          unzip -tq release/Rafeeq-Dashboard.apk
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version already released; refusing to replace it silently."
+            exit 1
+          fi
+          gh release create "$tag" release/Rafeeq.apk release/Rafeeq-Dashboard.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Rafeeq $version and Dashboard $admin_version" --notes "Original high-resolution study artwork, matching cap-and-books brand, light/dark styling and elastic navigation. Type checks, automated tests and emulator launch checks passed. Full authenticated visual inspection and real-device messaging are not yet verified." --latest=false
