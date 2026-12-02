@@ -42,7 +42,7 @@ export function useCompetitionPush(userId?:string){
    const key=r.notification.request.identifier;if(lastResponse===key)return;lastResponse=key;
    router.navigate({pathname:'/competition',params:{peer:data.peer}});
   };
-  const tokenChange=Notifications.addPushTokenListener(token=>{if(active&&typeof token.data==='string'){void client.rpc('rafeeq_register_push',{device_token:token.data}).then(({error})=>{if(!error&&active)registeredToken=token.data;});}});
+  const tokenChange=Notifications.addPushTokenListener(token=>{const value=token.data;if(active&&typeof value==='string'){void client.rpc('rafeeq_register_push',{device_token:value}).then(({error})=>{if(!error&&active)registeredToken=value;});}});
   void register();void Notifications.getLastNotificationResponseAsync().then(open).catch(()=>undefined);
   const response=Notifications.addNotificationResponseReceivedListener(open);
   const state=AppState.addEventListener('change',next=>{if(next==='active')void register();});
