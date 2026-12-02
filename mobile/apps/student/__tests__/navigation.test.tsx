@@ -1,4 +1,6 @@
-import {fireEvent,render} from '@testing-library/react-native';
+import {fireEvent,render,waitFor} from '@testing-library/react-native';
+import {AppearanceProvider} from '../lib/appearance';
+import {StyleSheet} from 'react-native';
 import {router} from 'expo-router';
 import {palette,pearlGlass} from '../components/AppSurface';
 import HomeScreen from '../app/(tabs)/index';
@@ -23,4 +25,16 @@ it('opens the dedicated planner from the home schedule',async()=>{
  await fireEvent.press(planner.getByText('＋  إضافة مهمة جديدة'));
  expect(await planner.findByText('رياضيات')).toBeTruthy();
  expect(planner.getByText('إضافة إلى جدولي')).toBeTruthy();
+});
+
+it('keeps all six study actions and the same artwork visible after switching to near-black mode',async()=>{
+ const home=await render(<LocaleProvider><AuthProvider><AppearanceProvider><HomeScreen/></AppearanceProvider></AuthProvider></LocaleProvider>);
+ expect(home.getByTestId('hero-artwork')).toBeTruthy();
+ const button=home.getByLabelText('الوضع الليلي');
+ await fireEvent.press(button);
+ await waitFor(()=>expect(home.getByLabelText('الوضع الليلي').props.accessibilityState.selected).toBe(true));
+ for(const label of ['المعلّم الخاص','المنافسة','مهامي','المكتبة','جدولي','إحصائياتي'])expect(home.getAllByText(label).length).toBeGreaterThan(0);
+ expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBe(158);
+ await fireEvent.press(home.getByLabelText('الوضع الليلي'));
+ await waitFor(()=>expect(home.getByLabelText('الوضع الليلي').props.accessibilityState.selected).toBe(false));
 });
