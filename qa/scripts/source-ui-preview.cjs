@@ -19,10 +19,17 @@ const server=http.createServer((req,res)=>{
   for(const [width,height] of [[390,844],[360,740]]){
    const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:2,locale:'ar-JO',isMobile:true,hasTouch:true});
    await context.route('**/*',route=>{const url=route.request().url();return url.startsWith('http://127.0.0.1:4173/')||url.startsWith('data:')?route.continue():route.abort();});
-   const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));
+   const page=await context.newPage();page.on('pageerror',e=>errors.push(width+' page error: '+String(e)));
+   page.on('console',m=>{if(m.type()==='error')errors.push(width+' console: '+m.text());});
+   page.on('requestfailed',r=>{if(r.url().startsWith('http://127.0.0.1:4173/'))errors.push(width+' local request failure: '+r.url()+' '+r.failure()?.errorText);});
    await page.goto('http://127.0.0.1:4173/',{waitUntil:'networkidle'});
    const toggle=page.getByTestId('home-theme-toggle');
-   await toggle.waitFor({timeout:30000});
+   try{await toggle.waitFor({timeout:30000});}catch(e){
+    errors.push('Initial preview URL: '+page.url());
+    errors.push('Initial visible page: '+(await page.locator('body').innerText().catch(()=>'' )).slice(0,2500));
+    await page.screenshot({path:path.join(out,width+'-initial-failure.png')}).catch(()=>{});
+    throw e;
+   }
    await page.screenshot({path:path.join(out,width+'-light-home.png')});
    for(const theme of ['light','dark']){
     if(theme==='dark'){await toggle.click();await page.waitForTimeout(350);await page.screenshot({path:path.join(out,width+'-dark-home.png')});}
