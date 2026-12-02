@@ -3,7 +3,7 @@
     "name": "Rafeeq Admin",
     "slug": "rafeeq-admin",
     "scheme": "rafeeq-admin",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./rafeeq-admin-icon.png",
@@ -13,7 +13,7 @@
         "foregroundImage": "./rafeeq-admin-adaptive.png",
         "backgroundColor": "#081318"
       },
-      "versionCode": 4
+      "versionCode": 5
     },
     "plugins": [
       "expo-router",

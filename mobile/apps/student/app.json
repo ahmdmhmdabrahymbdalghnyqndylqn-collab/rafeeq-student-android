@@ -3,13 +3,13 @@
     "name": "Rafeeq",
     "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.14",
+    "version": "1.2.15",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/aqua/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 18,
+      "versionCode": 19,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/aqua/adaptive.png",
@@ -35,7 +35,8 @@
           "microphonePermission": "السماح لرفيق بتسجيل الرسائل الصوتية.",
           "enableBackgroundRecording": false
         }
-      ]
+      ],
+      "./plugins/with-readable-fonts.js"
     ],
     "experiments": {
       "typedRoutes": true

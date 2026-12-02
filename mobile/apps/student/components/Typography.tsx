@@ -1,15 +1,17 @@
 import {forwardRef,type ComponentRef} from 'react';
 import {Platform,StyleSheet,Text as NativeText,TextInput as NativeTextInput,type TextProps,type TextInputProps,type TextStyle} from 'react-native';
 
-// Use the platform's licensed system sans-serif with Arabic glyph fallback.
-// The supplied iOS reference is a visual guide only, not a bundled font.
-// Preserve system font scaling and Arabic ascenders/descenders.
-const base:TextStyle={fontFamily:Platform.OS==='android'?'sans-serif':undefined,fontWeight:'500'};
+// Licensed, bundled IBM Plex Sans Arabic supplies consistent Latin and Arabic glyphs.
+// Keep accessibility scaling enabled; do not force a fixed text height.
+const base:TextStyle={fontWeight:'500'};
 function comfort(style:Readonly<Partial<TextStyle>>|null|undefined):TextStyle{
   const weight=style?.fontWeight;
-  if(weight==='800'||weight==='900')return {fontWeight:'700'};
-  if(weight==='bold')return {fontWeight:'700'};
-  return {};
+  const bold=weight==='bold'||weight==='600'||weight==='700'||weight==='800'||weight==='900';
+  if(Platform.OS==='android'&&!style?.fontFamily){
+    const name=bold?'SemiBold':weight==='normal'||weight==='400'||weight==='300'||weight==='200'||weight==='100'?'Regular':'Medium';
+    return {fontFamily:'IBMPlexSansArabic-'+name,fontWeight:'normal'};
+  }
+  return bold?{fontWeight:'600'}:{};
 }
 type NativeTextRef=ComponentRef<typeof NativeText>;
 export const Text=forwardRef<NativeTextRef,TextProps>(function ReadableText({style,...props},ref){
