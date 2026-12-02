@@ -1,0 +1,95 @@
+name: Rafeeq source UI preview (no APK)
+on:
+  workflow_dispatch:
+  push:
+    branches: [rafeeq-next-staging]
+    paths:
+      - '.github/workflows/source-ui-preview.yml'
+      - 'qa/scripts/source-ui-preview.cjs'
+concurrency:
+  group: rafeeq-source-preview-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare source artwork and dependencies
+        working-directory: mobile
+        run: |
+          pnpm install --frozen-lockfile
+          python -m pip install Pillow==11.3.0 CairoSVG==2.8.2
+          python scripts/generate-aqua-assets.py
+          python scripts/generate-premium-art.py
+          pnpm --filter @rafeeq/student exec expo install react-dom react-native-web @expo/metro-runtime --pnpm
+      - name: Isolate browser-only student fixture (never production)
+        working-directory: mobile/apps/student
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          Path("lib/auth.tsx").write_text("""import type {ReactNode} from 'react';
+          export function AuthProvider({children}:{children:ReactNode}){return children;}
+          export function useAuth(){return {configured:false,ready:true,profileReady:true,profileComplete:true,session:{user:{id:'source-preview-only',user_metadata:{display_name:'Ahmed'}}},refreshProfile:async()=>{}};}
+          """)
+          Path("lib/supabase.ts").write_text("export const supabase=null;\nexport const supabaseIsConfigured=false;\n")
+          p=Path("lib/locale.tsx")
+          p.write_text(p.read_text().replace("import * as SecureStore from 'expo-secure-store';","const SecureStore={getItemAsync:async(key:string)=>globalThis.localStorage?.getItem(key)??null,setItemAsync:async(key:string,value:string)=>{globalThis.localStorage?.setItem(key,value)}};"))
+          p=Path("lib/study-plan.ts")
+          t=p.read_text()
+          a=t.index("export async function loadStudyTasks()")
+          b=t.index("async function account()",a)
+          p.write_text(t[:a]+"""export async function loadStudyTasks():Promise<StudyTask[]>{
+            if(typeof window!=='undefined'&&window.localStorage.getItem('preview.empty')==='1')return [];
+            return ['الرياضيات','اللغة الإنجليزية','العلوم','اللغة العربية'].map((subject,i)=>{
+              const start=new Date();start.setHours(9+i*2,0,0,0);
+              const end=new Date(start.getTime()+3600000);
+              return {id:'preview-'+i,subject,title:subject,startsAt:start.toISOString(),endsAt:end.toISOString(),completed:i<3,studiedSeconds:i<3?3600:0};
+            });
+          }
+          
+          """+t[b:])
+          PY
+      - name: Export actual React Native source for browser preview
+        working-directory: mobile/apps/student
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: pnpm exec expo export --platform web --output-dir /tmp/rafeeq-web-preview
+      - name: Capture source preview without Android build
+        run: |
+          mkdir -p /tmp/rafeeq-preview-tools
+          npm install --prefix /tmp/rafeeq-preview-tools playwright@1.57.0
+          /tmp/rafeeq-preview-tools/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=/tmp/rafeeq-preview-tools/node_modules node qa/scripts/source-ui-preview.cjs /tmp/rafeeq-web-preview /tmp/rafeeq-preview-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-ui-preview
+          path: /tmp/rafeeq-preview-evidence
+          if-no-files-found: warn
+      - name: Store screenshot evidence only
+        if: always()
+        run: |
+          test -d /tmp/rafeeq-preview-evidence || exit 0
+          git worktree add --detach /tmp/rafeeq-preview-evidence-tree "$GITHUB_SHA"
+          cd /tmp/rafeeq-preview-evidence-tree
+          git config user.name "Rafeeq source preview"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p qa/source-preview
+          cp /tmp/rafeeq-preview-evidence/* qa/source-preview/
+          git add -f qa/source-preview
+          git commit -m "Source UI browser evidence only"
+          git push origin "HEAD:refs/heads/rafeeq-qa-source-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
