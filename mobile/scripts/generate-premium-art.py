@@ -74,14 +74,17 @@ def render(body, size=600):
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><defs>{defs}</defs>{body}</svg>'
     return Image.open(BytesIO(cairosvg.svg2png(bytestring=svg.encode(),output_width=size,output_height=size))).convert("RGBA")
 art={"hero":hero,"teacher":teacher,"competition":competition,"library":library,"planner":planner,"tasks":tasks,"stats":stats,"clock":clock,"trophy":cup,"flame":flame}
+physical=root.parent/"physical-aqua"
 for name,body in art.items():
-    im=render(body,840 if name=="hero" else 512)
+    source=physical/(name+".png")
+    if not source.exists():raise RuntimeError("Missing reviewed physical artwork: "+name)
+    im=Image.open(source).convert("RGBA")
     box=im.getbbox()
     assert box and im.getchannel("A").getextrema()[0]==0
     im=ImageOps.expand(im.crop(box),border=10,fill=(0,0,0,0))
     im.save(root/(name+".png"),optimize=True)
 # Use the exact same artwork as the main hero, not an unrelated cap-only symbol.
-mark=render(hero,800)
+mark=Image.open(root/"hero.png").convert("RGBA")
 mark=mark.crop(mark.getbbox())
 mark.save(root/"brand.png",optimize=True)
 fontpath=next(p for p in [Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")] if p.exists())
