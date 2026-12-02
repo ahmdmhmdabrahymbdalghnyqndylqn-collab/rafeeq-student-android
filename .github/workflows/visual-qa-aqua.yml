@@ -104,7 +104,9 @@ jobs:
           key: gradle-visual-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/apps/student/app.json') }}
           restore-keys: |
             gradle-visual-${{ runner.os }}-
-      - run: ./gradlew :app:assembleRelease --no-daemon
+      # This offline fixture runs only on the x86_64 emulator. Production retains all ABIs.
+      - name: Build emulator-only visual fixture (x86_64)
+        run: ./gradlew :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=x86_64
         working-directory: mobile/apps/student/android
       - name: Retrieve capture script from this workflow revision
         run: |
