@@ -65,25 +65,26 @@ def leaf(side,x,z,angle):
     # Curved, tapered leaf mesh, with sculpted midrib and leaf-shaped surface.
     verts=[];rows=15;cols=11
     for i in range(rows):
-        t=i/(rows-1);w=.19*(sin(pi*t)**.8)
+        t=i/(rows-1);w=.125*(sin(pi*t)**.8)
         for j in range(cols):
             u=2*j/(cols-1)-1
-            xx=u*w;zz=.57*t;yy=-.07*sin(pi*t)*(1-u*u)+.065*t*t
+            xx=u*w;zz=.47*t;yy=-.07*sin(pi*t)*(1-u*u)+.065*t*t
             xx2=xx*cos(angle)+zz*sin(angle);zz2=-xx*sin(angle)+zz*cos(angle)
             verts.append((x+side*xx2,-.01+yy,z+zz2))
     faces=[(i*cols+j,i*cols+j+1,(i+1)*cols+j+1,(i+1)*cols+j) for i in range(rows-1) for j in range(cols-1)]
     o=mesh('laurel leaf',verts,faces,teal,0)
     sol=o.modifiers.new('Leaf thickness','SOLIDIFY');sol.thickness=.025
-    curve('vein',[(x+side*.57*t*sin(angle),-.045+.065*t*t,z+.57*t*cos(angle)) for t in (0,.25,.5,.75,1)],.009,highlight)
+    curve('vein',[(x+side*.47*t*sin(angle),-.045+.065*t*t,z+.47*t*cos(angle)) for t in (0,.25,.5,.75,1)],.009,highlight)
 def laurels(z0=.1):
     for side in (-1,1):
         curve('laurel stem',[(side*.74,.03,z0),(side*1.26,.05,z0+.48),(side*1.53,.04,z0+1.08),(side*1.56,.02,z0+1.7)],.035,teal)
         for i in range(5):
-            t=i/4;x=side*(1.04+.45*t);z=z0+.26+1.2*t
-            leaf(side,x,z,.85-.35*t);leaf(side,x,z+.12,-.70+.20*t)
+            t=i/4;x=side*(1.08+.50*t);z=z0+.28+1.35*t
+            leaf(side,x,z,.93-.52*t)
+            if i<4:leaf(side,x,z+.19,-.95+.40*t)
 def cap(z,x=0,scale=1):
     cyl('graduation cap crown',(x,0,z+.26*scale),.61*scale,.49*scale,navy,r2=.74*scale)
-    box('graduation mortarboard',(x,0,z+.54*scale),(1.95*scale,1.57*scale,.085*scale),navy,.055*scale,(0,0,.26))
+    box('graduation mortarboard',(x,0,z+.54*scale),(1.95*scale,1.57*scale,.085*scale),navy,.055*scale,(0,0,.49))
     sphere('tassel stud',(x,0,z+.61*scale),(.065*scale,.065*scale,.03*scale),teal)
     curve('braided tassel cord',[(x,0,z+.62*scale),(x+.40*scale,-.40*scale,z+.63*scale),(x+.75*scale,-.60*scale,z+.61*scale),(x+.75*scale,-.64*scale,z+.15*scale)],.029*scale,teal)
     cyl('tassel knot',(x+.75*scale,-.64*scale,z+.14*scale),.065*scale,.07*scale,gold)
@@ -96,7 +97,7 @@ def closed_book(z,w,depth,color,angle=0):
     box('text block',(0,0,z+.19),(w-.12,depth-.13,.30),paper,.055)
     box('front cover',(0,0,z+.36),(w,depth,.075),color,.045)
     box('back cover',(0,0,z+.015),(w,depth,.075),color,.045)
-    box('leather spine',(-w/2+.04,0,z+.19),(.18,depth,.36),color,.065)
+    box('leather spine',(-w/2+.04,0,z+.19),(.27,depth,.36),color,.095)
     for i in range(8):
         zz=z+.075+i*.033
         box('page edges',(0,-depth/2+.052,zz),(w-.22,.012,.005),page_line,.001)
@@ -124,13 +125,13 @@ def trophy(decor=True):
     for side in (-1,1):
         curve('golden handles',[(side*.60,0,1.57),(side*.88,0,1.58),(side*.95,0,1.35),(side*.76,0,1.02),(side*.43,0,.92)],.065,gold)
 def robot():
-    sphere('porcelain robot shell',(0,0,.82),(.88,.65,.77),porcelain)
-    box('glass screen',(0,-.49,.91),(1.43,.28,.70),navy,.25)
+    sphere('porcelain robot shell',(0,0,.82),(.88,.66,.69),porcelain)
+    box('glass screen',(0,-.61,.92),(1.46,.30,.72),navy,.30)
     for x in (-.31,.31):
-        sphere('cyan illuminated eye',(x,-.646,.94),(.17,.065,.20),eye)
-        sphere('eye glint',(x-.04,-.70,1.01),(.048,.015,.052),highlight)
+        sphere('cyan illuminated eye',(x,-.772,.96),(.125,.035,.14),eye)
+        sphere('eye glint',(x-.035,-.81,1.01),(.035,.011,.038),highlight)
         cyl('ear capsule',(x*2.58,0,.84),.24,.17,teal,rot=(0,pi/2,0))
-    cap(1.45,scale=.91)
+    cap(1.38,scale=.91)
 def clipboard():
     box('rounded teal clipboard',(0,.08,1.04),(1.42,.19,1.92),teal,.11)
     box('paper sheet',(0,-.047,1.02),(1.22,.06,1.68),paper,.047)
@@ -149,13 +150,13 @@ def calendar():
     a=math.atan2(.75,1.6)
     def pos(x,t,off=.03):
         return (x,-.53+.75*t-off,.05+1.6*t)
-    box('calendar face',pos(0,.50,.055),(1.53,.08,1.58),paper,.06,(a,0,0))
-    box('calendar header',pos(0,.88,.105),(1.52,.09,.30),teal,.04,(a,0,0))
+    box('calendar face',pos(0,.50,.105),(1.53,.08,1.69),paper,.06,(-a,0,0))
+    box('calendar header',pos(0,.90,.165),(1.52,.09,.30),teal,.04,(-a,0,0))
     for x in (-.56,-.19,.19,.56):
         torus(pos(x,.97,.025),.16,.035,navy,rot=(0,pi/2,0))
     for row in range(4):
         for col in range(5):
-            box('calendar day',pos(-.54+col*.27,.24+row*.145,.105),(.15,.026,.13),teal if (col,row)==(2,2) else page_line,.018,(a,0,0))
+            box('calendar day',pos(-.54+col*.27,.19+row*.145,.175),(.13,.026,.10),teal if (col,row)==(2,2) else page_line,.018,(-a,0,0))
 def graph():
     box('polished graph plinth',(0,0,.05),(2.4,.78,.13),teal,.07)
     for x,h in zip((-.86,-.29,.29,.86),(.45,.76,1.08,1.48)):
@@ -196,7 +197,7 @@ def flame():
     o.location.y=-.20
 def lighting(target,scale,hero_mode=False):
     s=bpy.context.scene
-    s.render.engine='CYCLES';s.cycles.samples=64;s.cycles.use_denoising=False
+    s.render.engine='CYCLES';s.cycles.samples=96;s.cycles.use_denoising=False
     s.render.resolution_x=720 if hero_mode else 512;s.render.resolution_y=s.render.resolution_x;s.render.resolution_percentage=100
     s.render.film_transparent=True;s.render.image_settings.file_format='PNG';s.render.image_settings.color_mode='RGBA'
     s.world.color=(.15,.15,.15);s.view_settings.view_transform='AgX' if bpy.app.version>=(4,0,0) else 'Filmic'
@@ -208,22 +209,22 @@ def lighting(target,scale,hero_mode=False):
     area('front fill',(3,-4,3.1),300,3,(1,.94,.85))
     area('top strip',(-1,1,6),400,2.6,(.80,.96,1))
     d=bpy.data.cameras.new('Camera');c=bpy.data.objects.new('Camera',d);s.collection.objects.link(c)
-    c.location=Vector(target)+Vector((3.0,-6.8,3.8) if hero_mode else (2.0,-7,3.0));c.rotation_euler=(Vector(target)-c.location).to_track_quat('-Z','Y').to_euler()
+    c.location=Vector(target)+Vector((-3.0,-6.8,4.2) if hero_mode else (-1.8,-7,3.7));c.rotation_euler=(Vector(target)-c.location).to_track_quat('-Z','Y').to_euler()
     d.type='ORTHO';d.ortho_scale=scale*1.22;s.camera=c
 for name,fn,target,scale in [('hero',hero,(0,0,1.0),3.75),('teacher',robot,(0,0,1.08),2.9),('competition',lambda:trophy(True),(0,0,1.08),4.1),('tasks',clipboard,(0,0,1.06),2.8),('planner',calendar,(0,0,.82),2.75),('stats',graph,(0,0,1.07),3.0),('library',opened_book,(0,0,.36),2.8),('trophy',lambda:trophy(False),(0,0,.95),2.4),('clock',clock,(0,0,1),2.25),('flame',flame,(0,0,.96),2.5)]:
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
-    teal=mat('Polished turquoise','0CBAB4',.68,.21,.35)
-    navy=mat('Satin black navy','101D25',.44,.28,.35)
+    teal=mat('Polished turquoise','06C9C4',.52,.18,.44)
+    navy=mat('Satin black navy','101D25',.45,.19,.45)
     highlight=mat('Bright turquoise edge','8EF9EE',.48,.19,.4)
     paper=mat('Ivory white paper','F8FAF8',.03,.53,.03)
     page_line=mat('Subtle page detail','8EAEAD',.08,.40,.03)
     porcelain=mat('Glazed silver porcelain','EAF4F4',.28,.20,.35)
     gold=mat('Champagne accent','D9B86D',.82,.20,.25)
-    eye=mat('Illuminated teal glass','30EDDD',.33,.18,.4)
+    eye=mat('Illuminated teal glass','00DCCF',.15,.19,.4)
     n=eye.node_tree.nodes.get('Principled BSDF')
     em=n.inputs.get('Emission Color') or n.inputs.get('Emission')
-    if em is not None:em.default_value=(.03,.7,.56,1)
-    if n.inputs.get('Emission Strength'):n.inputs['Emission Strength'].default_value=.75
+    if em is not None:em.default_value=(.005,.56,.50,1)
+    if n.inputs.get('Emission Strength'):n.inputs['Emission Strength'].default_value=2.1
     fn();lighting(target,scale,name=='hero')
     bpy.context.scene.render.filepath=os.path.join(out,name+'.png')
     bpy.ops.render.render(write_still=True)
