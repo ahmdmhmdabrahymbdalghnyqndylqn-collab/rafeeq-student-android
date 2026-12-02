@@ -32,6 +32,21 @@ const server=http.createServer((req,res)=>{
     }
     await page.getByTestId('liquid-tab-index').click();await toggle.waitFor();
    }
+   // Match the empty schedule in the approved visual reference, as well as the populated state.
+   await page.evaluate(()=>{localStorage.setItem('preview.empty','1');localStorage.setItem('rafeeq.appearance','light');});
+   await page.reload({waitUntil:'networkidle'});
+   await toggle.waitFor({timeout:30000});
+   await page.waitForTimeout(250);
+   for(const theme of ['light','dark']){
+    if(theme==='dark'){await toggle.click();await page.waitForTimeout(300);}
+    await page.screenshot({path:path.join(out,width+'-'+theme+'-empty-home.png')});
+    for(const id of ['teacher','competition','planner','library','schedule','statistics']){
+      const tile=page.getByTestId('home-service-'+id);
+      await tile.waitFor({state:'visible'});
+      const box=await tile.boundingBox(),bar=await page.getByTestId('liquid-tab-bar').boundingBox();
+      if(!box||!bar||box.y+box.height>bar.y+1)throw new Error('Service '+id+' is clipped in '+width+' '+theme+' empty home');
+    }
+   }
    await context.close();
   }
  }catch(e){errors.push(String(e));throw e;}
