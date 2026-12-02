@@ -151,7 +151,7 @@ jobs:
           python scripts/generate-aqua-assets.py
           brew list cairo >/dev/null 2>&1 || brew install cairo
           python -m pip install CairoSVG==2.8.2
-          DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
+          RAFEEQ_ADMIN_LEGACY=1 DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
           cp apps/student/assets/aqua/launcher.png apps/admin/rafeeq-admin-icon.png
           cp apps/student/assets/aqua/adaptive.png apps/admin/rafeeq-admin-adaptive.png
       - run: pnpm --filter @rafeeq/admin typecheck

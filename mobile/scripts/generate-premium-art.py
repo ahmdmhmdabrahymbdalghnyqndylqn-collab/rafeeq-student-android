@@ -3,6 +3,7 @@ The same cap-and-books art is used for the hero, header and Android launcher.
 No background flood fill or enlargement of legacy icons.
 """
 from pathlib import Path
+import os
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 import cairosvg
@@ -122,6 +123,38 @@ for name,dark in [("wave",True),("wave-light",False)]:
 # Optical glass capsule: layered depth, curved specular glints and translucent rim.
 drop_svg='''<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><defs><linearGradient id="body" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#74fff4"/><stop offset=".22" stop-color="#1cb4b6"/><stop offset=".52" stop-color="#007b85"/><stop offset=".78" stop-color="#00636d"/><stop offset="1" stop-color="#1fddd2"/></linearGradient><linearGradient id="rim" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#e9fffb"/><stop offset=".35" stop-color="#63e6df"/><stop offset=".68" stop-color="#007b83"/><stop offset="1" stop-color="#b5fff2"/></linearGradient><linearGradient id="shine" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect x="5" y="5" width="290" height="290" rx="94" fill="url(#body)" stroke="url(#rim)" stroke-width="5"/><rect x="13" y="13" width="274" height="274" rx="87" fill="none" stroke="#b8fff4" stroke-opacity=".42" stroke-width="2"/><path d="M29 95 Q35 26 126 19 Q222 13 264 73 Q188 39 120 53 Q58 62 29 95Z" fill="url(#shine)"/><path d="M32 229 Q143 286 260 220 Q238 276 150 282 Q68 282 32 229Z" fill="#8bfff0" opacity=".37"/><path d="M25 124 Q18 168 30 195" stroke="#eafffa" stroke-width="3" opacity=".48" fill="none" stroke-linecap="round"/></svg>'''
 cairosvg.svg2png(bytestring=drop_svg.encode(),write_to=str(root/"liquid-drop.png"))
+
+# Student-only Noir treatment; the admin build retains its existing artwork.
+if os.environ.get("RAFEEQ_ADMIN_LEGACY") != "1":
+    import colorsys
+    def noir(im, charcoal=False):
+        im=im.convert("RGBA")
+        out=[]
+        for rr,gg,bb,aa in im.getdata():
+            h,s,v=colorsys.rgb_to_hsv(rr/255,gg/255,bb/255)
+            if .40<=h<=.65 and s>.12:
+                lum=.2126*rr+.7152*gg+.0722*bb
+                if charcoal:
+                    v=min(1,max(.06,lum/255*.78))
+                    hue,sat=.12,.08
+                else:
+                    v=min(1,max(.10,lum/255*1.08))
+                    hue,sat=.115,min(.66,s*.78)
+                rr,gg,bb=[round(z*255) for z in colorsys.hsv_to_rgb(hue,sat,v)]
+            out.append((rr,gg,bb,aa))
+        im.putdata(out)
+        return im
+    for n in ["hero","teacher","competition","library","planner","tasks","stats","clock","trophy","flame","brand","launcher","adaptive","button","active-ring","home-filled","duel","liquid-drop"]:
+        f=root/(n+".png")
+        if f.exists():
+            im=noir(Image.open(f),charcoal=n=="launcher")
+            if n=="launcher":im=im.convert("RGB")
+            im.save(f,optimize=True)
+    # Dark silk header with pearl reflection, original transparent artwork stays separate.
+    for n in ["wave","wave-light"]:
+        svg='''<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="290" viewBox="0 0 1080 290"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#101010"/><stop offset=".55" stop-color="#242424"/><stop offset="1" stop-color="#5A5854"/></linearGradient><linearGradient id="rim"><stop stop-color="#6D5529" stop-opacity=".2"/><stop offset=".35" stop-color="#EAD8A3"/><stop offset=".55" stop-color="#FFF9D9"/><stop offset="1" stop-color="#8D7340" stop-opacity=".25"/></linearGradient></defs><path d="M0 0H1080V226Q840 196 540 246Q240 268 0 214Z" fill="url(#bg)"/><path d="M0 214Q240 268 540 246Q840 196 1080 226" fill="none" stroke="url(#rim)" stroke-width="4"/><path d="M0 205Q245 252 540 233Q840 186 1080 217" fill="none" stroke="#FFFFFF" stroke-opacity=".13" stroke-width="2"/></svg>'''
+        cairosvg.svg2png(bytestring=svg.encode(),write_to=str(root/(n+".png")))
+
 # Artwork sheet is actual generated assets on both backgrounds, not a mockup.
 sheet=Image.new("RGB",(960,640),"#ffffff")
 d=ImageDraw.Draw(sheet);d.rectangle((0,320,960,640),fill="#080e12")
