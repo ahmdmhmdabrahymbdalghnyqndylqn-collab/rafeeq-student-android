@@ -1,0 +1,4 @@
+Browser-only source preview; synthetic tasks; no external requests; native Android verification still required.
+TimeoutError: locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByTestId('home-theme-toggle') to be visible
