@@ -209,8 +209,8 @@ def lighting(target,scale,hero_mode=False):
     area('top strip',(-1,1,6),400,2.6,(.80,.96,1))
     d=bpy.data.cameras.new('Camera');c=bpy.data.objects.new('Camera',d);s.collection.objects.link(c)
     c.location=Vector(target)+Vector((3.0,-6.8,3.8) if hero_mode else (2.0,-7,3.0));c.rotation_euler=(Vector(target)-c.location).to_track_quat('-Z','Y').to_euler()
-    d.type='ORTHO';d.ortho_scale=scale;s.camera=c
-for name,fn,target,scale in [('hero',hero,(0,0,1.0),3.75),('teacher',robot,(0,0,1.08),2.9),('competition',lambda:trophy(True),(0,0,.96),3.45),('tasks',clipboard,(0,0,1.06),2.8),('planner',calendar,(0,0,.82),2.75),('stats',graph,(0,0,1.07),3.0),('library',opened_book,(0,0,.36),2.8),('trophy',lambda:trophy(False),(0,0,.95),2.4),('clock',clock,(0,0,1),2.25),('flame',flame,(0,0,.96),2.5)]:
+    d.type='ORTHO';d.ortho_scale=scale*1.22;s.camera=c
+for name,fn,target,scale in [('hero',hero,(0,0,1.0),3.75),('teacher',robot,(0,0,1.08),2.9),('competition',lambda:trophy(True),(0,0,1.08),4.1),('tasks',clipboard,(0,0,1.06),2.8),('planner',calendar,(0,0,.82),2.75),('stats',graph,(0,0,1.07),3.0),('library',opened_book,(0,0,.36),2.8),('trophy',lambda:trophy(False),(0,0,.95),2.4),('clock',clock,(0,0,1),2.25),('flame',flame,(0,0,.96),2.5)]:
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
     teal=mat('Polished turquoise','0CBAB4',.68,.21,.35)
     navy=mat('Satin black navy','101D25',.44,.28,.35)
