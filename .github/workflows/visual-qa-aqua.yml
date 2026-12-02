@@ -5,6 +5,8 @@ on:
     branches: [rafeeq-next-staging]
     paths:
       - '.github/workflows/visual-qa-aqua.yml'
+      - 'mobile/**'
+      - 'qa/scripts/capture-native-aqua.sh'
 
 permissions:
   contents: write
