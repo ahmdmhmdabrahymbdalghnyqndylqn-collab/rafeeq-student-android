@@ -23,6 +23,7 @@ def finish(o,m,bevel=0,smooth=True):
     if m:o.data.materials.append(m)
     if bevel:
         mod=o.modifiers.new('Soft machined edges','BEVEL');mod.width=bevel;mod.segments=4
+        if hasattr(o.data,'use_auto_smooth'):o.data.use_auto_smooth=True
         mod=o.modifiers.new('Weighted surface normals','WEIGHTED_NORMAL')
     if smooth and hasattr(o.data,'polygons'):
         for p in o.data.polygons:p.use_smooth=True
@@ -198,7 +199,7 @@ def flame():
     o.location.y=-.20
 def lighting(target,scale,hero_mode=False):
     s=bpy.context.scene
-    s.render.engine='CYCLES';s.cycles.samples=96;s.cycles.use_denoising=True
+    s.render.engine='CYCLES';s.cycles.samples=128;s.cycles.use_denoising=False
     s.render.resolution_x=720 if hero_mode else 512;s.render.resolution_y=s.render.resolution_x;s.render.resolution_percentage=100
     s.render.film_transparent=True;s.render.image_settings.file_format='PNG';s.render.image_settings.color_mode='RGBA'
     s.world.color=(.22,.22,.22);s.view_settings.view_transform='Standard';s.view_settings.exposure=-.25
