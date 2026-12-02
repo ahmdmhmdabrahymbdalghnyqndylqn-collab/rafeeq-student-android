@@ -27,6 +27,7 @@ jobs:
     # Define the two repository variables before a production build to enable
     # Supabase Auth, profiles, library events and live competition.
     env:
+      EXPO_PUBLIC_RAFEEQ_EXPO_PROJECT_ID: ${{ vars.RAFEEQ_EXPO_PROJECT_ID }}
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.RAFEEQ_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.RAFEEQ_SUPABASE_PUBLISHABLE_KEY }}
     steps:
