@@ -1,0 +1,11 @@
+Browser-only source preview; synthetic tasks; no external requests; native Android verification still required.
+390 console: BackHandler is not supported on web and should not be used.
+390 console: Failed to load resource: net::ERR_FAILED
+390 console: Failed to load resource: net::ERR_FAILED
+390 console: Failed to load resource: net::ERR_FAILED
+390 console: BackHandler is not supported on web and should not be used.
+360 console: BackHandler is not supported on web and should not be used.
+360 console: Failed to load resource: net::ERR_FAILED
+360 console: Failed to load resource: net::ERR_FAILED
+360 console: Failed to load resource: net::ERR_FAILED
+360 console: BackHandler is not supported on web and should not be used.
