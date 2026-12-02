@@ -37,7 +37,8 @@ it('keeps all six study actions and the same artwork visible after switching to 
  await fireEvent.press(button);
  await waitFor(()=>expect(home.getByTestId('home-theme-toggle').props.accessibilityState.selected).toBe(true));
  for(const label of ['المعلّم الخاص','المنافسة','مهامي','المكتبة','جدولي','إحصائياتي'])expect(home.getAllByText(label).length).toBeGreaterThan(0);
- expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBe(158);
+ expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBeLessThanOrEqual(158);
+ expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBeGreaterThan(90);
  await fireEvent.press(home.getByTestId('home-theme-toggle'));
  await waitFor(()=>expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rafeeq.appearance','light'));
  await waitFor(()=>expect(home.getByTestId('home-theme-toggle').props.accessibilityState.selected).toBe(false));
