@@ -62,7 +62,7 @@ export default function StudentTabsLayout() {
       tabBar={props=><LiquidTabs {...props} entries={routes}/>}
       screenOptions={{
         headerShown: false,
-        sceneStyle:{backgroundColor:dark?'#0C171D':'#FFFFFF'},
+        sceneStyle:{backgroundColor:dark?'#171717':'#FFFFFF'},
         tabBarStyle: bar,
         tabBarBackground: () => <Material dark radius={27} />,
         tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:1},
