@@ -1,0 +1,39 @@
+Browser-only source preview; synthetic tasks; no external requests; native Android verification still required.
+390 console: BackHandler is not supported on web and should not be used.
+390 console: Failed to load resource: net::ERR_FAILED
+390 console: Failed to load resource: net::ERR_FAILED
+390 console: Failed to load resource: net::ERR_FAILED
+390 console: BackHandler is not supported on web and should not be used.
+Failed empty preview URL: http://127.0.0.1:4173/
+Visible page: ☾︎
+رفيق
+Rafeeq
+A
+⋮
+مرحبًا، Ahmed
+استمر في رحلتك نحو التميز
+0%
+مستوى الإنجاز
+0
+مهام مكتملة
+0m
+وقت الدراسة
+0
+أيام متتالية
+جدولي اليوم
+عرض الكل ‹
+أضف أول موعد دراسي لهذا اليوم ‹
+خدمات الدراسة
+المعلّم الخاص
+المنافسة
+مهامي
+المكتبة
+جدولي
+إحصائياتي
+المعلم
+الخاص
+المنافسة
+الرئيسية
+المكتبة
+جدولي
+Error: Service schedule is clipped in 390 light empty home
