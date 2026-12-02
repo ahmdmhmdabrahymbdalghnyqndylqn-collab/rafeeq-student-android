@@ -1,22 +1,9 @@
+import {Text, TextInput} from '../../components/Typography';
 import {useLocalSearchParams} from 'expo-router';
 import {notifyCompetitionMessage} from '../../lib/competition-push';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  AppState,
-  Alert,
-  Image,
-  Modal,
-  Keyboard,
-  type ScrollViewInstance,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import {ActivityIndicator, AppState, Alert, Image, Modal, Keyboard, type ScrollViewInstance, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import {CompetitorChat} from '../../components/CompetitorChat';
 import { KeyboardFrame } from '../../components/KeyboardFrame';

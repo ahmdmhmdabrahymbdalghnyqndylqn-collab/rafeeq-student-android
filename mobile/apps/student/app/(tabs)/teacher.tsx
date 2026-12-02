@@ -1,3 +1,4 @@
+import {Text, TextInput} from '../../components/Typography';
 import {trackUsage} from '../../lib/usage';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,21 +13,7 @@ import {
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  BackHandler,
-  Image,
-  Keyboard,
-  Platform,
-  useWindowDimensions,
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import {ActivityIndicator, BackHandler, Image, Keyboard, Platform, useWindowDimensions, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View} from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import {InteractiveExam} from '../../components/InteractiveExam';
 import {parseQuiz,isQuizRequest,type QuizQuestion} from '../../lib/interactive-exam';

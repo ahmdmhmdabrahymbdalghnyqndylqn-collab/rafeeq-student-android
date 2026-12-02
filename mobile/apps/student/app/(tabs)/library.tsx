@@ -1,6 +1,7 @@
+import {Text, TextInput} from '../../components/Typography';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import { GlassPanel, AppSurface, palette } from '../../components/AppSurface';
 import { type LibraryBook, fetchLibraryCatalog, formatMegabytes } from '../../lib/library';
 import { artwork,TitleBar,Pill,JewelButton } from '../../components/Premium';

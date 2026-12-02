@@ -1,7 +1,8 @@
+import {Text, TextInput} from '../../components/Typography';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Image, type ScrollViewInstance, Keyboard } from 'react-native';
+import {ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, View, Image, type ScrollViewInstance, Keyboard} from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { KeyboardFrame } from '../../components/KeyboardFrame';
 import { artwork,TitleBar,JewelButton,Pill } from '../../components/Premium';
