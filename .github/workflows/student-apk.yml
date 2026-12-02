@@ -199,9 +199,10 @@ jobs:
             gh release create apk-3 release/Rafeeq.apk --title "Rafeeq Android APK" --notes "Latest tested Android build." --repo "$GITHUB_REPOSITORY"
           fi
 
+  # New releases require a separate, explicit visual review before publication.
   publish-aqua-redesign:
-    name: Publish versioned Aqua redesign APKs
-    if: github.ref == 'refs/heads/rafeeq-next-staging'
+    name: Publish versioned Aqua redesign APKs (manual visual approval required)
+    if: github.ref == 'refs/heads/rafeeq-next-staging' && vars.RAFEEQ_VISUAL_APPROVED_SHA == github.sha
     needs: [build-android, build-admin]
     runs-on: ubuntu-24.04
     permissions:
