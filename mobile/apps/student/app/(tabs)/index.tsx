@@ -50,7 +50,7 @@ export default function HomeScreen() {
   const pageGap=(narrow?3:4+3*breathingRoom+2*room)*scale;
   const tileHeight=narrow?53:Math.max(58,Math.round((73+8*room+breathingRoom*(10+8*room))*scale)),tileArtHeight=narrow?26:Math.max(29,Math.round((41+6*room+breathingRoom*(6+5*room))*scale));
   const compact=width<320||height<640;
-  const heroHeight=narrow?56:Math.max(56,Math.round((compact?83:116+14*room+breathingRoom*(25+14*room))*scale));
+  const heroHeight=narrow?56:Math.min(158,Math.max(56,Math.round((compact?83:116+14*room+breathingRoom*(25+14*room))*scale)));
   const homeGlass=dark?{backgroundColor:'#102329',borderColor:'#2D5056',borderTopColor:'#42636A',borderBottomColor:'#1A3B41',shadowColor:'#0FC5C0',shadowOpacity:.14,shadowRadius:9}:{backgroundColor:'#FFFFFF',borderColor:'#DFEAEB',borderTopColor:'#F5FCFC',borderBottomColor:'#C9DEDF',shadowColor:'#346A72',shadowOpacity:.13,shadowRadius:8};
   const scheduleGlass=dark?{...homeGlass,backgroundColor:'#13292F',borderTopColor:'#4C6B70',shadowOpacity:.19}:homeGlass;
   const controls=dark?{backgroundColor:'#10252B',borderColor:'#356269'}:{backgroundColor:'#EFFBFC',borderColor:'#B7DBE0'};const headInk=dark?'#F2FFFF':'#0C3138';
