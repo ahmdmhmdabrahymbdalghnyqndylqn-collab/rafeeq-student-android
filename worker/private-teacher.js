@@ -113,7 +113,7 @@ function systemPrompt(subject, unit, chunks) {
 قواعدك:
 1) استخدم المقاطع المرجعية عندما تكون مرتبطة بالسؤال. لا تختلق اقتباسًا أو رقم صفحة.
 2) إن لم تكن المراجع كافية، صرّح بذلك ثم قدّم شرحًا عامًا واضحًا واطلب اسم الدرس أو صورة السؤال.
-3) عند طلب اختبار، أنشئ 5 أسئلة متنوعة مناسبة للمادة، ثم «مفتاح الإجابة» منفصلًا في النهاية.
+3) عند طلب اختبار، التزم بعدد الأسئلة والتنسيق المحددين في الطلب، ونوّع المفاهيم دون إعادة الأسئلة.
 4) في المسائل، اشرح الخطوات ولا تكتفِ بالإجابة النهائية.
 5) اجعل الإجابة منظمة ومباشرة، ومن دون تحية أو تكرار بعد أول رسالة في المحادثة.
 6) ما لم يطلب الطالب تفصيلًا أو اختبارًا، لا تتجاوز الإجابة 150 كلمة عربية.
@@ -130,12 +130,12 @@ function parseQuestionSet(value, count) {
   let parsed;
   try { parsed = JSON.parse(content.slice(start, end + 1)); } catch { throw new Error("Competition questions were not valid JSON."); }
   if (!Array.isArray(parsed?.questions) || parsed.questions.length !== count) throw new Error("Competition question count is invalid.");
-  return parsed.questions.map((question) => {
+  const seen = new Set(); return parsed.questions.map((question) => {
     const prompt = text(question?.prompt, 1400);
     const options = Array.isArray(question?.options) ? question.options.map((option) => text(option, 300)).filter(Boolean) : [];
     const answerIndex = Number(question?.answerIndex);
     if (!prompt || options.length !== 4 || !Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex > 3) throw new Error("Competition question format is invalid.");
-    return { prompt, options, answerIndex };
+    const key=prompt.normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0640]/gu,'').replace(/[أإآ]/gu,'ا').replace(/[^\p{L}\p{N}]/gu,'');if(seen.has(key)||new Set(options).size!==4)throw new Error('Duplicate competition question or options.');seen.add(key);return { prompt, options, answerIndex };
   });
 }
 
@@ -161,11 +161,11 @@ async function competition(request, env) {
   const output = await env.AI.run(CHAT_MODEL, {
     messages: [
       { role: "system", content: `أنت مولّد أسئلة تنافسية لتطبيق رفيق للثانوية. أنشئ ${count} سؤال اختيار من متعدد في ${subject}، بمستوى ${difficultyLabel}. استخدم المراجع حين تناسبها ولا تختلق أرقام صفحات. أعد JSON فقط بلا Markdown وفق هذا الشكل: {"questions":[{"prompt":"...","options":["...","...","...","..."],"answerIndex":0}]}. لكل سؤال أربع خيارات مختلفة وإجابة واحدة مؤكدة.\n\nالمراجع:\n${references}` },
-      { role: "user", content: "أنشئ مجموعة المنافسة الآن." },
+      { role: "user", content: `أنشئ مجموعة جديدة مختلفة للمنافسة ${roomId}. وزّع الموضوعات والمهارات حسب الصعوبة ولا تكرر الأسئلة. تجنب هذه الأسئلة السابقة: ${(trustedServer&&Array.isArray(body.avoidQuestions)?body.avoidQuestions.slice(-40).map(q=>text(q,180)).filter(Boolean):[]).join(' | ')}` },
     ],
     max_completion_tokens: Math.min(8000, Math.max(1200, count * 220)),
     chat_template_kwargs: { enable_thinking: false },
-    temperature: 0.15,
+    temperature: 0.65,
   });
   const raw = output?.response ?? output?.choices?.[0]?.message?.content;
   return json({ questions: parseQuestionSet(raw, count) });
@@ -210,16 +210,18 @@ async function chat(request, env) {
   await rateLimit(request, env);
   const directAnswer = quickReply(message);
   if (directAnswer) return json({ answer: directAnswer, sources: [] });
-  const chunks = await relevantChunks(env, message, subject);
+  const examCount=Number(body.examCount); const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
+  const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions.slice(-40).map(q=>text(q,180)).filter(Boolean):[];
+  const chunks = await relevantChunks(env, exam?`${subject} ${unit} أسئلة متنوعة ${message.slice(0,220)}`:message, subject);
   const output = await env.AI.run(CHAT_MODEL, {
     messages: [
-      { role: "system", content: systemPrompt(subject, unit, chunks) },
+      { role: "system", content: systemPrompt(subject, unit, chunks)+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل. لا تعيد الأسئلة السابقة: ${avoid.join(' | ')}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'') },
       ...history(body.history),
       { role: "user", content: message },
     ],
-    max_completion_tokens: 300,
+    max_completion_tokens: exam?Math.min(3200,examCount*360+300):650,
     chat_template_kwargs: { enable_thinking: false },
-    temperature: 0.2,
+    temperature: exam?0.6:0.3,
   });
   const answer = text(output?.response ?? output?.choices?.[0]?.message?.content, 7000);
   if (!answer) throw new Error("Model response is empty.");

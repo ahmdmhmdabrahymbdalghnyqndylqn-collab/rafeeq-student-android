@@ -16,7 +16,7 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, type Comp
 import {ActivityIndicator, BackHandler, Image, Keyboard, Platform, useWindowDimensions, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View} from 'react-native';
 import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import {InteractiveExam} from '../../components/InteractiveExam';
-import {parseQuiz,isQuizRequest,type QuizQuestion} from '../../lib/interactive-exam';
+import {parseQuiz,isQuizRequest,freshQuizQuestions,type QuizQuestion} from '../../lib/interactive-exam';
 import { artwork,TitleBar } from '../../components/Premium';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { useLocale } from '../../lib/locale';
@@ -258,28 +258,28 @@ function TeacherContent() {
 
       const interactive=isQuizRequest(question);
       const count = requestedExamCount(question, groups > 1 ? groups * 3 : interactive?3:0);
-      const quizQuestions:QuizQuestion[]=[];
+      const quizQuestions:QuizQuestion[]=[];const pastQuestions=messages.flatMap(m=>m.quiz??[]).slice(-100);
       const longExam = count > 5;
       const pairs: ExamPair[] = [];
       const collectedSources: Source[] = [];
       const examId = makeId();
-      const attempts = interactive?Math.min(30,Math.ceil(count/3)+3):longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
+      const attempts = interactive?Math.min(30,Math.ceil(count/5)+4):longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
       try {
         for (let group = 0; group < attempts && (interactive?quizQuestions.length<count:!longExam || pairs.length < count); group++) {
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
           try {
-            const wanted = Math.min(3, count - (interactive?quizQuestions.length:pairs.length));
-            const rawPrompt=interactive?(locale==='ar'?'أنشئ '+wanted+' أسئلة اختيار من متعدد. لكل سؤال أربعة خيارات أ) ب) ج) د) في أسطر منفصلة، سؤال: ثم الإجابة الصحيحة: حرف الخيار فقط ثم الشرح:. لا تكرر: ':'Generate '+wanted+' multiple choice questions with four options A) B) C) D), Question: and Answer: correct letter, Explanation:. Avoid: ')+quizQuestions.slice(-6).map(q=>q.prompt.slice(0,55)).join(' | ')+'\n'+question.slice(0,300):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
+            const wanted = Math.min(interactive?5:3, count - (interactive?quizQuestions.length:pairs.length));
+            const rawPrompt=interactive?(locale==='ar'?'أنشئ '+wanted+' أسئلة اختيار من متعدد. لكل سؤال أربعة خيارات أ) ب) ج) د) في أسطر منفصلة، سؤال: ثم الإجابة الصحيحة: حرف الخيار فقط ثم الشرح:. لا تكرر: ':'Generate '+wanted+' multiple choice questions with four options A) B) C) D), Question: and Answer: correct letter, Explanation:. Avoid: ')+[...pastQuestions.slice(-6),...quizQuestions.slice(-8)].map(q=>q.prompt.slice(0,65)).join(' | ')+'\n'+question.slice(0,300):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
             const prompt=teacherPrompt(rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
-            if(longExam) setExamProgress(pairs.length + ' / ' + count);
+            if(longExam) setExamProgress((interactive?quizQuestions.length:pairs.length) + ' / ' + count);
             const response = await fetch(`${TEACHER_API_URL}/chat`, {
               method: 'POST',
               headers: {
                 'content-type': 'application/json',
                 Authorization: 'Bearer ' + (session?.access_token ?? ''),
               },
-              body: JSON.stringify({ message: prompt, subject, unit: unit.trim(), history, locale }),
+              body: JSON.stringify({ message: prompt, subject, unit: unit.trim(), history: interactive?[]:history, locale, ...(interactive?{examCount:wanted,examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
@@ -318,7 +318,7 @@ function TeacherContent() {
                   ]
                 : [],
             );
-            if(interactive){const fresh=parseQuiz(answer).filter(q=>!quizQuestions.some(old=>old.prompt===q.prompt)).slice(0,wanted);quizQuestions.push(...fresh);setExamProgress(quizQuestions.length+' / '+count);} else if(longExam) {
+            if(interactive){const fresh=freshQuizQuestions([...pastQuestions,...quizQuestions],parseQuiz(answer),wanted);quizQuestions.push(...fresh);setExamProgress(quizQuestions.length+' / '+count);} else if(longExam) {
               const fresh=uniquePairs(pairs, examPairs(answer)).slice(0,wanted);
               pairs.push(...fresh);
               collectedSources.push(...sources);
@@ -335,18 +335,18 @@ function TeacherContent() {
             clearTimeout(timeout);
           }
         }
-        if(interactive){if(!quizQuestions.length)throw Error('No validated quiz questions');setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان تفاعلي جاهز':'Interactive exam ready',quiz:quizQuestions}]);if(quizQuestions.length<count)setError(locale==='ar'?'تم تجهيز '+quizQuestions.length+' من '+count+' سؤالًا.':'Prepared '+quizQuestions.length+' of '+count+' questions.');}
+        if(interactive){if(quizQuestions.length!==count)throw Error('Incomplete validated quiz');setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان تفاعلي جاهز':'Interactive exam ready',quiz:quizQuestions}]);if(quizQuestions.length<count)setError(locale==='ar'?'تم تجهيز '+quizQuestions.length+' من '+count+' سؤالًا.':'Prepared '+quizQuestions.length+' of '+count+' questions.');}
         if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
         void trackUsage('teacher_error');
-        setError((longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
+        setError((interactive&&quizQuestions.length<count?(locale==='ar'?'لم يكتمل الامتحان ('+quizQuestions.length+' من '+count+'). أعد المحاولة. ':'Exam incomplete ('+quizQuestions.length+' of '+count+'). Please retry. '):'')+(longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
         setExamProgress('');
         setThinking(false);
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
       }
     },
-    [historyKey, loaded, history, input, locale, subject, thinking, unit, session?.access_token],
+    [historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session?.access_token],
   );
 
   const exportAnswer = useCallback(async () => {

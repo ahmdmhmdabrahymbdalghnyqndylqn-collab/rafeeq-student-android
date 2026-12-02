@@ -99,6 +99,11 @@ Deno.serve(async (request) => {
       if(claimed.unit_label)subject += ' — الوحدة: '+claimed.unit_label+' — '+(claimed.lesson_label==='*'?'جميع دروس الوحدة':'الدرس: '+claimed.lesson_label);
     }
     if(!claimed.subject_id){const {data:shared,error:sharedError}=await admin.rpc('competition_shared_subject_names',{requested_room_id:roomId});if(sharedError||!shared?.length)throw new Error('Shared curriculum unavailable');subject='المواد المشتركة فقط: '+shared.map((s:{name_ar:string})=>s.name_ar).join('، ');}
+    const {data:participants,error:participantError}=await admin.from('competition_players').select('user_id').eq('room_id',roomId);if(participantError)throw participantError;
+    const ids=(participants??[]).map(p=>p.user_id);let avoidQuestions:string[]=[];
+    if(ids.length){const {data:prior,error:priorError}=await admin.from('competition_players').select('room_id').in('user_id',ids).neq('room_id',roomId).limit(100);if(priorError)throw priorError;const roomIds=[...new Set((prior??[]).map(p=>p.room_id))];if(roomIds.length){const {data:recent,error:recentError}=await admin.from('competition_rooms').select('id').in('id',roomIds).eq('difficulty',claimed.difficulty).order('finished_at',{ascending:false,nullsFirst:false}).limit(8);if(recentError)throw recentError;const recentIds=(recent??[]).map(r=>r.id);if(recentIds.length){const {data:past,error:pastError}=await admin.from('competition_questions').select('prompt').in('room_id',recentIds).limit(100);if(pastError)throw pastError;avoidQuestions=(past??[]).map(q=>q.prompt);}}}
+    const normalize=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0640]/gu,'').replace(/[أإآ]/gu,'ا').replace(/[^\p{L}\p{N}]/gu,'');
+    const priorKeys=new Set(avoidQuestions.map(normalize));
     const generator = await fetch(generatorUrl, {
       method: 'POST',
       headers: {
@@ -111,7 +116,7 @@ Deno.serve(async (request) => {
         subject,
         unit:claimed.unit_label,lesson:claimed.lesson_label,
         difficulty: claimed.difficulty,
-        questionCount: claimed.max_questions,
+        questionCount: claimed.max_questions,avoidQuestions:avoidQuestions.slice(0,40),
       }),
     });
     const generated: unknown = await generator.json().catch(() => null);
@@ -123,6 +128,7 @@ Deno.serve(async (request) => {
         : [];
     if (!generator.ok || questions.length !== claimed.max_questions)
       throw new Error('Question generator returned an invalid result.');
+    const keys=questions.map(q=>normalize(typeof q?.prompt==='string'?q.prompt:''));if(keys.some(k=>!k||priorKeys.has(k))||new Set(keys).size!==keys.length)throw new Error('Repeated competition questions');
     const prepared = await Promise.all(
       questions.map(async (question, index) => {
         const id = crypto.randomUUID();

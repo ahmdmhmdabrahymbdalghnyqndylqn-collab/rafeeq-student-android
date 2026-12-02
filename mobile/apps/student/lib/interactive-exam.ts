@@ -9,6 +9,8 @@ export function parseQuiz(raw:string):QuizQuestion[]{
  return [{prompt:prompt.join(' '),options,correct,explanation:pair.answer.replace(/^.*?(?:\n|$)/u,'').trim()}];
  });
 }
+export function quizQuestionKey(v:string){return v.normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0640]/gu,'').replace(/[أإآ]/gu,'ا').replace(/[^\p{L}\p{N}]/gu,'');}
+export function freshQuizQuestions(previous:QuizQuestion[],incoming:QuizQuestion[],limit:number){const seen=new Set(previous.map(q=>quizQuestionKey(q.prompt)));return incoming.filter(q=>{const k=quizQuestionKey(q.prompt);if(!k||seen.has(k))return false;seen.add(k);return true;}).slice(0,limit);}
 function norm(v:string){return ({أ:'A',إ:'A',ا:'A',آ:'A',ب:'B',ج:'C',د:'D'} as Record<string,string>)[v]??v.toUpperCase();}
 export function quizReport(questions:QuizQuestion[],answers:Record<number,number>,ar:boolean){
  const score=questions.filter((q,i)=>answers[i]===q.correct).length;

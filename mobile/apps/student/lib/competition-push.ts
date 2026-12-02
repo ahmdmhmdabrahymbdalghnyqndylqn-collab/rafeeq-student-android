@@ -17,7 +17,7 @@ export async function clearCompetitionPush(){
 }
 export function notifyCompetitionMessage(messageId:string){
  if(!supabase)return;
- void supabase.functions.invoke('competition-chat-push',{body:{messageId}}).catch(()=>undefined);
+ const client=supabase;void (async()=>{for(let attempt=0;attempt<3;attempt++){try{const {error}=await client.functions.invoke('competition-chat-push',{body:{messageId}});if(!error)return;}catch{/* Retry transient failures without resending the saved chat message. */}if(attempt<2)await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));}})();
 }
 export function useCompetitionPush(userId?:string){
  useEffect(()=>{
