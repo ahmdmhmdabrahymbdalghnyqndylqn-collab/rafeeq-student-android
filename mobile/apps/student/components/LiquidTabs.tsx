@@ -1,11 +1,12 @@
 import {useCallback,useEffect,useRef,useState,type ComponentProps} from 'react';
 import {Animated,Image,Keyboard,PanResponder,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
 import {Tabs,router,type Href} from 'expo-router';
+import {useAppearance} from '../lib/appearance';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 type TabProps=Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 type Entry=readonly [string,string,ImageSourcePropType];
 export function LiquidTabs({state,entries}:TabProps&{entries:readonly Entry[]}){
- const {bottom}=useSafeAreaInsets();
+ const {bottom}=useSafeAreaInsets();const {dark}=useAppearance();
  const [width,setWidth]=useState(0),[hidden,setHidden]=useState(false);
  const selected=Math.max(0,entries.findIndex(e=>e[0]===state.routes[state.index]?.name));
  const cell=width/entries.length;
@@ -29,10 +30,10 @@ export function LiquidTabs({state,entries}:TabProps&{entries:readonly Entry[]}){
  const setup=setTimeout(()=>setGesture(responder),0);return()=>clearTimeout(setup);
  },[move,settle,position,stretch,squash]);
  if(hidden)return null;
- return <View style={[s.safe,{paddingBottom:Math.max(5,bottom)}]}><View style={s.bar} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...gesture?.panHandlers}>
- <View pointerEvents="none" style={s.gloss}/>
- {cell>0&&<Animated.View pointerEvents="none" style={[s.drop,{width:cell-6,transform:[{translateX:position},{scaleX:stretch},{scaleY:squash}]}]}><View style={s.reflection}/><View style={s.rim}/><View style={s.glassCenter}/></Animated.View>}
- {entries.map(([name,label,icon],i)=><Pressable key={name} style={s.item} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:i===selected}} onPress={()=>move(i)}><Image source={icon} style={[s.icon,{tintColor:i===selected?'#68FFF2':'#E4EFF2'}]}/><Text numberOfLines={1} style={[s.label,i===selected&&s.selected]}>{label}</Text></Pressable>)}
+ return <View testID="liquid-tab-bar" style={[s.safe,{backgroundColor:dark?'#070D10':'#FFFFFF',paddingBottom:Math.max(5,bottom)}]}><View style={[s.bar,{backgroundColor:dark?'#0D191D':'#FFFFFF',borderColor:dark?'#27454B':'#DCE8E9'}]} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...gesture?.panHandlers}>
+ <View pointerEvents="none" style={[s.gloss,{backgroundColor:dark?'#FFFFFF08':'#EAF7F833'}]}/>
+ {cell>0&&<Animated.View pointerEvents="none" testID="elastic-drop" style={[s.drop,{width:cell-6,transform:[{translateX:position},{scaleX:stretch},{scaleY:squash}]}]}><View style={s.reflection}/><View style={s.rim}/><View style={s.glassCenter}/></Animated.View>}
+ {entries.map(([name,label,icon],i)=><Pressable key={name} style={s.item} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:i===selected}} onPress={()=>move(i)}><Image source={icon} style={[s.icon,{tintColor:i===selected?'#FFFFFF':dark?'#D7F1F1':'#12323A'}]}/><Text numberOfLines={1} style={[s.label,{color:dark?'#D7F1F1':'#12323A'},i===selected&&s.selected]}>{label}</Text></Pressable>)}
  </View></View>;
 }
-const s=StyleSheet.create({safe:{backgroundColor:'#081318',paddingHorizontal:0,paddingTop:4},bar:{height:70,borderRadius:32,backgroundColor:'#0B1920',borderWidth:1,borderColor:'#31535D',flexDirection:'row',direction:'ltr',overflow:'hidden'},gloss:{position:'absolute',left:5,right:5,top:2,height:18,borderRadius:22,backgroundColor:'#FFFFFF0B'},drop:{position:'absolute',left:3,top:1,bottom:1,borderRadius:34,backgroundColor:'#05B9C04D',borderColor:'#65FFF5',borderWidth:1.5,overflow:'hidden'},reflection:{position:'absolute',top:1,left:5,right:5,height:15,borderRadius:17,backgroundColor:'#B0FFF96B'},rim:{position:'absolute',left:3,right:3,bottom:1,height:7,borderRadius:15,backgroundColor:'#02E4D98F'},glassCenter:{position:'absolute',left:5,right:5,top:16,bottom:10,borderRadius:25,backgroundColor:'#0AC9C329'},item:{flex:1,alignItems:'center',justifyContent:'center',gap:3},icon:{width:26,height:26,resizeMode:'contain'},label:{color:'#C2C4C9',fontSize:10,fontWeight:'600'},selected:{color:'#68FFF2',fontWeight:'800'}});
+const s=StyleSheet.create({safe:{backgroundColor:'#081318',paddingHorizontal:7,paddingTop:4},bar:{height:62,borderRadius:28,backgroundColor:'#0B1920',borderWidth:1,borderColor:'#31535D',flexDirection:'row',direction:'ltr',overflow:'hidden'},gloss:{position:'absolute',left:5,right:5,top:2,height:18,borderRadius:22,backgroundColor:'#FFFFFF0B'},drop:{position:'absolute',left:3,top:1,bottom:1,borderRadius:27,backgroundColor:'#009F9D',borderColor:'#60F8EA',borderWidth:1.5,overflow:'hidden'},reflection:{position:'absolute',top:1,left:5,right:5,height:15,borderRadius:17,backgroundColor:'#C6FFF67D'},rim:{position:'absolute',left:3,right:3,bottom:1,height:7,borderRadius:15,backgroundColor:'#02E4D98F'},glassCenter:{position:'absolute',left:5,right:5,top:16,bottom:10,borderRadius:25,backgroundColor:'#10D8C75C'},item:{flex:1,alignItems:'center',justifyContent:'center',gap:3},icon:{width:26,height:26,resizeMode:'contain'},label:{color:'#C2C4C9',fontSize:10,fontWeight:'600'},selected:{color:'#FFFFFF',fontWeight:'800'}});

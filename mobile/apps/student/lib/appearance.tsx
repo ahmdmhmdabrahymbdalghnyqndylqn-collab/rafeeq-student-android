@@ -20,9 +20,9 @@ export function nightStyle<T extends ViewStyle|TextStyle|ImageStyle>(style:T):T{
  for(const key of Object.keys(result)){
   const value=result[key];if(!isHex(value))continue;const light=luminance(value);
   if(key==='color'||key==='placeholderTextColor'||key==='tintColor'){
-   if(light<155){const [r,g,b]=[parseInt(value.slice(1,3),16),parseInt(value.slice(3,5),16),parseInt(value.slice(5,7),16)];result[key]=g>r*1.4&&b>r*1.4?'#57E5DF':r>g*1.4?'#FF9696':g>r*1.4?'#79E8AA':light<85?'#F3FCFE':'#A9C4CC';}
-  }else if(key==='backgroundColor'&&light>200){const r=parseInt(value.slice(1,3),16),g=parseInt(value.slice(3,5),16),b=parseInt(value.slice(5,7),16);result[key]=r>g+15?'#43262B':g>r+15&&g>b+10?'#173C30':'#14272F';}
-  else if(key.startsWith('border')&&key.endsWith('Color')&&light>175)result[key]='#2D4A53';
+   if(light<175){const [r,g,b]=[parseInt(value.slice(1,3),16),parseInt(value.slice(3,5),16),parseInt(value.slice(5,7),16)];result[key]=g>r*1.4&&b>r*1.4?'#72EDE4':r>g*1.4?'#FF9696':g>r*1.4?'#79E8AA':light<85?'#F3FCFE':'#C5D4D7';}
+  }else if(key==='backgroundColor'&&light>200){const r=parseInt(value.slice(1,3),16),g=parseInt(value.slice(3,5),16),b=parseInt(value.slice(5,7),16);result[key]=r>g+15?'#43262B':g>r+15&&g>b+10?'#173C30':'#111D21';}
+  else if(key.startsWith('border')&&key.endsWith('Color')&&light>175)result[key]='#31474C';
  }
  return result as T;
 }
