@@ -42,7 +42,9 @@ type Room = {
 type RoomMessage = { id: string; sender_id: string; content: string; created_at: string };
 type Question = { id: string; ordinal: number; prompt: string; options: string[] };
 type Player = { user_id: string; score: number; display_name?:string; country_code?:string };
-function PlayerCard({player,locale,photo}:{player?:Player;locale:'ar'|'en';photo?:string}){return <View style={styles.playerCard}><Material dark radius={22}/>{photo?<Image source={{uri:photo}} style={styles.playerPhoto}/>:<View style={styles.playerPlaceholder}><Text style={styles.playerInitial}>{player?.display_name?.slice(0,1)||'?'}</Text></View>}<Text numberOfLines={1} style={styles.playerName}>{player?.display_name||(locale==='ar'?'بانتظار طالب':'Waiting for student')}</Text><Text style={styles.playerCountry}>{player?.country_code==='EG'?(locale==='ar'?'🇪🇬 مصر':'🇪🇬 Egypt'):player?.country_code==='JO'?(locale==='ar'?'🇯🇴 الأردن':'🇯🇴 Jordan'):''}</Text></View>}
+function PlayerCard({player,locale,photo}:{player?:Player;locale:'ar'|'en';photo?:string}){
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+return <View style={styles.playerCard}><Material dark radius={22}/>{photo?<Image source={{uri:photo}} style={styles.playerPhoto}/>:<View style={styles.playerPlaceholder}><Text style={styles.playerInitial}>{player?.display_name?.slice(0,1)||'?'}</Text></View>}<Text numberOfLines={1} style={styles.playerName}>{player?.display_name||(locale==='ar'?'بانتظار طالب':'Waiting for student')}</Text><Text style={styles.playerCountry}>{player?.country_code==='EG'?(locale==='ar'?'🇪🇬 مصر':'🇪🇬 Egypt'):player?.country_code==='JO'?(locale==='ar'?'🇯🇴 الأردن':'🇯🇴 Jordan'):''}</Text></View>}
 
 function roomFrom(value: unknown): Room | null {
   if (!value || typeof value !== 'object') return null;
@@ -530,8 +532,10 @@ export default function CompetitionScreen() {
 }
 
 function NumberPicker({label,value,onChange,locale,disabled=false,all=false}:{label:string;value:string;onChange:(v:string)=>void;locale:'ar'|'en';disabled?:boolean;all?:boolean}){
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
  const [open,setOpen]=useState(false);const ar=locale==='ar';const choices=[...Array.from({length:12},(_,i)=>String(i+1)),...(all?['*']:[])];const name=(v:string)=>v==='*'?(ar?'جميع دروس الوحدة':'All lessons in unit'):label+' '+v;
- return <View style={{gap:6}}><Text style={styles.label}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={()=>{Keyboard.dismiss();setOpen(true);}} style={[pearlGlass,{padding:13,borderRadius:14,flexDirection:'row',justifyContent:'space-between'},disabled&&styles.disabled]}><Text style={{color:palette.ink,fontWeight:'700'}}>{value?name(value):(ar?'اختر '+label:'Choose '+label)}</Text><Text style={{color:palette.gold}}>⌄</Text></Pressable><Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}><AppSurface><View style={{flex:1,padding:14,gap:10}}><TitleBar title={label} onBack={()=>setOpen(false)}/><ScrollView contentContainerStyle={{gap:8,paddingBottom:24}}>{choices.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:value===v}} style={[pearlGlass,{padding:15,borderRadius:14},value===v&&{borderColor:palette.gold,backgroundColor:'#FFF1CB'}]} onPress={()=>{onChange(v);setOpen(false);}}><Text style={{fontSize:16,fontWeight:'700',color:palette.ink}}>{value===v?'✓  ':''}{name(v)}</Text></Pressable>)}</ScrollView></View></AppSurface></Modal></View>;
+ return <View style={{gap:6}}><Text style={styles.label}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={()=>{Keyboard.dismiss();setOpen(true);}} style={[pearlGlass,{padding:13,borderRadius:14,flexDirection:'row',justifyContent:'space-between'},disabled&&styles.disabled]}><Text style={{color:palette.ink,fontWeight:'700'}}>{value?name(value):(ar?'اختر '+label:'Choose '+label)}</Text><Text style={{color:palette.gold}}>⌄</Text></Pressable><Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}><AppSurface><View style={{flex:1,padding:14,gap:10}}><TitleBar title={label} onBack={()=>setOpen(false)}/><ScrollView contentContainerStyle={{gap:8,paddingBottom:24}}>{choices.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:value===v}} style={[pearlGlass,{padding:15,borderRadius:14},value===v&&{borderColor:palette.gold,backgroundColor:'#D7F7F4'}]} onPress={()=>{onChange(v);setOpen(false);}}><Text style={{fontSize:16,fontWeight:'700',color:palette.ink}}>{value===v?'✓  ':''}{name(v)}</Text></Pressable>)}</ScrollView></View></AppSurface></Modal></View>;
 }
 
 function MatchSetup({
@@ -567,6 +571,8 @@ function MatchSetup({
   subjects: Subject[];
   onStart: () => void;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   return (
     <>
@@ -697,6 +703,8 @@ function CompetitionRoom({
   submittingQuestion: string;
   userId: string;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const canChat = room.status === 'active' || room.status === 'finished';
   const [chatOpen,setChatOpen]=useState(false);
@@ -764,7 +772,7 @@ function CompetitionRoom({
           <Score label={locale === 'ar' ? 'المنافس' : 'Opponent'} value={opponent?.score ?? 0} />
         </GlassPanel>
       ) : null}
-      {questions.length>0&&room.status==='active'&&<GlassPanel style={{padding:12,borderRadius:15,gap:8}}><Text style={{color:palette.ink,fontWeight:'800',textAlign}}>{locale==='ar'?'الإجابات المحفوظة':'Saved answers'} {Object.keys(answers).length} / {room.max_questions}</Text><View style={{height:8,backgroundColor:'#EEEEEE',borderRadius:5,overflow:'hidden'}}><View style={{height:8,width:Math.min(100,Object.keys(answers).length/Math.max(1,room.max_questions)*100)+'%',borderRadius:5,backgroundColor:'#F6C447'}}><Material gold radius={5}/></View></View></GlassPanel>}
+      {questions.length>0&&room.status==='active'&&<GlassPanel style={{padding:12,borderRadius:15,gap:8}}><Text style={{color:palette.ink,fontWeight:'800',textAlign}}>{locale==='ar'?'الإجابات المحفوظة':'Saved answers'} {Object.keys(answers).length} / {room.max_questions}</Text><View style={{height:8,backgroundColor:'#EEEEEE',borderRadius:5,overflow:'hidden'}}><View style={{height:8,width:Math.min(100,Object.keys(answers).length/Math.max(1,room.max_questions)*100)+'%',borderRadius:5,backgroundColor:'#13DCD7'}}><Material gold radius={5}/></View></View></GlassPanel>}
       {questions.length ? (
         <View style={styles.questionList}>
           {questions.map((question) => (
@@ -790,6 +798,8 @@ function CompetitionRoom({
 }
 type HistoryRow={id:string;status:string;date:string;max:number;score:number;otherScore:number|null;opponent:string;subject:string};
 function CompetitionHistory({visible,close,userId,locale}:{visible:boolean;close:()=>void;userId:string;locale:'ar'|'en'}){
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
  const [rows,setRows]=useState<HistoryRow[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [page,setPage]=useState(0);const [more,setMore]=useState(false);
  const load=useCallback(async()=>{const client=supabase;if(!client||!userId)return;setBusy(true);setError('');try{
  const {data,error:failure}=await client.rpc('my_competition_history',{page_size:20,page_offset:page*20});
@@ -820,6 +830,8 @@ export function QuestionCard({
   question: Question;
   submitting: boolean;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const [draft,setDraft]=useState<number|undefined>();
   const selected=answer===undefined?draft:answer;
@@ -866,6 +878,8 @@ export function QuestionCard({
   );
 }
 function Score({ label, value }: { label: string; value: number }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   return (
     <View style={styles.score}>
       <Text style={styles.scoreValue}>{value}</Text>
@@ -882,6 +896,8 @@ function StatusSurface({
   retry?: () => void;
   title: string;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   const { direction, locale } = useLocale();
   return (
     <AppSurface tabbed>
@@ -910,6 +926,8 @@ function Choice({
   label: string;
   onPress: () => void;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -927,7 +945,7 @@ const baseAppearanceStyles = StyleSheet.create({
  waitingCard:{padding:12,borderRadius:13,backgroundColor:'#FFFFFF',borderColor:'#D6D7DB',borderWidth:1,gap:5},waitingName:{color:'#20242A',fontWeight:'800',fontSize:14},reviewCorrect:{backgroundColor:'#D9F4E1',borderColor:'#39965A'},reviewWrong:{backgroundColor:'#FADDDD',borderColor:'#B74A4A'},
  chatPage:{flex:1,minHeight:0,padding:10,gap:8},chatIdentity:{padding:12,borderRadius:16,gap:3},chatThread:{padding:5,gap:9,direction:'ltr'},chatBubble:{maxWidth:'84%',borderRadius:17,padding:11,gap:4,direction:'ltr'},mine:{alignSelf:'flex-start',backgroundColor:'#1B232E',borderBottomLeftRadius:4},theirs:{alignSelf:'flex-end',backgroundColor:'#F5F5F7',borderWidth:1,borderColor:'#C9CDD4',borderBottomRightRadius:4},chatName:{fontSize:11,fontWeight:'800',color:palette.blue},chatContent:{color:palette.ink,fontSize:15,lineHeight:22},chatTime:{fontSize:10,color:palette.muted,textAlign:'right'},chatComposer:{borderRadius:20,padding:7,flexDirection:'row',alignItems:'flex-end',gap:7,flexShrink:0},historyCard:{padding:15,borderRadius:18,gap:8},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},historyResult:{fontSize:13,fontWeight:'900',color:'#17603D'},historyScore:{fontSize:25,fontWeight:'900',color:palette.navy,textAlign:'center'},
   page: { padding: 14, gap: 12, paddingBottom: 36 },
-  duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr',padding:9,borderRadius:20,backgroundColor:'#141414',overflow:'hidden'},playerCard:{flex:1,alignItems:'center',padding:10,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:'#FFD563',fontSize:30,fontWeight:'900',textShadowColor:'#D49A25',textShadowRadius:9},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
+  duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr',padding:9,borderRadius:20,backgroundColor:'#141414',overflow:'hidden'},playerCard:{flex:1,alignItems:'center',padding:10,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:'#68FFF2',fontSize:30,fontWeight:'900',textShadowColor:'#078A93',textShadowRadius:9},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
   center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' },
   heading: { flexDirection:'row',justifyContent:'space-between',alignItems:'center',...sapphire,borderRadius:22,padding:15 },
   eyebrow: { color: '#E6E7EB', fontSize: 13 },
@@ -941,8 +959,8 @@ const baseAppearanceStyles = StyleSheet.create({
     paddingVertical: 7,
     ...pearlGlass,
   },
-  liveDot: { color: '#BA8732', fontSize: 10 },
-  liveText: { color: '#7A5117', fontWeight: '800', fontSize: 12 },
+  liveDot: { color: '#008C95', fontSize: 10 },
+  liveText: { color: '#07656F', fontWeight: '800', fontSize: 12 },
   intro: {
     color: palette.ink,
     lineHeight: 22,
@@ -961,7 +979,7 @@ const baseAppearanceStyles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  choiceActive: { backgroundColor:'#FFE397', borderColor:'#D5A13A' },
+  choiceActive: { backgroundColor:'#6DF3E9', borderColor:'#008E96' },
   choiceText: { color: palette.ink, fontWeight: '700', fontSize: 13 },
   choiceTextActive: { color: palette.ink },
   start: {
@@ -991,8 +1009,8 @@ const baseAppearanceStyles = StyleSheet.create({
   },
   roomStatusText: { color: palette.ink, flex: 1, lineHeight: 21 },
   statusIcon: { color: palette.blue, fontSize: 20, fontWeight: '900' },
-  generationIssue: { backgroundColor: '#FFF6DF', borderRadius: 12, padding: 11, gap: 7 },
-  generationError: { color: '#8E5A00', lineHeight: 19 },
+  generationIssue: { backgroundColor: '#E1F5F5', borderRadius: 12, padding: 11, gap: 7 },
+  generationError: { color: '#08646D', lineHeight: 19 },
   retryGeneration: { color: palette.blue, fontWeight: '900', textAlign: 'right', fontSize: 12 },
   roomMeta: { color: palette.muted, lineHeight: 20 },
   questionList: { gap: 11 },
@@ -1014,7 +1032,7 @@ const baseAppearanceStyles = StyleSheet.create({
     padding: 11,
     ...pearlGlass,
   },
-  optionSelected: { backgroundColor:'#F8D465', borderColor:'#D8A437' },
+  optionSelected: { backgroundColor:'#72F6EB', borderColor:'#00A8AC' },
   optionText: { color: palette.ink, lineHeight: 19 },
   optionTextSelected: { color: palette.ink, fontWeight: '800' },
   submitted: { color: '#142F7C', fontSize: 12, fontWeight: '800' },
@@ -1062,5 +1080,3 @@ const baseAppearanceStyles = StyleSheet.create({
 });
 
 
-// Shared helper components retain their original styles until individually themed.
-const styles=baseAppearanceStyles;
