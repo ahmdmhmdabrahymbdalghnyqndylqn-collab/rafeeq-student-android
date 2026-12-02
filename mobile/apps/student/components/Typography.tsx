@@ -11,13 +11,13 @@ function comfort(style:Readonly<Partial<TextStyle>>|null|undefined):TextStyle{
   if(weight==='bold')return {fontWeight:'700'};
   return {};
 }
-export type Text=ComponentRef<typeof NativeText>;
-export const Text=forwardRef<Text,TextProps>(function ReadableText({style,...props},ref){
+type NativeTextRef=ComponentRef<typeof NativeText>;
+export const Text=forwardRef<NativeTextRef,TextProps>(function ReadableText({style,...props},ref){
   const flattened=StyleSheet.flatten(style);
   return <NativeText {...props} ref={ref} style={[base,style,comfort(flattened)]}/>;
 });
-export type TextInput=ComponentRef<typeof NativeTextInput>;
-export const TextInput=forwardRef<TextInput,TextInputProps>(function ReadableInput({style,...props},ref){
+type NativeInputRef=ComponentRef<typeof NativeTextInput>;
+export const TextInput=forwardRef<NativeInputRef,TextInputProps>(function ReadableInput({style,...props},ref){
   const flattened=StyleSheet.flatten(style);
   return <NativeTextInput {...props} ref={ref} style={[base,style,comfort(flattened)]}/>;
 });
