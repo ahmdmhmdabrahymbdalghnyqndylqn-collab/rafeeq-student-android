@@ -3,7 +3,7 @@ name: Build Rafeeq Student APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, rafeeq-next-staging]
     paths:
       - 'mobile/**'
       - '.github/workflows/student-apk.yml'
@@ -137,11 +137,58 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate matching admin launcher artwork
+        run: |
+          python -m pip install Pillow==11.3.0
+          python scripts/generate-aqua-assets.py
+          cp apps/student/assets/aqua/launcher.png apps/admin/rafeeq-admin-icon.png
+          cp apps/student/assets/aqua/adaptive.png apps/admin/rafeeq-admin-adaptive.png
       - run: pnpm --filter @rafeeq/admin typecheck
       - run: pnpm --filter @rafeeq/admin lint
       - run: pnpm --filter @rafeeq/admin exec expo prebuild --platform android --no-install
       - run: ./gradlew :app:assembleRelease --no-daemon
         working-directory: mobile/apps/admin/android
+      - name: Install and launch admin on Android Emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            adb install -r "$GITHUB_WORKSPACE/mobile/apps/admin/android/app/build/outputs/apk/release/app-release.apk"
+            adb shell monkey -p com.rafeeq.admin -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof com.rafeeq.admin | grep -Eq '^[0-9]+
+          path: mobile/apps/admin/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  publish-apk:
+    if: github.ref == 'refs/heads/main'
+    name: Publish installable APK
+    needs: build-android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: release
+      - name: Update stable APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv release/app-release.apk release/Rafeeq.apk
+          if gh release view apk-3 --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload apk-3 release/Rafeeq.apk --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create apk-3 release/Rafeeq.apk --title "Rafeeq Android APK" --notes "Latest tested Android build." --repo "$GITHUB_REPOSITORY"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: rafeeq-admin-apk-staging
