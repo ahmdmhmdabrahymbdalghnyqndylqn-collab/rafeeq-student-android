@@ -33,6 +33,7 @@ it('keeps all six study actions and the same artwork visible after switching to 
  await AsyncStorage.removeItem('rafeeq.appearance');
  const home=await render(<LocaleProvider><AuthProvider><AppearanceProvider><HomeScreen/></AppearanceProvider></AuthProvider></LocaleProvider>);
  expect(home.getByTestId('hero-artwork')).toBeTruthy();
+ for(const id of ['teacher','competition','planner','library','schedule','statistics'])expect(home.getByTestId('home-service-'+id)).toBeTruthy();
  const button=home.getByTestId('home-theme-toggle');
  await fireEvent.press(button);
  await waitFor(()=>expect(home.getByTestId('home-theme-toggle').props.accessibilityState.selected).toBe(true));

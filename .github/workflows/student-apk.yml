@@ -1,9 +1,10 @@
 name: Build Rafeeq Student APK
 
 on:
+  # Staging release builds are dispatched only after visual review.
   workflow_dispatch:
   push:
-    branches: [main, rafeeq-next-staging]
+    branches: [main]
     paths:
       - 'mobile/**'
       - '.github/workflows/student-apk.yml'

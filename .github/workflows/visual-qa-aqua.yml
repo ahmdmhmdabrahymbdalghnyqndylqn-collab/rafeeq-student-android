@@ -1,12 +1,17 @@
-name: Visual QA for Rafeeq Aqua 1.2.15
+name: Visual QA for Rafeeq Aqua 1.2.16
 
 on:
+  workflow_dispatch:
   push:
     branches: [rafeeq-next-staging]
     paths:
       - '.github/workflows/visual-qa-aqua.yml'
       - 'mobile/**'
       - 'qa/scripts/capture-native-aqua.sh'
+
+concurrency:
+  group: rafeeq-visual-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -33,12 +38,12 @@ jobs:
         run: |
           git config user.name "Rafeeq visual QA"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "rafeeq-qa-art-1.2.15-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "rafeeq-qa-art-1.2.16-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -p qa/visual
           cp /tmp/rafeeq-visual-art/*.png qa/visual/
           git add -f qa/visual
           git commit -m "Actual generated artwork for visual review"
-          git push origin "HEAD:refs/heads/rafeeq-qa-art-1.2.15-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git push origin "HEAD:refs/heads/rafeeq-qa-art-1.2.16-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
   native-home:
     name: Screenshot real native home in both themes (isolated fixture)
@@ -91,6 +96,14 @@ jobs:
           p.write_text(t[:a]+"export async function loadStudyTasks():Promise<StudyTask[]>{return [];}\n\n"+t[b:])
           PY
       - run: pnpm --filter @rafeeq/student exec expo prebuild --platform android --no-install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-visual-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/apps/student/app.json') }}
+          restore-keys: |
+            gradle-visual-${{ runner.os }}-
       - run: ./gradlew :app:assembleRelease --no-daemon
         working-directory: mobile/apps/student/android
       - name: Retrieve capture script from this workflow revision
@@ -120,9 +133,9 @@ jobs:
           git restore -- mobile/apps/student/lib/auth.tsx mobile/apps/student/lib/supabase.ts mobile/apps/student/lib/study-plan.ts
           git config user.name "Rafeeq visual QA"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "rafeeq-qa-native-1.2.15-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "rafeeq-qa-native-1.2.16-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -p qa/visual
           cp qa-native/*.png qa/visual/
           git add -f qa/visual
           git commit -m "Native UI evidence from offline synthetic student"
-          git push origin "HEAD:refs/heads/rafeeq-qa-native-1.2.15-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git push origin "HEAD:refs/heads/rafeeq-qa-native-1.2.16-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
