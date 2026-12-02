@@ -66,19 +66,19 @@ def leaf(side,x,z,angle):
     # Curved, tapered leaf mesh, with sculpted midrib and leaf-shaped surface.
     verts=[];rows=15;cols=11
     for i in range(rows):
-        t=i/(rows-1);w=.125*(sin(pi*t)**.8)
+        t=i/(rows-1);w=.102*(sin(pi*t)**.92)
         for j in range(cols):
             u=2*j/(cols-1)-1
             xx=u*w;zz=.47*t;yy=-.07*sin(pi*t)*(1-u*u)+.065*t*t
             xx2=xx*cos(angle)+zz*sin(angle);zz2=-xx*sin(angle)+zz*cos(angle)
             verts.append((x+side*xx2,-.01+yy,z+zz2))
     faces=[(i*cols+j,i*cols+j+1,(i+1)*cols+j+1,(i+1)*cols+j) for i in range(rows-1) for j in range(cols-1)]
-    o=mesh('laurel leaf',verts,faces,teal,0)
-    sol=o.modifiers.new('Leaf thickness','SOLIDIFY');sol.thickness=.025
-    curve('vein',[(x+side*.47*t*sin(angle),-.045+.065*t*t,z+.47*t*cos(angle)) for t in (0,.25,.5,.75,1)],.009,highlight)
+    o=mesh('laurel leaf',verts,faces,leaf_green,0)
+    sol=o.modifiers.new('Leaf thickness','SOLIDIFY');sol.thickness=.014
+    curve('vein',[(x+side*.47*t*sin(angle),-.045+.065*t*t,z+.47*t*cos(angle)) for t in (0,.25,.5,.75,1)],.006,leaf_vein)
 def laurels(z0=.1):
     for side in (-1,1):
-        curve('laurel stem',[(side*.74,.03,z0),(side*1.26,.05,z0+.48),(side*1.53,.04,z0+1.08),(side*1.56,.02,z0+1.7)],.035,teal)
+        curve('laurel stem',[(side*.74,.03,z0),(side*1.26,.05,z0+.48),(side*1.53,.04,z0+1.08),(side*1.56,.02,z0+1.7)],.025,leaf_green)
         for i in range(5):
             t=i/4;x=side*(1.08+.50*t);z=z0+.28+1.35*t
             leaf(side,x,z,.93-.52*t)
@@ -127,8 +127,9 @@ def trophy(decor=True):
     for side in (-1,1):
         curve('golden handles',[(side*.60,0,1.57),(side*.88,0,1.58),(side*.95,0,1.35),(side*.76,0,1.02),(side*.43,0,.92)],.065,gold)
 def robot():
-    sphere('porcelain robot shell',(0,0,.82),(.88,.66,.69),porcelain)
-    sphere('rounded optical visor',(0,-.51,.92),(.75,.30,.40),navy)
+    sphere('small pedestal body',(0,.035,.28),(.50,.40,.24),porcelain)
+    sphere('porcelain robot shell',(0,0,.85),(.88,.66,.62),porcelain)
+    sphere('rounded optical visor',(0,-.51,.94),(.75,.30,.36),navy)
     for x in (-.31,.31):
         sphere('cyan illuminated eye',(x,-.776,.96),(.135,.042,.148),eye)
         sphere('eye glint',(x-.035,-.814,1.01),(.036,.012,.039),highlight)
@@ -179,8 +180,8 @@ def opened_book():
         mod=o.modifiers.new('Page block thickness','SOLIDIFY');mod.thickness=.16
         mod=o.modifiers.new('Soft page edges','BEVEL');mod.width=.018;mod.segments=3
         box('leather book cover',(side*.52,0,.14),(1.09,1.80,.12),teal,.055,rot=(0,-side*.09,0))
-        for y in [-.63,-.40,-.16,.08,.32,.55]:
-            curve('printed lines',[(side*t*1.05,y,.30+.23*sin(pi*t)+.16*t) for t in (.16,.30,.50,.72,.88)],.011,page_line)
+        for y in [-.66,-.50,-.34,-.18,-.02,.14,.30,.46,.62]:
+            curve('printed lines',[(side*t*1.05,y,.309+.23*sin(pi*t)+.16*t) for t in (.16,.30,.50,.72,.88)],.013,page_line)
     curve('book spine',[(0,-.89,.20),(0,0,.21),(0,.89,.20)],.095,teal)
 def clock():
     cyl('metallic clock',(0,0,1.00),.91,.20,teal,rot=(pi/2,0,0))
@@ -202,17 +203,17 @@ def lighting(target,scale,hero_mode=False):
     s.render.engine='CYCLES';s.cycles.samples=128;s.cycles.use_denoising=False
     s.render.resolution_x=720 if hero_mode else 512;s.render.resolution_y=s.render.resolution_x;s.render.resolution_percentage=100
     s.render.film_transparent=True;s.render.image_settings.file_format='PNG';s.render.image_settings.color_mode='RGBA'
-    s.world.color=(.22,.22,.22);s.view_settings.view_transform='Standard';s.view_settings.exposure=-.25
+    s.world.color=(.22,.22,.22);s.view_settings.view_transform='Standard';s.view_settings.exposure=-.50
     def area(name,loc,energy,size,color):
         d=bpy.data.lights.new(name,'AREA');d.energy=energy;d.shape='DISK';d.size=size;d.color=color
         o=bpy.data.objects.new(name,d);s.collection.objects.link(o);o.location=loc;o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
-    area('large softbox',(-3.8,-4.5,6),720,3.8,(.98,1,1))
-    area('rim softbox',(3,2.6,4.8),1050,2.4,(.25,1,.92))
-    area('front fill',(3,-4,3.1),480,4,(1,.97,.93))
+    area('large softbox',(-3.8,-4.5,6),610,3.8,(.98,1,1))
+    area('rim softbox',(3,2.6,4.8),720,2.4,(.42,1,.94))
+    area('front fill',(3,-4,3.1),320,4,(1,.97,.93))
     area('top strip',(-1,1,6),500,1.8,(.80,.96,1))
     area('white edge strip',(-3,2,2.8),300,1.2,(.95,1,1))
     d=bpy.data.cameras.new('Camera');c=bpy.data.objects.new('Camera',d);s.collection.objects.link(c)
-    c.location=Vector(target)+Vector((-.25,-7.7,3.5) if hero_mode else (-1.25,-7,3.0));c.rotation_euler=(Vector(target)-c.location).to_track_quat('-Z','Y').to_euler()
+    c.location=Vector(target)+Vector((-1.75,-7.7,3.6) if hero_mode else (-1.25,-7,3.6));c.rotation_euler=(Vector(target)-c.location).to_track_quat('-Z','Y').to_euler()
     d.type='ORTHO';d.ortho_scale=scale*1.22;s.camera=c
 for name,fn,target,scale in [('hero',hero,(0,0,1.0),3.75),('teacher',robot,(0,0,1.08),2.9),('competition',lambda:trophy(True),(0,0,1.08),4.1),('tasks',clipboard,(0,0,1.06),2.8),('planner',calendar,(0,0,.82),2.75),('stats',graph,(0,0,1.07),3.0),('library',opened_book,(0,0,.36),2.8),('trophy',lambda:trophy(False),(0,0,.95),2.4),('clock',clock,(0,0,1),2.25),('flame',flame,(0,0,.96),2.5)]:
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
@@ -223,8 +224,10 @@ for name,fn,target,scale in [('hero',hero,(0,0,1.0),3.75),('teacher',robot,(0,0,
     h_em=h.inputs.get('Emission Color') or h.inputs.get('Emission')
     if h_em is not None:h_em.default_value=(.005,.5,.42,1)
     if h.inputs.get('Emission Strength'):h.inputs['Emission Strength'].default_value=.22
-    paper=mat('Ivory white paper','F8FAF8',.03,.53,.03)
-    page_line=mat('Subtle page detail','8EAEAD',.08,.40,.03)
+    paper=mat('Ivory white paper','D7E0D9',.0,.74,.0)
+    leaf_green=mat('Sculpted jade laurel','008E81',.18,.32,.24)
+    leaf_vein=mat('Soft leaf midrib','40C7B2',.08,.42,.1)
+    page_line=mat('Visible page detail','698D89',.03,.55,.0)
     porcelain=mat('Glazed silver porcelain','F4FAFB',.10,.15,.55)
     gold=mat('Rich polished gold','E9AA29',.64,.16,.48)
     eye=mat('Illuminated teal glass','00DCCF',.15,.19,.4)
