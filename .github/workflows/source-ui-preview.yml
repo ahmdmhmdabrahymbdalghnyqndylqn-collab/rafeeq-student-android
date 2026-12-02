@@ -1,4 +1,4 @@
-name: Rafeeq source UI preview (no APK)
+name: Rafeeq source UI preview (no APK) — glass refinement
 on:
   workflow_dispatch:
   push:
@@ -6,6 +6,10 @@ on:
     paths:
       - '.github/workflows/source-ui-preview.yml'
       - 'qa/scripts/source-ui-preview.cjs'
+      - 'mobile/scripts/generate-premium-art.py'
+      - 'mobile/apps/student/components/AquaHeader.tsx'
+      - 'mobile/apps/student/components/AppSurface.tsx'
+      - 'mobile/apps/student/components/LiquidTabs.tsx'
 concurrency:
   group: rafeeq-source-preview-${{ github.ref }}
   cancel-in-progress: true
