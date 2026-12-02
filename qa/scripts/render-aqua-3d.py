@@ -109,12 +109,13 @@ def closed_book(z,w,depth,color,angle=0):
         rot=Matrix.Rotation(angle,4,'Z')
         for o in set(bpy.context.scene.objects)-objs_before:o.matrix_world=rot@o.matrix_world
 def hero():
-    cyl('polished plinth',(0,0,.04),1.35,.14,teal)
-    torus((0,0,.11),1.26,.035,highlight,scale=(1,.82,1))
+    cyl('polished plinth',(0,0,.04),1.43,.16,teal)
+    torus((0,0,.115),1.37,.032,highlight)
+    torus((0,0,-.015),1.37,.019,highlight)
     laurels(.08)
-    closed_book(.16,2.35,1.45,navy,-.13)
-    closed_book(.57,2.17,1.36,teal,.10)
-    cap(.94,scale=1.12)
+    closed_book(.16,2.42,1.45,navy,-.045)
+    closed_book(.57,2.23,1.36,teal,.035)
+    cap(.94,scale=1.08)
 def trophy(decor=True):
     if decor:laurels(.05)
     cyl('black base',(0,0,.09),.61,.18,navy)
@@ -126,10 +127,10 @@ def trophy(decor=True):
         curve('golden handles',[(side*.60,0,1.57),(side*.88,0,1.58),(side*.95,0,1.35),(side*.76,0,1.02),(side*.43,0,.92)],.065,gold)
 def robot():
     sphere('porcelain robot shell',(0,0,.82),(.88,.66,.69),porcelain)
-    box('glass screen',(0,-.61,.92),(1.46,.30,.72),navy,.30)
+    sphere('rounded optical visor',(0,-.51,.92),(.75,.30,.40),navy)
     for x in (-.31,.31):
-        sphere('cyan illuminated eye',(x,-.772,.96),(.125,.035,.14),eye)
-        sphere('eye glint',(x-.035,-.81,1.01),(.035,.011,.038),highlight)
+        sphere('cyan illuminated eye',(x,-.776,.96),(.135,.042,.148),eye)
+        sphere('eye glint',(x-.035,-.814,1.01),(.036,.012,.039),highlight)
         cyl('ear capsule',(x*2.58,0,.84),.24,.17,teal,rot=(0,pi/2,0))
     cap(1.38,scale=.91)
 def clipboard():
@@ -197,29 +198,34 @@ def flame():
     o.location.y=-.20
 def lighting(target,scale,hero_mode=False):
     s=bpy.context.scene
-    s.render.engine='CYCLES';s.cycles.samples=96;s.cycles.use_denoising=False
+    s.render.engine='CYCLES';s.cycles.samples=96;s.cycles.use_denoising=True
     s.render.resolution_x=720 if hero_mode else 512;s.render.resolution_y=s.render.resolution_x;s.render.resolution_percentage=100
     s.render.film_transparent=True;s.render.image_settings.file_format='PNG';s.render.image_settings.color_mode='RGBA'
-    s.world.color=(.15,.15,.15);s.view_settings.view_transform='AgX' if bpy.app.version>=(4,0,0) else 'Filmic'
+    s.world.color=(.22,.22,.22);s.view_settings.view_transform='Standard';s.view_settings.exposure=-.25
     def area(name,loc,energy,size,color):
         d=bpy.data.lights.new(name,'AREA');d.energy=energy;d.shape='DISK';d.size=size;d.color=color
         o=bpy.data.objects.new(name,d);s.collection.objects.link(o);o.location=loc;o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
-    area('large softbox',(-3.8,-4.0,6),650,4.5,(.92,1,1))
-    area('rim softbox',(3,2.6,4.8),900,3.5,(.48,1,.95))
-    area('front fill',(3,-4,3.1),300,3,(1,.94,.85))
-    area('top strip',(-1,1,6),400,2.6,(.80,.96,1))
+    area('large softbox',(-3.8,-4.5,6),720,3.8,(.98,1,1))
+    area('rim softbox',(3,2.6,4.8),1050,2.4,(.25,1,.92))
+    area('front fill',(3,-4,3.1),480,4,(1,.97,.93))
+    area('top strip',(-1,1,6),500,1.8,(.80,.96,1))
+    area('white edge strip',(-3,2,2.8),300,1.2,(.95,1,1))
     d=bpy.data.cameras.new('Camera');c=bpy.data.objects.new('Camera',d);s.collection.objects.link(c)
-    c.location=Vector(target)+Vector((-3.0,-6.8,4.2) if hero_mode else (-1.8,-7,3.7));c.rotation_euler=(Vector(target)-c.location).to_track_quat('-Z','Y').to_euler()
+    c.location=Vector(target)+Vector((-.25,-7.7,3.5) if hero_mode else (-1.25,-7,3.0));c.rotation_euler=(Vector(target)-c.location).to_track_quat('-Z','Y').to_euler()
     d.type='ORTHO';d.ortho_scale=scale*1.22;s.camera=c
 for name,fn,target,scale in [('hero',hero,(0,0,1.0),3.75),('teacher',robot,(0,0,1.08),2.9),('competition',lambda:trophy(True),(0,0,1.08),4.1),('tasks',clipboard,(0,0,1.06),2.8),('planner',calendar,(0,0,.82),2.75),('stats',graph,(0,0,1.07),3.0),('library',opened_book,(0,0,.36),2.8),('trophy',lambda:trophy(False),(0,0,.95),2.4),('clock',clock,(0,0,1),2.25),('flame',flame,(0,0,.96),2.5)]:
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
-    teal=mat('Polished turquoise','06C9C4',.52,.18,.44)
-    navy=mat('Satin black navy','101D25',.45,.19,.45)
-    highlight=mat('Bright turquoise edge','8EF9EE',.48,.19,.4)
+    teal=mat('Polished turquoise','00D8CE',.28,.16,.65)
+    navy=mat('Satin black navy','101E2C',.27,.20,.58)
+    highlight=mat('Bright turquoise edge','69FFF0',.20,.14,.58)
+    h=highlight.node_tree.nodes.get('Principled BSDF')
+    h_em=h.inputs.get('Emission Color') or h.inputs.get('Emission')
+    if h_em is not None:h_em.default_value=(.005,.5,.42,1)
+    if h.inputs.get('Emission Strength'):h.inputs['Emission Strength'].default_value=.22
     paper=mat('Ivory white paper','F8FAF8',.03,.53,.03)
     page_line=mat('Subtle page detail','8EAEAD',.08,.40,.03)
-    porcelain=mat('Glazed silver porcelain','EAF4F4',.28,.20,.35)
-    gold=mat('Champagne accent','D9B86D',.82,.20,.25)
+    porcelain=mat('Glazed silver porcelain','F4FAFB',.10,.15,.55)
+    gold=mat('Rich polished gold','E9AA29',.64,.16,.48)
     eye=mat('Illuminated teal glass','00DCCF',.15,.19,.4)
     n=eye.node_tree.nodes.get('Principled BSDF')
     em=n.inputs.get('Emission Color') or n.inputs.get('Emission')
