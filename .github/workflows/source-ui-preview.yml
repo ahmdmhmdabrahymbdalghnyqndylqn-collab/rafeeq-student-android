@@ -7,6 +7,7 @@ on:
       - '.github/workflows/source-ui-preview.yml'
       - 'qa/scripts/source-ui-preview.cjs'
       - 'mobile/scripts/generate-premium-art.py'
+      - 'mobile/scripts/reference-finish.py'
       - 'mobile/apps/student/app/**'
       - 'mobile/apps/student/components/**'
       - 'mobile/apps/student/lib/**'
