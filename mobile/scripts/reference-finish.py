@@ -1,7 +1,7 @@
 """Prepare the supplied reference cutouts for light and charcoal surfaces."""
 from collections import deque
-from pathlib import Path
-from PIL import Image
+from math import sqrt
+from PIL import Image, ImageFilter
 
 def finish(source):
     im = Image.open(source).convert("RGBA")
@@ -22,6 +22,31 @@ def finish(source):
         # white surfaces such as the robot's enamel and the calendar pages.
         pixels[x,y] = (r,g,b,0)
         pending.extend(((x-1,y),(x+1,y),(x,y-1),(x,y+1)))
+    # JPEG/WebP edges are blended against white. Recover their alpha using
+    # an adjacent interior colour so charcoal backgrounds do not show a rim.
+    alpha = im.getchannel("A")
+    interior = alpha.filter(ImageFilter.MinFilter(3))
+    for y in range(height):
+        for x in range(width):
+            r,g,b,a = pixels[x,y]
+            if not a or interior.getpixel((x,y)):
+                continue
+            candidates = [pixels[u,v][:3]
+                          for v in range(max(0,y-3),min(height,y+4))
+                          for u in range(max(0,x-3),min(width,x+4))
+                          if interior.getpixel((u,v))]
+            if not candidates:
+                continue
+            target = (r,g,b)
+            def fit(color):
+                delta = [255-v for v in color]
+                alpha = min(1,sum((255-v)*d for v,d in zip(target,delta))/max(1,sum(d*d for d in delta)))
+                error = sum((255-alpha*d-v)**2 for v,d in zip(target,delta))
+                return error,alpha
+            color = min(candidates,key=lambda c:fit(c)[0])
+            error,coverage = fit(color)
+            if sqrt(error)<22 and coverage<.98:
+                pixels[x,y] = (*color,round(255*coverage))
     for y in range(height):
         for x in range(width):
             r,g,b,a = pixels[x,y]
