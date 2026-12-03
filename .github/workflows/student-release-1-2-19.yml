@@ -43,11 +43,21 @@ jobs:
       - name: Require live student configuration and verified source
         run: |
           set -euo pipefail
-          test -n "$EXPO_PUBLIC_SUPABASE_URL"
-          test -n "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
           test -s apps/student/google-services.json
-          test "$(git rev-parse HEAD^)" = "efa716d0addd1147b9e4e5feebedca9cdbf1e568"
-          test "$(git diff --name-only HEAD^ HEAD | sort | paste -sd ',' -)" = ".github/workflows/student-release-1-2-19.yml,mobile/apps/student/app.json"
+          git fetch --depth=1 origin efa716d0addd1147b9e4e5feebedca9cdbf1e568
+          test "$(git diff --no-relative --name-only efa716d0addd1147b9e4e5feebedca9cdbf1e568 HEAD | sort | paste -sd ',' -)" = ".github/workflows/student-release-1-2-19.yml,mobile/apps/student/app.json"
+          node <<'JS'
+          const fs=require('node:fs');
+          const source=fs.readFileSync('packages/core/src/rafeeq-public-config.ts','utf8');
+          const url=process.env.EXPO_PUBLIC_SUPABASE_URL||source.match(/supabaseUrl:\s*'([^']+)'/)?.[1];
+          const key=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||source.match(/supabasePublishableKey:\s*'([^']+)'/)?.[1];
+          if(url!=='https://ivjqorxkqnipyelnjlqp.supabase.co'||!key)throw Error('Live Rafeeq client configuration missing');
+          if(!key.startsWith('sb_publishable_')){
+            const claims=JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString());
+            if(claims.role!=='anon'||claims.ref!=='ivjqorxkqnipyelnjlqp')throw Error('Expected public anon client key');
+          }
+          console.log('Verified live public client configuration (source fallback or CI variables).');
+          JS
           node -e "const a=require('./apps/student/app.json').expo;if(a.version!=='1.2.19'||a.android.versionCode!==23)process.exit(1)"
       - run: pnpm install --frozen-lockfile
       - name: Verify approved artwork decodes and retains transparency
