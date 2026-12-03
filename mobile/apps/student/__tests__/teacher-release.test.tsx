@@ -5,6 +5,7 @@ import Teacher from '../app/(tabs)/teacher';
 import {LocaleProvider} from '../lib/locale';
 import {ExpoSpeechRecognitionModule as Mic} from 'expo-speech-recognition';
 jest.mock('../lib/auth',()=>({useAuth:()=>({session:{user:{id:'test-student'},access_token:'test-token'}})}));
+jest.mock('../lib/usage',()=>({trackUsage:jest.fn(async()=>undefined)}));
 jest.mock('../lib/library',()=>({fetchLibraryCatalog:async()=>[]}));
 jest.mock('expo-router',()=>({useFocusEffect:jest.fn(),router:{navigate:jest.fn()}}));
 jest.mock('expo-speech',()=>({stop:jest.fn(async()=>undefined),speak:jest.fn()}));
@@ -19,9 +20,12 @@ it('deduplicates repeated Arabic quiz prompts across exams and inside one batch'
 
 it('assembles a complete long exam from three distinct five-question replies',async()=>{
  let ordinal=0;
+ const requestedCounts:number[]=[];
  const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
   const body=JSON.parse(String(init?.body));
+  if(!String(_url).endsWith('/chat'))throw new Error('Unexpected non-teacher request in isolated exam test');
   const count=body.examCount as number;
+  requestedCounts.push(count);
   const answer=Array.from({length:count},()=>{ordinal++;return 'سؤال: اختبار متنوع رقم '+ordinal+'؟\nأ) خيار أول\nب) خيار ثان\nج) خيار ثالث\nد) خيار رابع\nالإجابة: ب';}).join('\n');
   return {ok:true,json:async()=>({answer,sources:[]})} as Response;
  });
@@ -31,6 +35,7 @@ it('assembles a complete long exam from three distinct five-question replies',as
   await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(3),{timeout:10000});
   expect(await screen.findByText('ابدأ الامتحان',{}, {timeout:10000})).toBeTruthy();
   expect(ordinal).toBe(15);
+  expect(requestedCounts).toEqual([5,5,5]);
   expect(fetchMock).toHaveBeenCalledTimes(3);
  }finally{fetchMock.mockRestore();}
 },60000);
