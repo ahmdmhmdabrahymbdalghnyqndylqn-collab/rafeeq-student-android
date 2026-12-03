@@ -171,6 +171,11 @@ if os.environ.get("RAFEEQ_ADMIN_LEGACY") != "1":
     adaptive.alpha_composite(logo,((1024-logo.width)//2,(1024-logo.height)//2))
     adaptive.save(root/"adaptive.png",optimize=True)
 
+if os.environ.get("RAFEEQ_ADMIN_LEGACY") != "1":
+    import runpy
+    finish = runpy.run_path(str(Path(__file__).with_name("reference-finish.py")))
+    finish["write_reference_art"](root.parent/"luxury",root)
+
 # Artwork sheet is actual generated assets on both backgrounds, not a mockup.
 sheet=Image.new("RGB",(960,640),"#ffffff")
 d=ImageDraw.Draw(sheet);d.rectangle((0,320,960,640),fill="#080e12")
