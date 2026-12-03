@@ -57,12 +57,22 @@ const server=http.createServer((req,res)=>{
     for(const theme of ['light','dark']){
      if(theme==='dark'){await emptyToggle.click();await emptyPage.waitForTimeout(300);}
      await emptyPage.screenshot({path:path.join(out,width+'-'+theme+'-empty-home.png')});
+     const serviceBoxes=[];
      for(const id of ['teacher','competition','planner','library','schedule','statistics']){
       const tile=emptyPage.getByTestId('home-service-'+id);
       await tile.waitFor({state:'visible',timeout:10000});
       const box=await tile.boundingBox(),bar=await emptyPage.getByTestId('liquid-tab-bar').boundingBox();
-      if(!box||!bar||box.y+box.height>bar.y+1)throw new Error('Service '+id+' is clipped in '+width+' '+theme+' empty home');
+      if(!box||!bar||box.y+box.height>bar.y+1||box.x< -1||box.x+box.width>width+1)throw new Error('Service '+id+' is clipped in '+width+' '+theme+' empty home');
+      serviceBoxes.push({id,...box});
      }
+     // The approved reference has exactly two rows of three service tiles.
+     const rows=[];
+     for(const box of serviceBoxes.sort((a,b)=>a.y-b.y)){const row=rows.find(r=>Math.abs(r[0].y-box.y)<4);if(row)row.push(box);else rows.push([box]);}
+     if(rows.length!==2||rows.some(row=>row.length!==3))throw new Error('Expected 3 × 2 service grid at '+width+' '+theme);
+     for(const row of rows){row.sort((a,b)=>a.x-b.x);for(let i=1;i<row.length;i++)if(row[i-1].x+row[i-1].width>row[i].x+1)throw new Error('Overlapping service cards at '+width+' '+theme);}
+     const hero=await emptyPage.getByTestId('hero-artwork').boundingBox();
+     if(!hero||Math.abs(hero.x+hero.width/2-width/2)>10||hero.y+hero.height>rows[0][0].y)throw new Error('Hero must remain centered above the service grid at '+width+' '+theme);
+     console.log('Visual geometry passed: '+width+' '+theme+' — centered hero, six visible nonoverlapping cards in two rows.');
     }
    }catch(e){
     errors.push('Failed empty preview URL: '+emptyPage.url());

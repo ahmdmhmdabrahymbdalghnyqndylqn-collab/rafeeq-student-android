@@ -7,13 +7,14 @@ on:
       - '.github/workflows/source-ui-preview.yml'
       - 'qa/scripts/source-ui-preview.cjs'
       - 'mobile/scripts/generate-premium-art.py'
-      - 'mobile/apps/student/components/AquaHeader.tsx'
-      - 'mobile/apps/student/components/AppSurface.tsx'
-      - 'mobile/apps/student/components/LiquidTabs.tsx'
-      - 'mobile/apps/student/assets/physical-aqua/**'
-      - 'mobile/apps/student/app/(tabs)/index.tsx'
-      - 'mobile/apps/student/app/(tabs)/teacher.tsx'
-      - 'mobile/apps/student/components/Premium.tsx'
+      - 'mobile/apps/student/app/**'
+      - 'mobile/apps/student/components/**'
+      - 'mobile/apps/student/lib/**'
+      - 'mobile/apps/student/assets/**'
+      - 'mobile/apps/student/app.json'
+      - 'mobile/apps/student/package.json'
+      - 'mobile/pnpm-lock.yaml'
+      - 'mobile/scripts/generate-aqua-assets.py'
       - 'worker/private-teacher.js'
       - 'worker/private-teacher.test.mjs'
 concurrency:
@@ -82,6 +83,11 @@ jobs:
           CI: '1'
           EXPO_NO_TELEMETRY: '1'
         run: pnpm exec expo export --platform web --output-dir /tmp/rafeeq-web-preview
+      - name: Cache Chromium for rapid visual feedback
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: rafeeq-playwright-chromium-${{ runner.os }}-1.57.0
       - name: Capture source preview without Android build
         run: |
           mkdir -p /tmp/rafeeq-preview-tools
