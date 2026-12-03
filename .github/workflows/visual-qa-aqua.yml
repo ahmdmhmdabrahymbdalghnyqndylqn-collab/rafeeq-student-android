@@ -132,6 +132,7 @@ jobs:
         working-directory: .
         run: |
           test -d qa-native || exit 0
+          compgen -G 'qa-native/*.png' >/dev/null || exit 0
           git restore -- mobile/apps/student/lib/auth.tsx mobile/apps/student/lib/supabase.ts mobile/apps/student/lib/study-plan.ts
           git config user.name "Rafeeq visual QA"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

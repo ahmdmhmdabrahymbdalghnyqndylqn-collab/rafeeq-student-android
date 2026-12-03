@@ -14,12 +14,47 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb install -r "$GITHUB_WORKSPACE/mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk"
+# Wake/unlock the test device and wait for package initialization.
+adb wait-for-device
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard || true
+adb shell input keyevent 82 || true
+adb logcat -c
 adb shell monkey -p com.rafeeq.student -c android.intent.category.LAUNCHER 1
-sleep 10
+capture_diagnostics() {
+  local code=$?
+  if [ "$code" -ne 0 ]; then
+    adb exec-out screencap -p > "$out/failure.png" || true
+    adb logcat -d -t 1500 > "$out/logcat.txt" || true
+    adb shell dumpsys activity activities > "$out/activity.txt" || true
+    adb shell dumpsys window > "$out/window.txt" || true
+    echo "Native QA failed: inspect screenshot, activity state and logcat artifacts." >&2
+  fi
+  return "$code"
+}
+trap capture_diagnostics EXIT
 capture() {
-  adb shell uiautomator dump /sdcard/visual-qa.xml
-  adb pull /sdcard/visual-qa.xml "$out/$1.xml"
-  adb exec-out screencap -p > "$out/$1.png"
+  local label="$1" expected="${2:-liquid-tab-bar}" attempt
+  # A first dump can return a null root while React Native mounts. Retry a
+  # fresh hierarchy, never accept stale XML or an Android system dialog.
+  for attempt in $(seq 1 10); do
+    adb shell rm -f /sdcard/visual-qa.xml
+    if adb shell uiautomator dump /sdcard/visual-qa.xml &&
+       adb pull /sdcard/visual-qa.xml "$out/$label.tmp.xml" &&
+       python - "$out/$label.tmp.xml" "$expected" <<'PY'
+import sys, xml.etree.ElementTree as E
+root=E.parse(sys.argv[1])
+assert any(n.get("package")=="com.rafeeq.student" and n.get("resource-id","").endswith(sys.argv[2]) for n in root.iter("node")), "Expected student UI is not ready"
+PY
+    then
+      mv "$out/$label.tmp.xml" "$out/$label.xml"
+      adb exec-out screencap -p > "$out/$label.png"
+      return 0
+    fi
+    echo "Capture $label: attempt $attempt did not find the expected UI" >&2
+    sleep 5
+  done
+  return 1
 }
 tap_id() {
   local coords
@@ -46,9 +81,9 @@ for name in ("teacher","competition","planner","library","schedule","statistics"
 print("All six service controls are inside home viewport:",sys.argv[1])
 PY
 }
-capture light
+capture light home-theme-toggle
 tap_id light home-theme-toggle
-capture dark
+capture dark home-theme-toggle
 python -c 'import xml.etree.ElementTree as E,sys; assert any(n.get("content-desc") in ("الوضع النهاري","Light mode") for n in E.parse(sys.argv[1]).iter("node")), "Dark mode did not activate"' "$out/dark.xml"
 # Capture all study tabs in each appearance. Never publish the offline fixture.
 for theme in dark light; do
@@ -66,9 +101,9 @@ done
 # A very narrow viewport should remain scrollable rather than clip content.
 adb shell wm density 440
 sleep 3
-capture narrow-light
+capture narrow-light home-theme-toggle
 tap_id narrow-light home-theme-toggle
-capture narrow-dark
+capture narrow-dark home-theme-toggle
 # Perform geometry assertions after collecting evidence, so failures are reviewable.
 check_home light
 check_home dark
