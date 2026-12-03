@@ -157,16 +157,10 @@ if os.environ.get("RAFEEQ_ADMIN_LEGACY") != "1":
 
     # Student brand: the simple black graduation cap with a metallic gold edge
     # from the approved reference. One source for header, launcher and adaptive icon.
-    cap_svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="640" height="490" viewBox="0 0 640 490"><defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0a7"/><stop offset=".5" stop-color="#d7a83e"/><stop offset="1" stop-color="#95641d"/></linearGradient>
-    <linearGradient id="b" x2=".6" y2="1"><stop stop-color="#353535"/><stop offset="1" stop-color="#101010"/></linearGradient>
-    </defs><path d="M164 220L164 335Q320 426 476 335V220Z" fill="url(#b)" stroke="url(#g)" stroke-width="9" stroke-linejoin="round"/>
-    <path d="M27 167L320 24L613 167L320 314Z" fill="url(#b)" stroke="url(#g)" stroke-width="10" stroke-linejoin="round"/>
-    <path d="M320 170L533 232V392" fill="none" stroke="url(#g)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M533 375L518 455Q533 468 548 455Z" fill="url(#g)"/><circle cx="533" cy="375" r="12" fill="#efc45d"/>
-    </svg>'''
-    cap=Image.open(BytesIO(cairosvg.svg2png(bytestring=cap_svg.encode()))).convert("RGBA")
-    cap=cap.crop(cap.getbbox())
+    # Crop the cap and both books from the approved home illustration.
+    reference=Image.open(root.parent/"luxury"/"hero.webp").convert("RGBA")
+    w,h=reference.size
+    cap=reference.crop((round(.23*w),0,round(.80*w),h))
     cap.save(root/"brand.png",optimize=True)
     launcher=Image.new("RGB",(1024,1024),"#FFFFFF")
     logo=ImageOps.contain(cap,(750,630),R)

@@ -137,6 +137,7 @@ function TeacherContent() {
         setError(languageRef.current==='ar'?'تعذر حفظ المحادثة':'Could not save chat history'),
       );
   }, [historyKey, loaded, messages]);
+  const [buildingExam,setBuildingExam]=useState<string|null>(null);
   const [thinking, setThinking] = useState(false);
   const [examProgress, setExamProgress] = useState('');
 
@@ -265,6 +266,7 @@ function TeacherContent() {
       const pairs: ExamPair[] = [];
       const collectedSources: Source[] = [];
       const examId = makeId();
+      if(interactive)setBuildingExam(examId);
       const attempts = interactive?Math.ceil(count/QUIZ_BATCH_SIZE)+2:longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
       // Bound the complete request, not just each individual fetch.
       const examDeadline=Date.now()+(interactive?Math.min(180_000,Math.max(35_000,Math.ceil(count/QUIZ_BATCH_SIZE)*40_000)):longExam?180_000:REQUEST_TIMEOUT_MS);
@@ -275,9 +277,10 @@ function TeacherContent() {
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), Math.min(remaining,interactive?QUIZ_BATCH_TIMEOUT_MS:REQUEST_TIMEOUT_MS));
           try {
-            const wanted = Math.min(interactive?QUIZ_BATCH_SIZE:3, count - (interactive?quizQuestions.length:pairs.length));
+            const wanted = Math.min(interactive?(group===0&&count>QUIZ_BATCH_SIZE?3:QUIZ_BATCH_SIZE):3, count - (interactive?quizQuestions.length:pairs.length));
             const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450)+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة بحرف صحيح، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, correct answer letter and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
-            const prompt=teacherPrompt(rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
+            const skillFocus=['فهم المفاهيم','التطبيق على موقف جديد','المقارنة والاستنتاج'];
+            const prompt=teacherPrompt(interactive?rawPrompt+'\n'+(locale==='ar'?skillFocus[group%3]:['Concepts','Application','Comparison and inference'][group%3]):rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
             if(interactive||longExam) setExamProgress((interactive?quizQuestions.length:pairs.length) + ' / ' + count);
             const response = await fetch(`${TEACHER_API_URL}/chat`, {
               method: 'POST',
@@ -324,7 +327,12 @@ function TeacherContent() {
                   ]
                 : [],
             );
-            if(interactive){const fresh=freshQuizQuestions([...pastQuestions,...quizQuestions],parseQuiz(answer),wanted);quizQuestions.push(...fresh);setExamProgress(quizQuestions.length+' / '+count);} else if(longExam) {
+            if(interactive){const fresh=freshQuizQuestions([...pastQuestions,...quizQuestions],parseQuiz(answer),wanted);quizQuestions.push(...fresh);
+              if(fresh.length){
+                const item:ChatMessage={id:examId,role:'assistant',quiz:[...quizQuestions],content:locale==='ar'?'امتحان تفاعلي':'Interactive exam'};
+                setMessages(current=>current.some(m=>m.id===examId)?current.map(m=>m.id===examId?{...m,...item}:m):[...current,item]);
+              }
+              setExamProgress(quizQuestions.length+' / '+count);} else if(longExam) {
               const fresh=uniquePairs(pairs, examPairs(answer)).slice(0,wanted);
               pairs.push(...fresh);
               collectedSources.push(...sources);
@@ -341,14 +349,15 @@ function TeacherContent() {
             clearTimeout(timeout);
           }
         }
-        if(interactive){if(quizQuestions.length!==count)throw Error('Incomplete validated quiz');setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان تفاعلي جاهز':'Interactive exam ready',quiz:quizQuestions}]);}
+        if(interactive&&quizQuestions.length!==count)throw Error('Incomplete validated quiz');
         if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
         void trackUsage('teacher_error');
         // Preserve validated questions on a timeout, explicitly marked incomplete.
-        if(interactive&&quizQuestions.length>0&&quizQuestions.length<count)setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان جزئي: '+quizQuestions.length+' من '+count+' سؤالًا':'Partial exam: '+quizQuestions.length+' of '+count+' questions',quiz:[...quizQuestions]}]);
+
         setError((interactive&&quizQuestions.length<count?(locale==='ar'?'لم يكتمل الامتحان ('+quizQuestions.length+' من '+count+'). أعد المحاولة. ':'Exam incomplete ('+quizQuestions.length+' of '+count+'). Please retry. '):'')+(longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
+        setBuildingExam(null);
         setExamProgress('');
         setThinking(false);
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
@@ -448,7 +457,7 @@ function TeacherContent() {
               keyboardDismissMode="on-drag"
             >
               {!messages.length&&<TeacherIntro locale={locale} direction={direction}/>}
-              {messages.map((message) => message.quiz?<InteractiveExam key={message.id} questions={message.quiz} submitted={message.submitted} locale={locale} onSubmit={(submitted,report)=>setMessages(current=>current.map(m=>m.id===message.id?{...m,submitted,content:report}:m))}/>: (
+              {messages.map((message) => message.quiz?<InteractiveExam key={message.id} generating={buildingExam===message.id} questions={message.quiz} submitted={message.submitted} locale={locale} onSubmit={(submitted,report)=>setMessages(current=>current.map(m=>m.id===message.id?{...m,submitted,content:report}:m))}/>: (
                 <MessageBubble
                   key={message.id}
                   message={message}

@@ -32,11 +32,11 @@ it('assembles a complete long exam from two distinct bounded replies',async()=>{
  try{
   const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
   await fireEvent.press(screen.getByText('امتحان طويل'));
-  await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(2),{timeout:10000});
+  await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(3),{timeout:10000});
   expect(await screen.findByText('ابدأ الامتحان',{}, {timeout:10000})).toBeTruthy();
   expect(ordinal).toBe(15);
-  expect(requestedCounts).toEqual([8,7]);
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(requestedCounts).toEqual([3,8,4]);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
  }finally{fetchMock.mockRestore();}
 },60000);
 

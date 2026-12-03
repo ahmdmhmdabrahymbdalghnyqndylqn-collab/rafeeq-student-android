@@ -101,7 +101,7 @@ Deno.serve(async (request) => {
     if(!claimed.subject_id){const {data:shared,error:sharedError}=await admin.rpc('competition_shared_subject_names',{requested_room_id:roomId});if(sharedError||!shared?.length)throw new Error('Shared curriculum unavailable');subject='المواد المشتركة فقط: '+shared.map((s:{name_ar:string})=>s.name_ar).join('، ');}
     const {data:participants,error:participantError}=await admin.from('competition_players').select('user_id').eq('room_id',roomId);if(participantError)throw participantError;
     const ids=(participants??[]).map(p=>p.user_id);let avoidQuestions:string[]=[];
-    if(ids.length){const {data:prior,error:priorError}=await admin.from('competition_players').select('room_id').in('user_id',ids).neq('room_id',roomId).limit(100);if(priorError)throw priorError;const roomIds=[...new Set((prior??[]).map(p=>p.room_id))];if(roomIds.length){const {data:recent,error:recentError}=await admin.from('competition_rooms').select('id').in('id',roomIds).eq('difficulty',claimed.difficulty).order('finished_at',{ascending:false,nullsFirst:false}).limit(8);if(recentError)throw recentError;const recentIds=(recent??[]).map(r=>r.id);if(recentIds.length){const {data:past,error:pastError}=await admin.from('competition_questions').select('prompt').in('room_id',recentIds).limit(100);if(pastError)throw pastError;avoidQuestions=(past??[]).map(q=>q.prompt);}}}
+    if(ids.length){const {data:prior,error:priorError}=await admin.from('competition_players').select('room_id').in('user_id',ids).neq('room_id',roomId).order('joined_at',{ascending:false}).limit(100);if(priorError)throw priorError;const roomIds=[...new Set((prior??[]).map(p=>p.room_id))];if(roomIds.length){const {data:recent,error:recentError}=await admin.from('competition_rooms').select('id').in('id',roomIds).eq('difficulty',claimed.difficulty).order('finished_at',{ascending:false,nullsFirst:false}).limit(8);if(recentError)throw recentError;const recentIds=(recent??[]).map(r=>r.id);if(recentIds.length){const {data:past,error:pastError}=await admin.from('competition_questions').select('prompt').in('room_id',recentIds).limit(100);if(pastError)throw pastError;avoidQuestions=(past??[]).map(q=>q.prompt);}}}
     const normalize=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0640]/gu,'').replace(/[أإآ]/gu,'ا').replace(/[^\p{L}\p{N}]/gu,'');
     const priorKeys=new Set(avoidQuestions.map(normalize));
     let questions:GeneratedQuestion[]=[];
@@ -116,7 +116,14 @@ Deno.serve(async (request) => {
       const candidate:GeneratedQuestion[]=Array.isArray(generated?.questions)?generated.questions:[];
       if(!generator.ok||candidate.length!==claimed.max_questions)throw new Error('Question generator returned an invalid result.');
       const keys=candidate.map(q=>normalize(typeof q?.prompt==='string'?q.prompt:''));
-      if(keys.every(k=>k&&!priorKeys.has(k))&&new Set(keys).size===keys.length){questions=candidate;break;}
+      for(const [i,key] of keys.entries()){
+        if(!key||priorKeys.has(key))continue;
+        questions.push(candidate[i]);
+        priorKeys.add(key);
+        avoidQuestions.unshift(candidate[i].prompt);
+        if(questions.length===claimed.max_questions)break;
+      }
+      if(questions.length===claimed.max_questions)break;
     }
     if(questions.length!==claimed.max_questions)throw new Error('Repeated competition questions after bounded retry.');
     const prepared = await Promise.all(
