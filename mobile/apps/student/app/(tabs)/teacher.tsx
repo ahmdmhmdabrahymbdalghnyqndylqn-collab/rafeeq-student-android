@@ -28,6 +28,8 @@ const TEACHER_API_URL =
   process.env.EXPO_PUBLIC_TEACHER_API_URL ??
   'https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev';
 const REQUEST_TIMEOUT_MS = 90_000;
+const QUIZ_BATCH_SIZE = 8;
+const QUIZ_BATCH_TIMEOUT_MS = 35_000;
 
 type Source = { title: string; subject: string; page: number };
 type ChatMessage = {
@@ -263,16 +265,20 @@ function TeacherContent() {
       const pairs: ExamPair[] = [];
       const collectedSources: Source[] = [];
       const examId = makeId();
-      const attempts = interactive?Math.min(30,Math.ceil(count/5)+4):longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
+      const attempts = interactive?Math.ceil(count/QUIZ_BATCH_SIZE)+2:longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
+      // Bound the complete request, not just each individual fetch.
+      const examDeadline=Date.now()+(interactive?Math.min(180_000,Math.max(35_000,Math.ceil(count/QUIZ_BATCH_SIZE)*40_000)):longExam?180_000:REQUEST_TIMEOUT_MS);
       try {
         for (let group = 0; group < attempts && (interactive?quizQuestions.length<count:!longExam || pairs.length < count); group++) {
+          const remaining=examDeadline-Date.now();
+          if(remaining<=0)throw Object.assign(new Error('Exam request timed out'),{name:'AbortError'});
           const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+          const timeout = setTimeout(() => controller.abort(), Math.min(remaining,interactive?QUIZ_BATCH_TIMEOUT_MS:REQUEST_TIMEOUT_MS));
           try {
-            const wanted = Math.min(interactive?5:3, count - (interactive?quizQuestions.length:pairs.length));
-            const rawPrompt=interactive?(locale==='ar'?'أنشئ '+wanted+' أسئلة اختيار من متعدد. لكل سؤال أربعة خيارات أ) ب) ج) د) في أسطر منفصلة، سؤال: ثم الإجابة الصحيحة: حرف الخيار فقط ثم الشرح:. لا تكرر: ':'Generate '+wanted+' multiple choice questions with four options A) B) C) D), Question: and Answer: correct letter, Explanation:. Avoid: ')+[...pastQuestions.slice(-6),...quizQuestions.slice(-8)].map(q=>q.prompt.slice(0,65)).join(' | ')+'\n'+question.slice(0,300):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
+            const wanted = Math.min(interactive?QUIZ_BATCH_SIZE:3, count - (interactive?quizQuestions.length:pairs.length));
+            const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450)+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة بحرف صحيح، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, correct answer letter and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
             const prompt=teacherPrompt(rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
-            if(longExam) setExamProgress((interactive?quizQuestions.length:pairs.length) + ' / ' + count);
+            if(interactive||longExam) setExamProgress((interactive?quizQuestions.length:pairs.length) + ' / ' + count);
             const response = await fetch(`${TEACHER_API_URL}/chat`, {
               method: 'POST',
               headers: {
@@ -335,10 +341,12 @@ function TeacherContent() {
             clearTimeout(timeout);
           }
         }
-        if(interactive){if(quizQuestions.length!==count)throw Error('Incomplete validated quiz');setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان تفاعلي جاهز':'Interactive exam ready',quiz:quizQuestions}]);if(quizQuestions.length<count)setError(locale==='ar'?'تم تجهيز '+quizQuestions.length+' من '+count+' سؤالًا.':'Prepared '+quizQuestions.length+' of '+count+' questions.');}
+        if(interactive){if(quizQuestions.length!==count)throw Error('Incomplete validated quiz');setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان تفاعلي جاهز':'Interactive exam ready',quiz:quizQuestions}]);}
         if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
         void trackUsage('teacher_error');
+        // Preserve validated questions on a timeout, explicitly marked incomplete.
+        if(interactive&&quizQuestions.length>0&&quizQuestions.length<count)setMessages(current=>[...current,{id:examId,role:'assistant',content:locale==='ar'?'امتحان جزئي: '+quizQuestions.length+' من '+count+' سؤالًا':'Partial exam: '+quizQuestions.length+' of '+count+' questions',quiz:[...quizQuestions]}]);
         setError((interactive&&quizQuestions.length<count?(locale==='ar'?'لم يكتمل الامتحان ('+quizQuestions.length+' من '+count+'). أعد المحاولة. ':'Exam incomplete ('+quizQuestions.length+' of '+count+'). Please retry. '):'')+(longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
         setExamProgress('');

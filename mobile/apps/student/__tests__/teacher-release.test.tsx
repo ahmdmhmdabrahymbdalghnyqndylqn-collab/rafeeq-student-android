@@ -18,7 +18,7 @@ it('opens voice input and hides generated answers before the student begins',asy
 
 it('deduplicates repeated Arabic quiz prompts across exams and inside one batch',()=>{const q=(prompt:string)=>({prompt,options:['1','2','3','4'],correct:0,explanation:''});expect(freshQuizQuestions([q('ما أهمية الماء؟')],[q('ما أهميّة الماء!'),q('أين يقع القلب؟'),q('اين يقع القلب!'),q('ما وظيفة الرئة؟')],5).map(x=>x.prompt)).toEqual(['أين يقع القلب؟','ما وظيفة الرئة؟']);});
 
-it('assembles a complete long exam from three distinct five-question replies',async()=>{
+it('assembles a complete long exam from two distinct bounded replies',async()=>{
  let ordinal=0;
  const requestedCounts:number[]=[];
  const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
@@ -32,10 +32,15 @@ it('assembles a complete long exam from three distinct five-question replies',as
  try{
   const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
   await fireEvent.press(screen.getByText('امتحان طويل'));
-  await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(3),{timeout:10000});
+  await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(2),{timeout:10000});
   expect(await screen.findByText('ابدأ الامتحان',{}, {timeout:10000})).toBeTruthy();
   expect(ordinal).toBe(15);
-  expect(requestedCounts).toEqual([5,5,5]);
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(requestedCounts).toEqual([8,7]);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
  }finally{fetchMock.mockRestore();}
+},60000);
+
+it('stops retrying an incomplete short exam after at most three replies',async()=>{
+ const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async()=>({ok:true,json:async()=>({answer:'No valid questions',sources:[]})}) as Response);
+ try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByText('امتحان قصير'));await waitFor(()=>expect(screen.getByText(/لم يكتمل الامتحان/)).toBeTruthy(),{timeout:10000});expect(fetchMock).toHaveBeenCalledTimes(3);expect(screen.queryByText('ابدأ الامتحان')).toBeNull();}finally{fetchMock.mockRestore();}
 },60000);

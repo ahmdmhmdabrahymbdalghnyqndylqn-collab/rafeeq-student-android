@@ -59,3 +59,8 @@ test('authenticated competition participant can receive an exclusion list withou
   assert.match(calls[0].messages[1].content,/سؤال سابق/);
  }finally{globalThis.fetch=original;}
 });
+
+test('eight-question teacher reply is not truncated at the old 7000 character cap',async()=>{
+ const original=globalThis.fetch;globalThis.fetch=async()=>new Response('{}',{status:200});
+ try{const calls=[];const answer='س'.repeat(8500);const res=await worker.fetch(request('/chat',{message:'امتحان طويل',examCount:8},{authorization:'Bearer test'}),makeEnv(answer,calls));assert.equal(res.status,200);assert.equal((await res.json()).answer.length,8500);assert.ok(calls[0].max_completion_tokens>=3200);}finally{globalThis.fetch=original;}
+});
