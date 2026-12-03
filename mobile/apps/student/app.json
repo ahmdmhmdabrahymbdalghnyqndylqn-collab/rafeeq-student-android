@@ -13,7 +13,7 @@
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/aqua/adaptive.png",
-        "backgroundColor": "#081318"
+        "backgroundColor": "#FFFFFF"
       }
     },
     "plugins": [

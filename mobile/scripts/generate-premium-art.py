@@ -155,6 +155,28 @@ if os.environ.get("RAFEEQ_ADMIN_LEGACY") != "1":
         svg='''<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="290" viewBox="0 0 1080 290"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#101010"/><stop offset=".55" stop-color="#242424"/><stop offset="1" stop-color="#5A5854"/></linearGradient><linearGradient id="rim"><stop stop-color="#6D5529" stop-opacity=".2"/><stop offset=".35" stop-color="#EAD8A3"/><stop offset=".55" stop-color="#FFF9D9"/><stop offset="1" stop-color="#8D7340" stop-opacity=".25"/></linearGradient></defs><path d="M0 0H1080V226Q840 196 540 246Q240 268 0 214Z" fill="url(#bg)"/><path d="M0 214Q240 268 540 246Q840 196 1080 226" fill="none" stroke="url(#rim)" stroke-width="4"/><path d="M0 205Q245 252 540 233Q840 186 1080 217" fill="none" stroke="#FFFFFF" stroke-opacity=".13" stroke-width="2"/></svg>'''
         cairosvg.svg2png(bytestring=svg.encode(),write_to=str(root/(n+".png")))
 
+    # Student brand: the simple black graduation cap with a metallic gold edge
+    # from the approved reference. One source for header, launcher and adaptive icon.
+    cap_svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="640" height="490" viewBox="0 0 640 490"><defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0a7"/><stop offset=".5" stop-color="#d7a83e"/><stop offset="1" stop-color="#95641d"/></linearGradient>
+    <linearGradient id="b" x2=".6" y2="1"><stop stop-color="#353535"/><stop offset="1" stop-color="#101010"/></linearGradient>
+    </defs><path d="M164 220L164 335Q320 426 476 335V220Z" fill="url(#b)" stroke="url(#g)" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M27 167L320 24L613 167L320 314Z" fill="url(#b)" stroke="url(#g)" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M320 170L533 232V392" fill="none" stroke="url(#g)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M533 375L518 455Q533 468 548 455Z" fill="url(#g)"/><circle cx="533" cy="375" r="12" fill="#efc45d"/>
+    </svg>'''
+    cap=Image.open(BytesIO(cairosvg.svg2png(bytestring=cap_svg.encode()))).convert("RGBA")
+    cap=cap.crop(cap.getbbox())
+    cap.save(root/"brand.png",optimize=True)
+    launcher=Image.new("RGB",(1024,1024),"#FFFFFF")
+    logo=ImageOps.contain(cap,(750,630),R)
+    launcher.paste(logo,((1024-logo.width)//2,(1024-logo.height)//2),logo)
+    launcher.save(root/"launcher.png",optimize=True)
+    adaptive=Image.new("RGBA",(1024,1024))
+    logo=ImageOps.contain(cap,(600,510),R)
+    adaptive.alpha_composite(logo,((1024-logo.width)//2,(1024-logo.height)//2))
+    adaptive.save(root/"adaptive.png",optimize=True)
+
 # Artwork sheet is actual generated assets on both backgrounds, not a mockup.
 sheet=Image.new("RGB",(960,640),"#ffffff")
 d=ImageDraw.Draw(sheet);d.rectangle((0,320,960,640),fill="#080e12")
