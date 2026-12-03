@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {freshQuizQuestions} from '../lib/interactive-exam';
+import {freshQuizQuestions,parseQuiz} from '../lib/interactive-exam';
 import {render,fireEvent,waitFor} from '@testing-library/react-native';
 import Teacher from '../app/(tabs)/teacher';
 import {LocaleProvider} from '../lib/locale';
@@ -43,4 +43,19 @@ it('assembles a complete long exam from two distinct bounded replies',async()=>{
 it('stops retrying an incomplete short exam after at most three replies',async()=>{
  const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async()=>({ok:true,json:async()=>({answer:'No valid questions',sources:[]})}) as Response);
  try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByText('امتحان قصير'));await waitFor(()=>expect(screen.getByText(/لم يكتمل الامتحان/)).toBeTruthy(),{timeout:10000});expect(fetchMock).toHaveBeenCalledTimes(3);expect(screen.queryByText('ابدأ الامتحان')).toBeNull();}finally{fetchMock.mockRestore();}
+},60000);
+
+it('parses structured quiz JSON and rejects malformed entries',()=>{
+ const valid={prompt:'ما وظيفة القلب؟',options:['ضخ الدم','التنفس','الهضم','الإبصار'],answerIndex:0,explanation:'القلب يضخ الدم.'};
+ expect(parseQuiz(JSON.stringify({questions:[valid,{...valid,answerIndex:5},{...valid,options:['أ','أ','ج','د']}]}))).toEqual([{prompt:valid.prompt,options:valid.options,correct:0,explanation:valid.explanation}]);
+});
+it('continues a long exam after one transient server failure and completes fifteen structured questions',async()=>{
+ let ordinal=0,calls=0;
+ const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
+  const body=JSON.parse(String(init?.body));calls++;
+  if(calls===2)return {ok:false,status:503,json:async()=>({error:'Temporary unavailable'})} as Response;
+  const questions=Array.from({length:body.examCount},()=>({prompt:'سؤال منظم رقم '+(++ordinal),options:['أول','ثان','ثالث','رابع'],answerIndex:1,explanation:'شرح'}));
+  return {ok:true,status:200,json:async()=>({answer:JSON.stringify({questions}),sources:[]})} as Response;
+ });
+ try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByText('امتحان طويل'));await waitFor(()=>expect(ordinal).toBe(15),{timeout:10000});await waitFor(()=>expect(screen.getByText('ابدأ الامتحان')).toBeTruthy());expect(calls).toBe(4);expect(screen.queryByText(/لم يكتمل الامتحان/)).toBeNull();}finally{fetchMock.mockRestore();}
 },60000);

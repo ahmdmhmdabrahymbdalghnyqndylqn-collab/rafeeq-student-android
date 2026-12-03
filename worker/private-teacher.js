@@ -1,4 +1,4 @@
-// Deployment revision: noir-exam-v4 via Cloudflare Workers Builds.
+// Deployment revision: noir-exam-v5 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -208,23 +208,30 @@ async function chat(request, env) {
   const unit = text(body.unit, 160);
   if (!message) return json({ error: "اكتب سؤالك أولًا." }, 400);
 
-  await rateLimit(request, env);
+  const student=await identity.json().catch(()=>({}));
+  await rateLimit(request, env, typeof student?.id==='string'?'teacher:'+student.id:undefined);
   const directAnswer = quickReply(message);
   if (directAnswer) return json({ answer: directAnswer, sources: [] });
   const examCount=Number(body.examCount); const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
   const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions .slice(-40).map(q=>text(q,100)).filter(Boolean):[];
-  const chunks = await relevantChunks(env, exam?`${subject} ${unit} أسئلة متنوعة ${message.slice(0,220)}`:message, subject);
+  const structured=exam&&body.quizFormat==='json';
+  const detailed=!exam&&/(تفصيل|بالتفصيل|شرح طويل|إجابة طويلة|detailed|in depth|step by step)/iu.test(message);
+  let chunks=[];
+  try { chunks=await relevantChunks(env, exam?`${subject} ${unit} أسئلة متنوعة ${message.slice(0,220)}`:message, subject); }
+  catch(error) { console.warn('Teacher reference lookup unavailable',String(error)); }
+  const examInstructions=structured?`\nأعد JSON صالحًا فقط بهذا الشكل: {"questions":[{"prompt":"السؤال","options":["خيار 1","خيار 2","خيار 3","خيار 4"],"answerIndex":0,"explanation":"شرح موجز"}]}. عدد الأسئلة بالضبط ${examCount}. answerIndex رقم من 0 إلى 3، لا تكتب Markdown أو أي نص خارج JSON. هذا التنسيق يتقدم على أي تنسيق نصي في الطلب. تجنب الأسئلة: ${JSON.stringify(avoid)}. نسخة: ${text(body.examNonce,80)}`:'';
   const output = await env.AI.run(CHAT_MODEL, {
     messages: [
-      { role: "system", content: systemPrompt(subject, unit, chunks)+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل، وشرح مختصر بجملة واحدة. لا مقدمة ولا خاتمة. لا تعيد الأسئلة السابقة: ${JSON.stringify(avoid)}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'') },
+      { role: "system", content: systemPrompt(subject, unit, chunks)+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل، وشرح مختصر بجملة واحدة. لا مقدمة ولا خاتمة. لا تعيد الأسئلة السابقة: ${JSON.stringify(avoid)}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'')+examInstructions+(detailed?'\nقدّم شرحًا مفصلًا ومنظمًا مع الأمثلة والخطوات، دون حد 150 كلمة.':'') },
       ...history(body.history),
       { role: "user", content: message },
     ],
-    max_completion_tokens: exam?Math.min(3800,examCount*400+300):650,
+    max_completion_tokens: exam?Math.min(4400,examCount*450+500):detailed?2200:900,
     chat_template_kwargs: { enable_thinking: false },
     temperature: exam?0.6:0.3,
   });
-  const answer = text(output?.response ?? output?.choices?.[0]?.message?.content, exam?12000:7000);
+  const rawAnswer=output?.response ?? output?.choices?.[0]?.message?.content;
+  const answer = text(typeof rawAnswer==='object'&&rawAnswer!==null?JSON.stringify(rawAnswer):rawAnswer, exam?16000:detailed?12000:7000);
   if (!answer) throw new Error("Model response is empty.");
   const sources = [...new Map(chunks.map((chunk) => {
     const source = { title: chunk.book_title, subject: chunk.subject, page: chunk.page };
@@ -276,7 +283,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "noir-exam-v4" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "noir-exam-v5" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

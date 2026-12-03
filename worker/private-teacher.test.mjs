@@ -64,3 +64,13 @@ test('eight-question teacher reply is not truncated at the old 7000 character ca
  const original=globalThis.fetch;globalThis.fetch=async()=>new Response('{}',{status:200});
  try{const calls=[];const answer='س'.repeat(8500);const res=await worker.fetch(request('/chat',{message:'امتحان طويل',examCount:8},{authorization:'Bearer test'}),makeEnv(answer,calls));assert.equal(res.status,200);assert.equal((await res.json()).answer.length,8500);assert.ok(calls[0].max_completion_tokens>=3200);}finally{globalThis.fetch=original;}
 });
+
+test('structured exam format, user-level rate limit and detailed answers are supported',async()=>{
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:'student-test'});
+ try{
+  const calls=[];const answer={questions:[{prompt:'سؤال',options:['1','2','3','4'],answerIndex:0,explanation:'شرح'}]};
+  const res=await worker.fetch(request('/chat',{message:'امتحان',examCount:1,quizFormat:'json'},{authorization:'Bearer test'}),makeEnv(answer,calls));
+  assert.equal(res.status,200);assert.deepEqual(JSON.parse((await res.json()).answer),answer);assert.match(calls[0].messages[0].content,/answerIndex/);
+  const detailCalls=[];const detailed=await worker.fetch(request('/chat',{message:'اشرح الدرس بالتفصيل'},{authorization:'Bearer test'}),makeEnv('شرح',detailCalls));assert.equal(detailed.status,200);assert.equal(detailCalls[0].max_completion_tokens,2200);
+ }finally{globalThis.fetch=original;}
+});

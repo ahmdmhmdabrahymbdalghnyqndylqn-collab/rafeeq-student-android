@@ -29,7 +29,7 @@ const TEACHER_API_URL =
   'https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev';
 const REQUEST_TIMEOUT_MS = 90_000;
 const QUIZ_BATCH_SIZE = 8;
-const QUIZ_BATCH_TIMEOUT_MS = 35_000;
+const QUIZ_BATCH_TIMEOUT_MS = 60_000;
 
 type Source = { title: string; subject: string; page: number };
 type ChatMessage = {
@@ -139,6 +139,7 @@ function TeacherContent() {
   }, [historyKey, loaded, messages]);
   const [buildingExam,setBuildingExam]=useState<string|null>(null);
   const [thinking, setThinking] = useState(false);
+  const sendingRef=useRef(false);
   const [examProgress, setExamProgress] = useState('');
 
   const threadRef = useRef<ScrollViewInstance>(null);
@@ -239,7 +240,8 @@ function TeacherContent() {
   const send = useCallback(
     async (preset?: string, groups = 1) => {
       const question = (preset ?? input).trim();
-      if (!historyKey || loaded !== historyKey || !question || thinking) return;
+      if (!historyKey || loaded !== historyKey || !question || thinking || sendingRef.current) return;
+      sendingRef.current=true;
 
       void trackUsage('teacher_request');
       const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: question };
@@ -252,6 +254,7 @@ function TeacherContent() {
           ...current,
           { id: makeId(), role: 'assistant', content: localAnswer },
         ]);
+        sendingRef.current=false;
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
         return;
       }
@@ -267,9 +270,10 @@ function TeacherContent() {
       const collectedSources: Source[] = [];
       const examId = makeId();
       if(interactive)setBuildingExam(examId);
-      const attempts = interactive?Math.ceil(count/QUIZ_BATCH_SIZE)+2:longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
+      const attempts = interactive?Math.ceil(count/QUIZ_BATCH_SIZE)+(longExam?4:2):longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
+      let lastBatchError:unknown=null;
       // Bound the complete request, not just each individual fetch.
-      const examDeadline=Date.now()+(interactive?Math.min(180_000,Math.max(35_000,Math.ceil(count/QUIZ_BATCH_SIZE)*40_000)):longExam?180_000:REQUEST_TIMEOUT_MS);
+      const examDeadline=Date.now()+(interactive?Math.min(300_000,Math.max(90_000,Math.ceil(count/QUIZ_BATCH_SIZE)*75_000+60_000)):longExam?240_000:REQUEST_TIMEOUT_MS);
       try {
         for (let group = 0; group < attempts && (interactive?quizQuestions.length<count:!longExam || pairs.length < count); group++) {
           const remaining=examDeadline-Date.now();
@@ -288,7 +292,7 @@ function TeacherContent() {
                 'content-type': 'application/json',
                 Authorization: 'Bearer ' + (session?.access_token ?? ''),
               },
-              body: JSON.stringify({ message: prompt, subject, unit: unit.trim(), history: interactive?[]:history, locale, ...(interactive?{examCount:wanted,examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
+              body: JSON.stringify({ message: prompt, subject, unit: unit.trim(), history: interactive?[]:history, locale, ...(interactive?{examCount:wanted,quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
@@ -305,7 +309,7 @@ function TeacherContent() {
                 ? (body as { error: string }).error
                 : '';
             if (!response.ok || !answer)
-              throw new Error(apiError || 'Teacher response is unavailable.');
+              throw Object.assign(new Error(apiError || 'Teacher response is unavailable.'),{status:response.status});
             const rawSources =
               body &&
               typeof body === 'object' &&
@@ -345,11 +349,16 @@ function TeacherContent() {
             } else {
               setMessages((current) => [...current,{ id: makeId(), role: 'assistant', content: answer, sources }]);
             }
+          } catch(batchError) {
+            const status=(batchError as {status?:number}|null)?.status;
+            if(!interactive||(status!==undefined&&status>=400&&status<500&&status!==408))throw batchError;
+            lastBatchError=batchError;
+            // Retain previous batches and try the remaining questions with a fresh nonce.
           } finally {
             clearTimeout(timeout);
           }
         }
-        if(interactive&&quizQuestions.length!==count)throw Error('Incomplete validated quiz');
+        if(interactive&&quizQuestions.length!==count)throw lastBatchError??Error('Incomplete validated quiz');
         if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
         void trackUsage('teacher_error');
@@ -357,6 +366,7 @@ function TeacherContent() {
 
         setError((interactive&&quizQuestions.length<count?(locale==='ar'?'لم يكتمل الامتحان ('+quizQuestions.length+' من '+count+'). أعد المحاولة. ':'Exam incomplete ('+quizQuestions.length+' of '+count+'). Please retry. '):'')+(longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
+        sendingRef.current=false;
         setBuildingExam(null);
         setExamProgress('');
         setThinking(false);
