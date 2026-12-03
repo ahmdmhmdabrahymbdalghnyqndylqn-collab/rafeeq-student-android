@@ -51,7 +51,7 @@ export default function HomeScreen() {
   const tileHeight=narrow?50:Math.max(58,Math.round((73+5*room)*scale)),tileArtHeight=narrow?24:Math.max(27,Math.round((33+5*room)*scale));
   const compact=width<320||height<640;
   const heroHeight=narrow?56:Math.min(158,Math.max(56,Math.round((compact?80:110+8*room)*scale)));
-  const homeGlass=dark?{backgroundColor:'#292929',borderColor:'#4E4E4E',borderTopColor:'#696969',borderBottomColor:'#414141',shadowColor:'#000000',shadowOpacity:.18,shadowRadius:10}:{backgroundColor:'#FFFFFF',borderColor:'#E7E5E2',borderTopColor:'#FFFFFF',borderBottomColor:'#D4D0C9',shadowColor:'#585858',shadowOpacity:.10,shadowRadius:11};
+  const homeGlass=dark?{backgroundColor:'#303030',borderColor:'#565656',borderTopColor:'#797979',borderBottomColor:'#424242',shadowColor:'#000000',shadowOpacity:.23,shadowRadius:12}:{backgroundColor:'#FFFFFF',borderColor:'#E7E5E2',borderTopColor:'#FFFFFF',borderBottomColor:'#D4D0C9',shadowColor:'#585858',shadowOpacity:.14,shadowRadius:12};
   const scheduleGlass=dark?{...homeGlass,backgroundColor:'#303030',borderTopColor:'#717171',shadowOpacity:.18}:homeGlass;
   const controls=dark?{backgroundColor:'#343434',borderColor:'#696969'}:{backgroundColor:'#292929',borderColor:'#A38B59'};const headInk='#FFFFFF';
   const avatar = useAvatar();

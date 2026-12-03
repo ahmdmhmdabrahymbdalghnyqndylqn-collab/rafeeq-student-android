@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const source=await readFile(new URL('./private-teacher.js',import.meta.url),'utf8');
+const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const roomId='12345678-1234-4234-8234-123456789abc';
+const makeEnv=(response,requests)=>({
+ SUPABASE_URL:'https://test.invalid',
+ SUPABASE_PUBLISHABLE_KEY:'test-key',
+ COMPETITION_KEY:'test-secret',
+ DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({}),all:async()=>({results:[]})})})},
+ VECTOR_INDEX:{query:async()=>({matches:[]})},
+ AI:{run:async(model,params)=>{if(params.text)return {data:[Array(1024).fill(0)]};requests.push(params);return {response};}}
+});
+const request=(path,body,headers={})=>new Request('https://worker.invalid'+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});
+test('teacher exam budget and exclusion history are respected',async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>new Response('{}',{status:200});
+ try{
+  const calls=[];
+  const res=await worker.fetch(request('/chat',{message:'امتحان طويل',examCount:5,avoidQuestions:['سؤال سابق'],examNonce:'unique-batch'},{authorization:'Bearer test'}),makeEnv('جواب',calls));
+  assert.equal(res.status,200);
+  assert.equal(calls.length,1);
+  assert.ok(calls[0].max_completion_tokens>=1800);
+  assert.match(calls[0].messages[0].content,/سؤال سابق/);
+  assert.match(calls[0].messages[0].content,/unique-batch/);
+ }finally{globalThis.fetch=original;}
+});
+test('competition uses a room-specific prompt and rejects duplicates',async()=>{
+ const question=i=>({prompt:'سؤال '+i,options:['أ','ب','ج','د'],answerIndex:1});
+ const calls=[];
+ const body={roomId,subject:'الرياضيات',difficulty:'medium',questionCount:5,avoidQuestions:['سؤال سابق']};
+ const headers={'x-rafeeq-competition-key':'test-secret'};
+ const valid=await worker.fetch(request('/competition',body,headers),makeEnv(JSON.stringify({questions:Array.from({length:5},(_,i)=>question(i))}),calls));
+ assert.equal(valid.status,200);
+ assert.equal((await valid.json()).questions.length,5);
+ assert.match(calls[0].messages[1].content,new RegExp(roomId));
+ assert.match(calls[0].messages[1].content,/سؤال سابق/);
+ const invalid=await worker.fetch(request('/competition',body,headers),makeEnv(JSON.stringify({questions:Array(5).fill(question(1))}),[]));
+ assert.equal(invalid.status,503);
+});
+test('unauthenticated teacher request is rejected',async()=>{
+ const response=await worker.fetch(request('/chat',{message:'hello'}),makeEnv('unused',[]));
+ assert.equal(response.status,401);
+});

@@ -14,3 +14,20 @@ it('opens voice input and hides generated answers before the student begins',asy
 },60000);
 
 it('deduplicates repeated Arabic quiz prompts across exams and inside one batch',()=>{const q=(prompt:string)=>({prompt,options:['1','2','3','4'],correct:0,explanation:''});expect(freshQuizQuestions([q('ما أهمية الماء؟')],[q('ما أهميّة الماء!'),q('أين يقع القلب؟'),q('اين يقع القلب!'),q('ما وظيفة الرئة؟')],5).map(x=>x.prompt)).toEqual(['أين يقع القلب؟','ما وظيفة الرئة؟']);});
+
+it('assembles a complete long exam from three distinct five-question replies',async()=>{
+ let ordinal=0;
+ const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
+  const body=JSON.parse(String(init?.body));
+  const count=body.examCount as number;
+  const answer=Array.from({length:count},()=>{ordinal++;return 'سؤال: اختبار متنوع رقم '+ordinal+'؟\nأ) خيار أول\nب) خيار ثان\nج) خيار ثالث\nد) خيار رابع\nالإجابة: ب';}).join('\n');
+  return {ok:true,json:async()=>({answer,sources:[]})} as Response;
+ });
+ try{
+  const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+  await fireEvent.press(screen.getByText('امتحان طويل'));
+  expect(await screen.findByText('ابدأ الامتحان',{}, {timeout:10000})).toBeTruthy();
+  expect(ordinal).toBe(15);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+ }finally{fetchMock.mockRestore();}
+},60000);
