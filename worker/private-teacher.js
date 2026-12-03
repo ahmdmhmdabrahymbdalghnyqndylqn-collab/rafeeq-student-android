@@ -162,7 +162,7 @@ async function competition(request, env) {
   const output = await env.AI.run(CHAT_MODEL, {
     messages: [
       { role: "system", content: `أنت مولّد أسئلة تنافسية لتطبيق رفيق للثانوية. أنشئ ${count} سؤال اختيار من متعدد في ${subject}، بمستوى ${difficultyLabel}. استخدم المراجع حين تناسبها ولا تختلق أرقام صفحات. أعد JSON فقط بلا Markdown وفق هذا الشكل: {"questions":[{"prompt":"...","options":["...","...","...","..."],"answerIndex":0}]}. لكل سؤال أربع خيارات مختلفة وإجابة واحدة مؤكدة.\n\nالمراجع:\n${references}` },
-      { role: "user", content: `أنشئ مجموعة جديدة مختلفة للمنافسة ${roomId}. وزّع الموضوعات والمهارات حسب الصعوبة ولا تكرر الأسئلة. تجنب هذه الأسئلة السابقة: ${(trustedServer&&Array.isArray(body.avoidQuestions)?body.avoidQuestions.slice(-40).map(q=>text(q,180)).filter(Boolean):[]).join(' | ')}` },
+      { role: "user", content: `أنشئ مجموعة جديدة مختلفة للمنافسة ${roomId}. وزّع الموضوعات والمهارات حسب الصعوبة ولا تكرر الأسئلة. تجنب هذه الأسئلة السابقة: ${(Array.isArray(body.avoidQuestions)?body.avoidQuestions.slice(-40).map(q=>text(q,180)).filter(Boolean):[]).join(' | ')}` },
     ],
     max_completion_tokens: Math.min(8000, Math.max(1200, count * 220)),
     chat_template_kwargs: { enable_thinking: false },
@@ -276,7 +276,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "noir-exam-v2" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "noir-exam-v3" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

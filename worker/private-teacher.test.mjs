@@ -43,3 +43,19 @@ test('unauthenticated teacher request is rejected',async()=>{
  const response=await worker.fetch(request('/chat',{message:'hello'}),makeEnv('unused',[]));
  assert.equal(response.status,401);
 });
+
+test('authenticated competition participant can receive an exclusion list without a server key',async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async(url)=>{
+  const value=String(url);
+  if(value.endsWith('/auth/v1/user'))return Response.json({id:'12345678-1234-4234-8234-123456789abd'});
+  return Response.json([{id:roomId,room_id:roomId}]);
+ };
+ try{
+  const calls=[];
+  const questions=Array.from({length:5},(_,i)=>({prompt:'سؤال '+i,options:['أ','ب','ج','د'],answerIndex:1}));
+  const res=await worker.fetch(request('/competition',{roomId,subject:'الرياضيات',difficulty:'medium',questionCount:5,avoidQuestions:['سؤال سابق']},{authorization:'Bearer test'}),makeEnv(JSON.stringify({questions}),calls));
+  assert.equal(res.status,200);
+  assert.match(calls[0].messages[1].content,/سؤال سابق/);
+ }finally{globalThis.fetch=original;}
+});
