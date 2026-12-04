@@ -1,7 +1,7 @@
 """Prepare the supplied reference cutouts for light and charcoal surfaces."""
 from collections import deque
 from math import sqrt
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageDraw, ImageChops
 
 def finish(source):
     im = Image.open(source).convert("RGBA")
@@ -61,3 +61,11 @@ def write_reference_art(source, output):
     for name in ("teacher","competition","library","planner","tasks","stats","clock","trophy","flame"):
         finish(source/(name+".webp")).save(output/("polished-"+name+".png"))
     finish(source/"header-cap.png").save(output/"header-cap.png")
+
+    # Trim the background ribbons outside the laurel silhouette, keeping
+    # both books, the cap and the gold leaves on the original canvas.
+    hero = finish(source/"hero.webp")
+    mask = Image.new("L",hero.size)
+    ImageDraw.Draw(mask).polygon([(34,58),(43,28),(70,13),(71,52),(81,62),(110,61),(111,40),(74,29),(77,19),(151,0),(171,0),(229,18),(231,31),(212,38),(215,58),(235,59),(234,14),(249,17),(269,39),(272,68),(251,98),(237,101),(237,119),(194,122),(64,122),(62,104),(38,92)],fill=255)
+    hero.putalpha(ImageChops.multiply(hero.getchannel("A"),mask.filter(ImageFilter.GaussianBlur(.65))))
+    hero.save(output/"hero-night.png")

@@ -7,6 +7,7 @@ import {GlassPanel,GlassSheen,Material,palette,pearlGlass,sapphire} from './AppS
 export const artwork={
  logo:brandImage,
  headerCap:require('../assets/aqua/header-cap.png'),
+ nightBooks:require('../assets/aqua/hero-night.png'),
  books:require('../assets/luxury/hero.webp'),
  teacher:require('../assets/aqua/polished-teacher.png'),
  competition:require('../assets/aqua/polished-competition.png'),

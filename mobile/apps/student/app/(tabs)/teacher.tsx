@@ -102,6 +102,7 @@ function TeacherContent() {
   const { direction, locale, t } = useLocale();
   const [subject, setSubject] = useState('');
   const [unit, setUnit] = useState('');
+  const [pendingExam,setPendingExam]=useState<{question:string;groups:number}|null>(null);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -238,9 +239,15 @@ function TeacherContent() {
   );
 
   const send = useCallback(
-    async (preset?: string, groups = 1) => {
+    async (preset?: string, groups = 1, lessonConfirmed=false) => {
       const question = (preset ?? input).trim();
       if (!historyKey || loaded !== historyKey || !question || thinking || sendingRef.current) return;
+      if(isQuizRequest(question)&&!lessonConfirmed){
+        setPendingExam({question,groups});
+        setOptions(true);
+        Keyboard.dismiss();
+        return;
+      }
       sendingRef.current=true;
 
       void trackUsage('teacher_request');
@@ -284,7 +291,8 @@ function TeacherContent() {
             const wanted = Math.min(interactive?(group===0&&count>QUIZ_BATCH_SIZE?3:QUIZ_BATCH_SIZE):3, count - (interactive?quizQuestions.length:pairs.length));
             const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450)+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة بحرف صحيح، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, correct answer letter and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
             const skillFocus=['فهم المفاهيم','التطبيق على موقف جديد','المقارنة والاستنتاج'];
-            const prompt=teacherPrompt(interactive?rawPrompt+'\n'+(locale==='ar'?skillFocus[group%3]:['Concepts','Application','Comparison and inference'][group%3]):rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
+            const lessonInstruction=locale==='ar'?'اختبر الطالب حصراً في هذا الدرس: ':'Test only this lesson: ';
+            const prompt=teacherPrompt(interactive?lessonInstruction+unit.trim()+'\n'+rawPrompt+'\n'+(locale==='ar'?skillFocus[group%3]:['Concepts','Application','Comparison and inference'][group%3]):rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
             if(interactive||longExam) setExamProgress((interactive?quizQuestions.length:pairs.length) + ' / ' + count);
             const response = await fetch(`${TEACHER_API_URL}/chat`, {
               method: 'POST',
@@ -434,28 +442,37 @@ function TeacherContent() {
                 <SubjectChip
                   label={locale === 'ar' ? 'أي مادة' : 'Any subject'}
                   active={!subject}
-                  onPress={() => setSubject('')}
+                  onPress={() => {if(subject)setUnit('');setSubject('');}}
                 />
                 {subjects.map((name) => (
                   <SubjectChip
                     key={name}
                     label={name}
                     active={subject === name}
-                    onPress={() => setSubject(name)}
+                    onPress={() => {if(subject!==name)setUnit('');setSubject(name);}}
                   />
                 ))}
               </ScrollView>
               <TextInput
-                accessibilityLabel={locale === 'ar' ? 'الوحدة أو الدرس' : 'Unit or lesson'}
+                maxLength={120}
+                accessibilityLabel={locale === 'ar' ? 'اسم الدرس' : 'Lesson title'}
                 value={unit}
                 onChangeText={setUnit}
                 placeholder={
-                  locale === 'ar' ? 'الوحدة أو الدرس (اختياري)' : 'Unit or lesson (optional)'
+                  locale === 'ar' ? 'اسم الدرس، مثل قوانين الحركة' : 'Lesson title, e.g. Laws of motion'
                 }
                 placeholderTextColor={dark?'#D3D0CA':palette.muted}
                 style={[styles.unit, { textAlign }]}
               />
-              <Pressable accessibilityRole="button" onPress={()=>setOptions(false)} style={styles.subjectConfirm}><Material dark radius={18}/><Text style={{color:'white',fontWeight:'800'}}>OK</Text></Pressable>
+              {pendingExam&&<Text style={{color:dark?'white':palette.ink}}>{locale==='ar'?'حدّد الدرس الذي تريد أن تختبر نفسك فيه.':'Choose the lesson for your exam.'}</Text>}
+              <Pressable accessibilityRole="button" disabled={!!pendingExam&&!unit.trim()} onPress={()=>{
+                setOptions(false);
+                if(pendingExam&&unit.trim()){
+                  setPendingExam(null);
+                  void send(pendingExam.question,pendingExam.groups,true);
+                }
+              }} style={[styles.subjectConfirm,pendingExam&&!unit.trim()?styles.disabled:null]}><Material dark radius={18}/><Text style={{color:'white',fontWeight:'800'}}>{pendingExam?(locale==='ar'?'أنشئ امتحان الدرس':'Generate lesson exam'):'OK'}</Text></Pressable>
+              {pendingExam&&<Pressable accessibilityRole="button" onPress={()=>{setPendingExam(null);setOptions(false);}}><Text style={{color:dark?'white':palette.ink}}>{locale==='ar'?'إلغاء':'Cancel'}</Text></Pressable>}
             </GlassPanel>
           )}
           <View style={styles.chat}>

@@ -13,7 +13,7 @@ jest.mock('expo-speech-recognition',()=>({useSpeechRecognitionEvent:jest.fn(),Ex
 beforeEach(async()=>{await AsyncStorage.removeItem('rafeeq.chat.test-student');});
 it('opens voice input and hides generated answers before the student begins',async()=>{
  const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async()=>({ok:true,json:async()=>({answer:Array.from({length:3},(_,i)=>'سؤال: نموذج '+i+'؟\nأ) خيار أول\nب) خيار ثان\nج) خيار ثالث\nد) خيار رابع\nالإجابة: ب').join('\n'),sources:[]})}) as Response);
- try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByLabelText('الميكروفون'));await waitFor(()=>expect(Mic.start).toHaveBeenCalledWith(expect.objectContaining({lang:'ar-JO'})));await fireEvent.press(screen.getByText('امتحان قصير'));expect(await screen.findByText('ابدأ الامتحان')).toBeTruthy();expect(screen.queryByText(/الإجابة الصحيحة:/)).toBeNull();}finally{fetchMock.mockRestore();}
+ try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByLabelText('الميكروفون'));await waitFor(()=>expect(Mic.start).toHaveBeenCalledWith(expect.objectContaining({lang:'ar-JO'})));await fireEvent.press(screen.getByText('امتحان قصير'));expect(fetchMock).not.toHaveBeenCalled();await fireEvent.changeText(screen.getByLabelText('اسم الدرس'),'قوانين الحركة');await fireEvent.press(screen.getByText('أنشئ امتحان الدرس'));expect(await screen.findByText('ابدأ الامتحان')).toBeTruthy();expect(screen.queryByText(/الإجابة الصحيحة:/)).toBeNull();}finally{fetchMock.mockRestore();}
 },60000);
 
 it('deduplicates repeated Arabic quiz prompts across exams and inside one batch',()=>{const q=(prompt:string)=>({prompt,options:['1','2','3','4'],correct:0,explanation:''});expect(freshQuizQuestions([q('ما أهمية الماء؟')],[q('ما أهميّة الماء!'),q('أين يقع القلب؟'),q('اين يقع القلب!'),q('ما وظيفة الرئة؟')],5).map(x=>x.prompt)).toEqual(['أين يقع القلب؟','ما وظيفة الرئة؟']);});
@@ -25,13 +25,13 @@ it('assembles a complete long exam from two distinct bounded replies',async()=>{
   const body=JSON.parse(String(init?.body));
   if(!String(_url).endsWith('/chat'))throw new Error('Unexpected non-teacher request in isolated exam test');
   const count=body.examCount as number;
-  requestedCounts.push(count);
+  expect(body.unit).toBe('قوانين الحركة');expect(body.message).toContain('حصراً في هذا الدرس: قوانين الحركة');requestedCounts.push(count);
   const answer=Array.from({length:count},()=>{ordinal++;return 'سؤال: اختبار متنوع رقم '+ordinal+'؟\nأ) خيار أول\nب) خيار ثان\nج) خيار ثالث\nد) خيار رابع\nالإجابة: ب';}).join('\n');
   return {ok:true,json:async()=>({answer,sources:[]})} as Response;
  });
  try{
   const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
-  await fireEvent.press(screen.getByText('امتحان طويل'));
+  await fireEvent.press(screen.getByText('امتحان طويل'));expect(fetchMock).not.toHaveBeenCalled();await fireEvent.changeText(screen.getByLabelText('اسم الدرس'),'قوانين الحركة');await fireEvent.press(screen.getByText('أنشئ امتحان الدرس'));
   await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(3),{timeout:10000});
   expect(await screen.findByText('ابدأ الامتحان',{}, {timeout:10000})).toBeTruthy();
   expect(ordinal).toBe(15);
@@ -42,7 +42,7 @@ it('assembles a complete long exam from two distinct bounded replies',async()=>{
 
 it('stops retrying an incomplete short exam after at most three replies',async()=>{
  const fetchMock=jest.spyOn(globalThis,'fetch').mockImplementation(async()=>({ok:true,json:async()=>({answer:'No valid questions',sources:[]})}) as Response);
- try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByText('امتحان قصير'));await waitFor(()=>expect(screen.getByText(/لم يكتمل الامتحان/)).toBeTruthy(),{timeout:10000});expect(fetchMock).toHaveBeenCalledTimes(3);expect(screen.queryByText('ابدأ الامتحان')).toBeNull();}finally{fetchMock.mockRestore();}
+ try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByText('امتحان قصير'));expect(fetchMock).not.toHaveBeenCalled();await fireEvent.changeText(screen.getByLabelText('اسم الدرس'),'قوانين الحركة');await fireEvent.press(screen.getByText('أنشئ امتحان الدرس'));await waitFor(()=>expect(screen.getByText(/لم يكتمل الامتحان/)).toBeTruthy(),{timeout:10000});expect(fetchMock).toHaveBeenCalledTimes(3);expect(screen.queryByText('ابدأ الامتحان')).toBeNull();}finally{fetchMock.mockRestore();}
 },60000);
 
 it('parses structured quiz JSON and rejects malformed entries',()=>{
@@ -57,5 +57,5 @@ it('continues a long exam after one transient server failure and completes fifte
   const questions=Array.from({length:body.examCount},()=>({prompt:'سؤال منظم رقم '+(++ordinal),options:['أول','ثان','ثالث','رابع'],answerIndex:1,explanation:'شرح'}));
   return {ok:true,status:200,json:async()=>({answer:JSON.stringify({questions}),sources:[]})} as Response;
  });
- try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByText('امتحان طويل'));await waitFor(()=>expect(ordinal).toBe(15),{timeout:10000});await waitFor(()=>expect(screen.getByText('ابدأ الامتحان')).toBeTruthy());expect(calls).toBe(4);expect(screen.queryByText(/لم يكتمل الامتحان/)).toBeNull();}finally{fetchMock.mockRestore();}
+ try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByText('امتحان طويل'));expect(fetchMock).not.toHaveBeenCalled();await fireEvent.changeText(screen.getByLabelText('اسم الدرس'),'قوانين الحركة');await fireEvent.press(screen.getByText('أنشئ امتحان الدرس'));await waitFor(()=>expect(ordinal).toBe(15),{timeout:10000});await waitFor(()=>expect(screen.getByText('ابدأ الامتحان')).toBeTruthy());expect(calls).toBe(4);expect(screen.queryByText(/لم يكتمل الامتحان/)).toBeNull();}finally{fetchMock.mockRestore();}
 },60000);
