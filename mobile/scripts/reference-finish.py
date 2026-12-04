@@ -1,6 +1,6 @@
 """Prepare the supplied reference cutouts for light and charcoal surfaces."""
 from collections import deque
-from math import sqrt
+from math import sqrt, exp
 from PIL import Image, ImageFilter, ImageDraw, ImageChops
 
 def finish(source):
@@ -69,3 +69,19 @@ def write_reference_art(source, output):
     ImageDraw.Draw(mask).polygon([(34,58),(43,28),(70,13),(71,52),(81,62),(110,61),(111,40),(74,29),(77,19),(151,0),(171,0),(229,18),(231,31),(212,38),(215,58),(235,59),(234,14),(249,17),(269,39),(272,68),(251,98),(237,101),(237,119),(194,122),(64,122),(62,104),(38,92)],fill=255)
     hero.putalpha(ImageChops.multiply(hero.getchannel("A"),mask.filter(ImageFilter.GaussianBlur(.65))))
     hero.save(output/"hero-night.png")
+
+    # A broad highlight on the face and a narrow reflection along the bevel.
+    # Bake this small texture once so all controls share the same light source.
+    gold = Image.new("RGB",(240,64))
+    stops = [(0,(255,242,184)),(.10,(255,215,105)),(.40,(245,187,64)),
+             (.55,(237,171,45)),(.88,(219,155,40)),(1,(170,108,25))]
+    for y in range(gold.height):
+        t = y/(gold.height-1)
+        i = next(i for i in range(1,len(stops)) if t<=stops[i][0])
+        a,low = stops[i-1]
+        b,high = stops[i]
+        rgb = [v+(w-v)*(t-a)/(b-a) for v,w in zip(low,high)]
+        for x in range(gold.width):
+            reflection = .52*exp(-((x/239+.20*t-.23)/.11)**2)
+            gold.putpixel((x,y),tuple(round(v+(255-v)*reflection) for v in rgb))
+    gold.save(output/"metallic-gold.png")
