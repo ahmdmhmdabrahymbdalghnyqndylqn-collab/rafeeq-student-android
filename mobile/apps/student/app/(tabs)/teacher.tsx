@@ -14,7 +14,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {ActivityIndicator, BackHandler, Image, Keyboard, Platform, useWindowDimensions, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View} from 'react-native';
-import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { GlassPanel, GlassSheen, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import {InteractiveExam} from '../../components/InteractiveExam';
 import {parseQuiz,isQuizRequest,freshQuizQuestions,type QuizQuestion} from '../../lib/interactive-exam';
 import { artwork,TitleBar } from '../../components/Premium';
@@ -142,6 +142,7 @@ function TeacherContent() {
   const [thinking, setThinking] = useState(false);
   const sendingRef=useRef(false);
   const [examProgress, setExamProgress] = useState('');
+  const [toolsOpen,setToolsOpen]=useState(false);
 
   const threadRef = useRef<ScrollViewInstance>(null);
   const textAlign = direction === 'rtl' ? 'right' : 'left';
@@ -248,6 +249,7 @@ function TeacherContent() {
         Keyboard.dismiss();
         return;
       }
+      setToolsOpen(false);
       sendingRef.current=true;
 
       void trackUsage('teacher_request');
@@ -426,7 +428,7 @@ function TeacherContent() {
       <View ref={rootRef} collapsable={false} onLayout={measureKeyboard} style={styles.flex}>
         <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
           <TitleBar title={t('teacher')} onBack={()=>{Keyboard.dismiss();router.navigate('/(tabs)');}} />
-          {!keyboardOpen&&<View style={styles.teacherHero}><Image source={artwork.teacher} style={styles.heroRobot}/><Text style={styles.heroCaption}>{locale==='ar'?'مساعدك في الشرح، الحل، والمذاكرة':'Your companion for lessons, practice and revision'}</Text></View>}
+          {!keyboardOpen&&!messages.length&&!pendingExam&&<View style={styles.teacherHero}><Image source={artwork.teacher} style={styles.heroRobot}/><Text style={styles.heroCaption}>{locale==='ar'?'مساعدك في الشرح، الحل، والمذاكرة':'Your companion for lessons, practice and revision'}</Text></View>}
           {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant'&&(!m.quiz||m.submitted))} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
           {options && (
             <GlassPanel style={styles.context}>
@@ -501,9 +503,9 @@ function TeacherContent() {
                   />
                   <ActivityIndicator color={palette.blue} />
                   <Text style={[styles.thinkingText, { textAlign }]}>
-                    {locale === 'ar'
-                      ? 'المعلم يراجع سؤالك ويجهز الإجابة…'
-                      : 'Your teacher is reviewing the question…'} {examProgress}
+                    {examProgress
+                      ? (locale==='ar'?'أسئلة جاهزة: ':'Questions ready: ')+examProgress.replace(' / ',locale==='ar'?' من ':' of ')
+                      : locale==='ar'?'المعلّم يكتب…':'Your teacher is writing…'}
                   </Text>
                 </View>
               )}
@@ -513,7 +515,8 @@ function TeacherContent() {
                 </Text>
               ) : null}
             </ScrollView>
-            {!keyboardOpen && <View style={{gap:5}}><View style={styles.quick}>{([{ar:'حل سؤال',en:'Solve a question',promptAr:'ساعدني على حل سؤال خطوة بخطوة. اطلب مني السؤال إن لم أرسله.',promptEn:'Help me solve a question step by step. Ask for the question if needed.'},{ar:'تلخيص',en:'Summarize',promptAr:'لخص الدرس المحدد في نقاط واضحة. اطلب اسم الدرس إن لم أحدده.',promptEn:'Summarize the selected lesson in clear points. Ask for the lesson if unspecified.'},{ar:'مراجعة',en:'Review',promptAr:'راجع معي أهم أفكار الدرس المحدد، ثم اسألني سؤال مراجعة.',promptEn:'Review the selected lesson with me, then ask a review question.'}]).map(item=><QuickButton key={item.en} label={locale==='ar'?item.ar:item.en} onPress={()=>void send(locale==='ar'?item.promptAr:item.promptEn)}/>)}</View><View style={styles.quick}>
+            {!keyboardOpen&&!!messages.length&&!thinking&&!pendingExam&&<Pressable accessibilityRole="button" accessibilityState={{expanded:toolsOpen}} onPress={()=>setToolsOpen(open=>!open)} style={styles.toolToggle}><Text style={styles.quickText}>{locale==='ar'?(toolsOpen?'إخفاء أدوات الدراسة':'أدوات الدراسة'):(toolsOpen?'Hide study tools':'Study tools')}</Text></Pressable>}
+            {!keyboardOpen&&!thinking&&!pendingExam&&(!messages.length||toolsOpen) && <View style={{gap:5}}><View style={styles.quick}>{([{ar:'حل سؤال',en:'Solve a question',promptAr:'ساعدني على حل سؤال خطوة بخطوة. اطلب مني السؤال إن لم أرسله.',promptEn:'Help me solve a question step by step. Ask for the question if needed.'},{ar:'تلخيص',en:'Summarize',promptAr:'لخص الدرس المحدد في نقاط واضحة. اطلب اسم الدرس إن لم أحدده.',promptEn:'Summarize the selected lesson in clear points. Ask for the lesson if unspecified.'},{ar:'مراجعة',en:'Review',promptAr:'راجع معي أهم أفكار الدرس المحدد، ثم اسألني سؤال مراجعة.',promptEn:'Review the selected lesson with me, then ask a review question.'}]).map(item=><QuickButton key={item.en} label={locale==='ar'?item.ar:item.en} onPress={()=>void send(locale==='ar'?item.promptAr:item.promptEn)}/>)}</View><View style={styles.quick}>
               <QuickButton
                 label={locale === 'ar' ? 'اشرح الدرس' : 'Explain a lesson'}
                 onPress={() =>
@@ -643,7 +646,7 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
 
  const student=message.role==='student';const align=direction==='rtl'?'right':'left';
- if(student)return <View style={[styles.studentMessage,{direction:'ltr'},direction==='ltr'&&styles.studentMessageReverse]}><View style={styles.studentBubble}><Material dark radius={19}/><Text style={[styles.messageText,styles.studentText,{textAlign:align}]}>{message.content}</Text></View>{studentAvatar?<Image source={{uri:studentAvatar}} style={styles.avatar}/>:<View style={[styles.avatar,styles.avatarPlaceholder]}><Text style={{color:'white',fontWeight:'900',fontSize:11}}>{locale==='ar'?'أنت':'You'}</Text></View>}</View>;
+ if(student)return <View style={[styles.studentMessage,{direction:'ltr'},direction==='ltr'&&styles.studentMessageReverse]}><View style={styles.studentBubble}><Material dark radius={19}/><GlassSheen dark radius={19}/><Text style={[styles.messageText,styles.studentText,{textAlign:align}]}>{message.content}</Text></View>{studentAvatar?<Image source={{uri:studentAvatar}} style={styles.avatar}/>:<View style={[styles.avatar,styles.avatarPlaceholder]}><Text style={{color:'white',fontWeight:'900',fontSize:11}}>{locale==='ar'?'أنت':'You'}</Text></View>}</View>;
  return <View style={styles.assistantMessage}><Image source={artwork.teacher} style={styles.avatar}/><View style={styles.assistantBubble}><Material radius={20}/><View style={styles.examLines}>{displayExamLines(message.content).map((line,i)=>line.text?<View key={i} style={line.kind==='answer'?styles.answerLine:line.kind==='option'?[styles.choiceLine,line.correct&&styles.correctChoice]:line.kind==='question'?styles.questionLine:line.kind==='explanation'?styles.explanationLine:undefined}>{line.kind==='option'&&!line.correct&&<Material radius={20}/>}<View style={[styles.lineContent,{direction:'ltr',flexDirection:direction==='rtl'?'row-reverse':'row'}]}>{line.letter?<View style={[styles.optionLetter,line.correct&&styles.correctLetter]}><Text style={styles.letterInk}>{line.letter}</Text></View>:line.kind==='question'?<Text style={styles.questionSymbol}>?</Text>:line.kind==='answer'?<Image source={artwork.competition} style={styles.answerTrophy}/>:null}<Text style={[styles.messageText,styles.lineText,{textAlign:align},line.kind==='question'?styles.questionInk:line.kind==='option'?(line.correct?styles.correctInk:styles.choiceInk):line.kind==='answer'?styles.answerInk:line.kind==='explanation'?styles.explanationInk:null]}>{line.text}</Text>{line.correct&&<Text accessibilityLabel={locale==='ar'?'الخيار الصحيح':'Correct choice'} style={styles.correctTick}>✓</Text>}</View></View>:<View key={i} style={{height:7}}/>)}</View>
  <Pressable accessibilityRole="button" onPress={()=>{void Speech.stop().then(()=>Speech.speak(message.content,{language:locale==='ar'?'ar':'en'}));}}><Text style={styles.source}>{locale==='ar'?'استمع للإجابة':'Listen to answer'}</Text></Pressable>
  {message.sources?.length?<View style={styles.sources}><Text style={[styles.sourceHeading,{textAlign:align}]}>{locale==='ar'?'من المكتبة':'From the library'}</Text>{message.sources.slice(0,3).map(source=><Text key={source.title+'-'+source.page} style={[styles.source,{textAlign:align}]}>{source.title} — {locale==='ar'?'ص':'p.'} {source.page}</Text>)}</View>:null}</View></View>;
@@ -652,7 +655,7 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
 const baseAppearanceStyles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
   examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#383E48',borderWidth:1,borderColor:'#C7A35F',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#9B783B',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#F5F0E4',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#C7A35F'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#171A20',fontWeight:'900'},choiceInk:{color:'#383E48',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#383E48',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
-  teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:120,height:94,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
+  teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:84,height:62,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
   head: { flexDirection:'row',gap:8,alignItems:'center',flexShrink:0,padding:8,borderRadius:20,...sapphire },
   headButton:{minWidth:44,minHeight:42,borderRadius:15,paddingHorizontal:8,backgroundColor:'#FFFFFF24',alignItems:'center',justifyContent:'center'},headButtonText:{color:palette.white,fontWeight:'800',fontSize:13},
@@ -704,7 +707,7 @@ const baseAppearanceStyles = StyleSheet.create({
   },
   pdfText: { color: palette.blue, fontWeight: '800', fontSize: 12 },
   threadScroll: { flex: 1, minHeight: 0 },
-  thread: { padding: 5, gap: 12 },
+  thread: { paddingHorizontal: 8, paddingVertical:12, gap: 14 },
   assistantMessage: { flexDirection:'row',direction:'ltr',gap:4,alignItems:'flex-start',width:'100%',paddingVertical:1 },
   studentMessage: { flexDirection:'row',alignItems:'center',gap:6,alignSelf: 'flex-end', maxWidth: '92%' },
   studentMessageReverse: { flexDirection: 'row-reverse' },
@@ -714,19 +717,20 @@ const baseAppearanceStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius:20,
-    padding:9,
+    padding:13,
     overflow:'hidden',
     ...pearlGlass,
   },
   studentBubble: {
     borderRadius:19,
     maxWidth:'84%',
-    padding:11,
+    paddingHorizontal:14,
+    paddingVertical:10,
     ...sapphire,
   },
   messageName: { color: palette.blue, fontSize: 12, fontWeight: '800', marginBottom: 4 },
   studentName: { color: '#E8E9ED' },
-  messageText: { color: palette.ink, fontSize: 14,lineHeight:21 },
+  messageText: { color: palette.ink, fontSize: 15,lineHeight:24 },
   studentText: { color: palette.white },
   sources: {
     marginTop: 10,
@@ -754,6 +758,7 @@ const baseAppearanceStyles = StyleSheet.create({
     padding: 10,
     lineHeight: 20,
   },
+  toolToggle:{alignSelf:'center',paddingHorizontal:15,minHeight:40,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#B8944F'},
   quick: { flexDirection:'row',gap:6,paddingHorizontal:3,paddingTop:6 },
   quickButton: {
     flex: 1,

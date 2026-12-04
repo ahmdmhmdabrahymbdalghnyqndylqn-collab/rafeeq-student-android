@@ -59,3 +59,21 @@ it('continues a long exam after one transient server failure and completes fifte
  });
  try{const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);await fireEvent.press(screen.getByText('امتحان طويل'));expect(fetchMock).not.toHaveBeenCalled();await fireEvent.changeText(screen.getByLabelText('اسم الدرس'),'قوانين الحركة');await fireEvent.press(screen.getByText('أنشئ امتحان الدرس'));await waitFor(()=>expect(ordinal).toBe(15),{timeout:10000});await waitFor(()=>expect(screen.getByText('ابدأ الامتحان')).toBeTruthy());expect(calls).toBe(4);expect(screen.queryByText(/لم يكتمل الامتحان/)).toBeNull();}finally{fetchMock.mockRestore();}
 },60000);
+
+it('keeps tools available in a compact conversation without resending the exam',async()=>{
+ const mock=jest.spyOn(globalThis,'fetch').mockResolvedValue({
+  ok:true,json:async()=>({answer:JSON.stringify({questions:[1,2,3].map(i=>({prompt:'سؤال '+i,options:['أ','ب','ج','د'],answerIndex:1}))})}),
+ } as Response);
+ try{
+  const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+  await fireEvent.press(screen.getByText('امتحان قصير'));
+  await fireEvent.changeText(screen.getByLabelText('اسم الدرس'),'الكسور');
+  await fireEvent.press(screen.getByText('أنشئ امتحان الدرس'));
+  await screen.findByText('ابدأ الامتحان');
+  expect(screen.queryByText('امتحان قصير')).toBeNull();
+  await fireEvent.press(screen.getByText('أدوات الدراسة'));
+  expect(screen.getByText('امتحان قصير')).toBeTruthy();
+  await fireEvent.press(screen.getByText('إخفاء أدوات الدراسة'));
+  expect(mock).toHaveBeenCalledTimes(1);
+ }finally{mock.mockRestore();}
+});
