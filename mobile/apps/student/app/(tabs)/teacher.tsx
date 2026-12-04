@@ -844,3 +844,5 @@ const baseAppearanceStyles = StyleSheet.create({
   sendText: { color: '#FFFFFF', fontWeight: '900', fontSize: 24 },
   disabled: { opacity: 0.45 },
 });
+
+// Triggers device and browser QA for the attachment-enabled teacher screen.
