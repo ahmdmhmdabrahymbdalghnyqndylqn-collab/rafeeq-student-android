@@ -10,6 +10,7 @@ import {
   ExpoSpeechRecognitionModule as Mic,
   useSpeechRecognitionEvent,
 } from 'expo-speech-recognition';
+import * as DocumentPicker from 'expo-document-picker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -104,6 +105,24 @@ function TeacherContent() {
   const [unit, setUnit] = useState('');
   const [pendingExam,setPendingExam]=useState<{question:string;groups:number}|null>(null);
   const [subjects, setSubjects] = useState<string[]>([]);
+  const [attachment, setAttachment] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
+  async function pickAttachment() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['image/jpeg', 'image/png', 'application/pdf'], copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+      const file = result.assets[0];
+      if ((file.size ?? 0) > 8 * 1024 * 1024) {
+        setError(locale === 'ar' ? 'اختر ملفًا بحجم ٨ ميغابايت أو أقل.' : 'Choose a file up to 8 MB.');
+        return;
+      }
+      setError('');
+      setAttachment(file);
+    } catch {
+      setError(locale === 'ar' ? 'تعذر فتح الملف. حاول اختياره مجددًا.' : 'Could not open the file. Select it again.');
+    }
+  }
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [error, setError] = useState('');
@@ -241,9 +260,10 @@ function TeacherContent() {
 
   const send = useCallback(
     async (preset?: string, groups = 1, lessonConfirmed=false) => {
-      const question = (preset ?? input).trim();
+      const file = preset === undefined ? attachment : null;
+      const question = (preset ?? input).trim() || (file ? (locale === 'ar' ? 'حل السؤال في المرفق خطوة بخطوة.' : 'Solve the attached question step by step.') : '');
       if (!historyKey || loaded !== historyKey || !question || thinking || sendingRef.current) return;
-      if(isQuizRequest(question)&&!lessonConfirmed){
+      if(!file&&isQuizRequest(question)&&!lessonConfirmed){
         setPendingExam({question,groups});
         setOptions(true);
         Keyboard.dismiss();
@@ -253,11 +273,11 @@ function TeacherContent() {
       sendingRef.current=true;
 
       void trackUsage('teacher_request');
-      const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: question };
+      const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: file ? question + '\n📎 ' + file.name : question };
       setMessages((current) => [...current, studentMessage]);
       setInput('');
       setError('');
-      const localAnswer = instantReply(question, locale);
+      const localAnswer = !file && instantReply(question, locale);
       if (localAnswer) {
         setMessages((current) => [
           ...current,
@@ -271,8 +291,8 @@ function TeacherContent() {
       Keyboard.dismiss();
       requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
 
-      const interactive=isQuizRequest(question);
-      const count = requestedExamCount(question, groups > 1 ? groups * 3 : interactive?3:0);
+      const interactive=!file && isQuizRequest(question);
+      const count = file ? 0 : requestedExamCount(question, groups > 1 ? groups * 3 : interactive?3:0);
       const quizQuestions:QuizQuestion[]=[];const pastQuestions=messages.flatMap(m=>m.quiz??[]).slice(-100);
       const longExam = count > 5;
       const pairs: ExamPair[] = [];
@@ -296,13 +316,23 @@ function TeacherContent() {
             const lessonInstruction=locale==='ar'?'اختبر الطالب حصراً في هذا الدرس: ':'Test only this lesson: ';
             const prompt=teacherPrompt(interactive?lessonInstruction+unit.trim()+'\n'+rawPrompt+'\n'+(locale==='ar'?skillFocus[group%3]:['Concepts','Application','Comparison and inference'][group%3]):rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
             if(interactive||longExam) setExamProgress((interactive?quizQuestions.length:pairs.length) + ' / ' + count);
-            const response = await fetch(`${TEACHER_API_URL}/chat`, {
+            let form: FormData | undefined;
+            if (file) {
+              form = new FormData();
+              if (Platform.OS === 'web' && file.file) form.append('file', file.file, file.name);
+              else form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' } as unknown as Blob);
+              form.append('message', question);
+              form.append('locale', locale);
+              form.append('subject', subject);
+              form.append('unit', unit.trim());
+            }
+            const response = await fetch(`${TEACHER_API_URL}/${file ? 'chat-attachment' : 'chat'}`, {
               method: 'POST',
               headers: {
-                'content-type': 'application/json',
+                ...(form ? {} : {'content-type': 'application/json'}),
                 Authorization: 'Bearer ' + (session?.access_token ?? ''),
               },
-              body: JSON.stringify({ message: prompt, subject, unit: unit.trim(), history: interactive?[]:history, locale, ...(interactive?{examCount:wanted,quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
+              body: form ?? JSON.stringify({ message: prompt, subject, unit: unit.trim(), history: interactive?[]:history, locale, ...(interactive?{examCount:wanted,quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
@@ -320,6 +350,7 @@ function TeacherContent() {
                 : '';
             if (!response.ok || !answer)
               throw Object.assign(new Error(apiError || 'Teacher response is unavailable.'),{status:response.status});
+            if (file) setAttachment(null);
             const rawSources =
               body &&
               typeof body === 'object' &&
@@ -371,6 +402,12 @@ function TeacherContent() {
         if(interactive&&quizQuestions.length!==count)throw lastBatchError??Error('Incomplete validated quiz');
         if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
+        if (file) {
+          setInput(question);
+          setMessages(current => current.filter(item => item.id !== studentMessage.id));
+          setError(locale === 'ar' ? 'تعذر حل المرفق. جرّب صورة واضحة أو ملف PDF نصيًا قصيرًا ثم أعد الإرسال.' : 'Could not read the attachment. Try a clear image or short text PDF and resend.');
+          return;
+        }
         void trackUsage('teacher_error');
         // Preserve validated questions on a timeout, explicitly marked incomplete.
 
@@ -383,7 +420,7 @@ function TeacherContent() {
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
       }
     },
-    [historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session],
+    [attachment, historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session],
   );
 
   const exportAnswer = useCallback(async () => {
@@ -550,7 +587,13 @@ function TeacherContent() {
               />
             </View></View>}
           </View>
+            {attachment && <Pressable disabled={thinking} accessibilityRole="button" onPress={() => setAttachment(null)} style={{padding:8}}>
+              <Text numberOfLines={1} style={{color:dark?'#F1D898':palette.ink}}>📎 {attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
+            </Pressable>}
             <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
+              <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرفاق صورة أو PDF':'Attach image or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
+                <Text style={{fontSize:22,color:dark?'#F1D898':palette.ink}}>📎</Text>
+              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={locale==='ar'?'الميكروفون':'Microphone'}
@@ -575,9 +618,9 @@ function TeacherContent() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={locale === 'ar' ? 'إرسال السؤال' : 'Send question'}
-                disabled={!input.trim() || thinking}
+                disabled={(!input.trim() && !attachment) || thinking}
                 onPress={() => void send()}
-                style={[styles.send, (!input.trim() || thinking) && styles.disabled]}
+                style={[styles.send, ((!input.trim() && !attachment) || thinking) && styles.disabled]}
               >
                 {thinking ? (
                   <ActivityIndicator color={palette.white} />
@@ -801,4 +844,3 @@ const baseAppearanceStyles = StyleSheet.create({
   sendText: { color: '#FFFFFF', fontWeight: '900', fontSize: 24 },
   disabled: { opacity: 0.45 },
 });
-

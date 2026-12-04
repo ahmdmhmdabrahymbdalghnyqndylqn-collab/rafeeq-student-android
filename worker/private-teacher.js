@@ -197,20 +197,35 @@ async function verifiedCompetitionPlayer(request, env, roomId) {
   return Array.isArray(players) && players.length && Array.isArray(rooms) && rooms.length ? userId : null;
 }
 
-async function chat(request, env) {
+async function chat(request, env, attached = false) {
   const authorization = request.headers.get('authorization');
   if (!authorization?.startsWith('Bearer ')) return json({ error: 'سجّل الدخول أولاً' }, 401);
   const identity = await fetch(env.SUPABASE_URL+'/auth/v1/user', {headers:{authorization,apikey:env.SUPABASE_PUBLISHABLE_KEY}});
   if (!identity.ok) return json({error:'انتهت جلسة الدخول'},401);
-  const body = await request.json();
+  const student=await identity.json().catch(()=>({}));
+  await rateLimit(request, env, typeof student?.id==='string'?'teacher:'+student.id:undefined);
+  let body;
+  let documentText = "";
+  if (attached) {
+    const limit = 8 * 1024 * 1024;
+    const length = Number(request.headers.get("content-length"));
+    if (length > limit + 65536) return json({error:"File too large."},413);
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!file || typeof file === "string" || !file.size || file.size > limit) return json({error:"Invalid file size."},400);
+    if (!["application/pdf","image/png","image/jpeg"].includes(file.type)) return json({error:"Unsupported file format."},415);
+    const [converted] = await env.AI.toMarkdown([{name:file.name,blob:file}]);
+    if (converted?.format !== "markdown" || !converted.data?.trim() || converted.data.length > 60000) return json({error:"Choose a readable image or a shorter PDF."},422);
+    documentText = converted.data;
+    body = Object.fromEntries(["message","locale","unit","subject"].map(key => [key,form.get(key)]));
+  } else {
+    body = await request.json();
+  }
   const message = text(body.message);
   const subject = text(body.subject, 100);
   const unit = text(body.unit, 160);
   if (!message) return json({ error: "اكتب سؤالك أولًا." }, 400);
-
-  const student=await identity.json().catch(()=>({}));
-  await rateLimit(request, env, typeof student?.id==='string'?'teacher:'+student.id:undefined);
-  const directAnswer = quickReply(message);
+  const directAnswer = !attached && quickReply(message);
   if (directAnswer) return json({ answer: directAnswer, sources: [] });
   const examCount=Number(body.examCount); const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
   const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions .slice(-40).map(q=>text(q,100)).filter(Boolean):[];
@@ -222,9 +237,9 @@ async function chat(request, env) {
   const examInstructions=structured?`\nأعد JSON صالحًا فقط بهذا الشكل: {"questions":[{"prompt":"السؤال","options":["خيار 1","خيار 2","خيار 3","خيار 4"],"answerIndex":0,"explanation":"شرح موجز"}]}. عدد الأسئلة بالضبط ${examCount}. answerIndex رقم من 0 إلى 3، لا تكتب Markdown أو أي نص خارج JSON. هذا التنسيق يتقدم على أي تنسيق نصي في الطلب. تجنب الأسئلة: ${JSON.stringify(avoid)}. نسخة: ${text(body.examNonce,80)}`:'';
   const output = await env.AI.run(CHAT_MODEL, {
     messages: [
-      { role: "system", content: systemPrompt(subject, unit, chunks)+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل، وشرح مختصر بجملة واحدة. لا مقدمة ولا خاتمة. لا تعيد الأسئلة السابقة: ${JSON.stringify(avoid)}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'')+examInstructions+(detailed?'\nقدّم شرحًا مفصلًا ومنظمًا مع الأمثلة والخطوات، دون حد 150 كلمة.':'') },
+      { role: "system", content: systemPrompt(subject, unit, chunks)+(attached ? "\nUse the uploaded document as source material. Solve the student's question in their language. Identify unreadable details and ask for clarification." : "")+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل، وشرح مختصر بجملة واحدة. لا مقدمة ولا خاتمة. لا تعيد الأسئلة السابقة: ${JSON.stringify(avoid)}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'')+examInstructions+(detailed?'\nقدّم شرحًا مفصلًا ومنظمًا مع الأمثلة والخطوات، دون حد 150 كلمة.':'') },
       ...history(body.history),
-      { role: "user", content: message },
+      { role: "user", content: attached ? JSON.stringify({question:message, document:documentText}) : message },
     ],
     max_completion_tokens: exam?Math.min(4400,examCount*450+500):detailed?2200:900,
     chat_template_kwargs: { enable_thinking: false },
@@ -288,6 +303,7 @@ export default {
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
       if (url.pathname === "/competition") return await competition(request, env);
+      if (url.pathname === "/chat-attachment") return await chat(request, env, true);
       if (url.pathname !== "/chat") return json({ error: "Not found." }, 404);
       return await chat(request, env);
     } catch (error) {
@@ -297,4 +313,3 @@ export default {
     }
   },
 };
-
