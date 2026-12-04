@@ -373,7 +373,7 @@ function TeacherContent() {
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
       }
     },
-    [historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session?.access_token],
+    [historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session],
   );
 
   const exportAnswer = useCallback(async () => {
