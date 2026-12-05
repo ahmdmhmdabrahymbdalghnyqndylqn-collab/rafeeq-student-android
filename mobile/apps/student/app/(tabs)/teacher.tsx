@@ -11,6 +11,7 @@ import {
   useSpeechRecognitionEvent,
 } from 'expo-speech-recognition';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -42,6 +43,7 @@ type ChatMessage = {
   submitted?:Record<number,number>;
 };
 type ApiMessage = { role: 'user' | 'assistant'; content: string };
+type TeacherAttachment = { uri: string; name: string; mimeType?: string | null; size?: number | null; file?: Blob };
 
 function escapeHtml(value: string): string {
   return value.replace(
@@ -105,7 +107,7 @@ function TeacherContent() {
   const [unit, setUnit] = useState('');
   const [pendingExam,setPendingExam]=useState<{question:string;groups:number}|null>(null);
   const [subjects, setSubjects] = useState<string[]>([]);
-  const [attachment, setAttachment] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
+  const [attachment, setAttachment] = useState<TeacherAttachment | null>(null);
   async function pickAttachment() {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -118,9 +120,29 @@ function TeacherContent() {
         return;
       }
       setError('');
-      setAttachment(file);
+      setAttachment({uri:file.uri,name:file.name,mimeType:file.mimeType,size:file.size,file:file.file??undefined});
     } catch {
       setError(locale === 'ar' ? 'تعذر فتح الملف. حاول اختياره مجددًا.' : 'Could not open the file. Select it again.');
+    }
+  }
+  async function captureQuestion() {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setError(locale === 'ar' ? 'اسمح لرفيق باستخدام الكاميرا لالتقاط السؤال.' : 'Allow Rafeeq to use the camera to capture a question.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.85,allowsEditing:false});
+      const photo = result.assets?.[0];
+      if (result.canceled || !photo) return;
+      if ((photo.fileSize ?? 0) > 8 * 1024 * 1024) {
+        setError(locale === 'ar' ? 'الصورة كبيرة. التقط صورة بحجم ٨ ميغابايت أو أقل.' : 'The photo is too large. Capture an image up to 8 MB.');
+        return;
+      }
+      setError('');
+      setAttachment({uri:photo.uri,name:photo.fileName??'question.jpg',mimeType:photo.mimeType??'image/jpeg',size:photo.fileSize,file:photo.file??undefined});
+    } catch {
+      setError(locale === 'ar' ? 'تعذر فتح الكاميرا. حاول مرة أخرى.' : 'Could not open the camera. Please try again.');
     }
   }
   const [input, setInput] = useState('');
@@ -588,11 +610,14 @@ function TeacherContent() {
             </View></View>}
           </View>
             {attachment && <Pressable disabled={thinking} accessibilityRole="button" onPress={() => setAttachment(null)} style={{padding:8}}>
-              <Text numberOfLines={1} style={{color:dark?'#F1D898':palette.ink}}>📎 {attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
+              {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#F1D898':palette.ink}}>📎 {attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
             </Pressable>}
             <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
-              <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرفاق صورة أو PDF':'Attach image or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
+              <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'اختيار صورة أو PDF':'Choose image or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
                 <Text style={{fontSize:22,color:dark?'#F1D898':palette.ink}}>📎</Text>
+              </Pressable>
+              <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'تصوير سؤال بالكاميرا':'Capture a question with the camera'} onPress={() => void captureQuestion()} style={styles.micButton}>
+                <Text style={{fontSize:21,color:dark?'#F1D898':palette.ink}}>📷</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"

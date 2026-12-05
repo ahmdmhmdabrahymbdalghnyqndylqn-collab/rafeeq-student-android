@@ -3,13 +3,13 @@
     "name": "Rafeeq",
     "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.25",
+    "version": "1.2.26",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/aqua/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 29,
+      "versionCode": 30,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/aqua/adaptive.png",
@@ -18,6 +18,10 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-image-picker",
+        { "cameraPermission": "السماح لرفيق باستخدام الكاميرا لتصوير الأسئلة.", "microphonePermission": false }
+      ],
       "expo-secure-store",
       "expo-sharing",
       [

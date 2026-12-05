@@ -45,7 +45,7 @@ Deno.serve(async req=>{
   // Bound concurrent outbound requests and never log tokens or message contents.
   for(let i=0;i<rows.length;i+=5)await Promise.all(rows.slice(i,i+5).map(async(r:{token:string;room_id:string;sender_id:string})=>{
    try{
-    const response=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({message:{token:r.token,notification:{title:'رفيق • المنافسة',body:'لديك رسالة جديدة من أحد منافسيك'},data:{type:'competition-chat',peer:r.sender_id,messageId:id},android:{priority:'HIGH',ttl:'86400s',notification:{channel_id:'competition-messages',sound:'default',tag:id,visibility:'PRIVATE'}}}}),signal:AbortSignal.timeout(12000)});
+    const response=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({message:{token:r.token,notification:{title:'رفيق • المنافسة',body:'لديك رسالة جديدة من أحد منافسيك'},data:{type:'competition-chat',peer:r.sender_id,messageId:id},android:{priority:'HIGH',ttl:'604800s',notification:{channel_id:'competition-messages',sound:'default',tag:id,visibility:'PRIVATE'}}}}),signal:AbortSignal.timeout(12000)});
     if(response.ok){accepted++;return;}
     const result=await response.json().catch(()=>null);
     if(result?.error?.details?.some((v:{errorCode?:string})=>v.errorCode==='UNREGISTERED')){
