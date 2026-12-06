@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { router } from 'expo-router';
 import { AdminSurface, adminPalette } from '../../components/AdminSurface';
 import { useAdminAuth } from '../../lib/admin-auth';
@@ -47,22 +47,22 @@ export default function OverviewScreen() {
     {metrics ? <>
       <View style={styles.sectionHead}><Text style={styles.section}>ملخص اليوم</Text><Text style={styles.sectionNote}>بيانات مباشرة</Text></View>
       <View style={styles.grid}>
-        <Metric icon="◉" label="إجمالي الطلاب" value={metrics.total_students}/>
-        <Metric icon="●" label="متصلون الآن" value={metrics.usage.online_users}/>
-        <Metric icon="↗" label="نشطون اليوم" value={metrics.usage.active_today}/>
-        <Metric icon="▤" label="زيارات اليوم" value={metrics.usage.page_visits_today}/>
-        <Metric icon="✦" label="استخدموا المعلم" value={metrics.usage.teacher_today}/>
-        <Metric icon="!" label="أخطاء المعلم" value={metrics.usage.teacher_errors_today} alert={metrics.usage.teacher_errors_today > 0}/>
-        <Metric icon="⚔" label="متنافسون الآن" value={metrics.usage.competition_players_now}/>
-        <Metric icon="⚔" label="متنافسون اليوم" value={metrics.usage.competition_players_today}/>
-        <Metric icon="＋" label="تسجيلات جديدة" value={metrics.new_students_last_24h}/>
-        <Metric icon="◷" label="منافسات جارية" value={metrics.active_competitions}/>
-        <Metric icon="◌" label="بانتظار منافس" value={metrics.waiting_competitions}/>
-        <Metric icon="▣" label="نشاط المكتبة" value={metrics.library_events_last_24h}/>
-        <Metric icon="!" label="تنبيهات أمنية مفتوحة" value={metrics.open_security_events} alert={metrics.open_security_events > 0}/>
-        <Metric icon="◉" label="أجهزة مسجلة للإشعارات" value={metrics.competition_push.devices_last_30d}/>
-        <Metric icon="⇧" label="قبلتها Firebase اليوم" value={metrics.competition_push.fcm_accepted_last_24h}/>
-        <Metric icon="!" label="إشعارات تنتظر إعادة المحاولة" value={metrics.competition_push.awaiting_retry} alert={metrics.competition_push.awaiting_retry > 0}/>
+        <Metric icon={require('../../assets/luxury-icons/profile.png')} label="إجمالي الطلاب" value={metrics.total_students}/>
+        <Metric icon={require('../../assets/luxury-icons/profile.png')} label="متصلون الآن" value={metrics.usage.online_users}/>
+        <Metric icon={require('../../assets/luxury-icons/stats.png')} label="نشطون اليوم" value={metrics.usage.active_today}/>
+        <Metric icon={require('../../assets/luxury-icons/planner.png')} label="زيارات اليوم" value={metrics.usage.page_visits_today}/>
+        <Metric icon={require('../../assets/luxury-icons/teacher.png')} label="استخدموا المعلم" value={metrics.usage.teacher_today}/>
+        <Metric icon={require('../../assets/luxury-icons/security.png')} label="أخطاء المعلم" value={metrics.usage.teacher_errors_today} alert={metrics.usage.teacher_errors_today > 0}/>
+        <Metric icon={require('../../assets/luxury-icons/competition.png')} label="متنافسون الآن" value={metrics.usage.competition_players_now}/>
+        <Metric icon={require('../../assets/luxury-icons/competition.png')} label="متنافسون اليوم" value={metrics.usage.competition_players_today}/>
+        <Metric icon={require('../../assets/luxury-icons/profile.png')} label="تسجيلات جديدة" value={metrics.new_students_last_24h}/>
+        <Metric icon={require('../../assets/luxury-icons/clock.png')} label="منافسات جارية" value={metrics.active_competitions}/>
+        <Metric icon={require('../../assets/luxury-icons/competition.png')} label="بانتظار منافس" value={metrics.waiting_competitions}/>
+        <Metric icon={require('../../assets/luxury-icons/library.png')} label="نشاط المكتبة" value={metrics.library_events_last_24h}/>
+        <Metric icon={require('../../assets/luxury-icons/security.png')} label="تنبيهات أمنية مفتوحة" value={metrics.open_security_events} alert={metrics.open_security_events > 0}/>
+        <Metric icon={require('../../assets/luxury-icons/bell.png')} label="أجهزة مسجلة للإشعارات" value={metrics.competition_push.devices_last_30d}/>
+        <Metric icon={require('../../assets/luxury-icons/bell.png')} label="قبلتها Firebase اليوم" value={metrics.competition_push.fcm_accepted_last_24h}/>
+        <Metric icon={require('../../assets/luxury-icons/bell.png')} label="إشعارات تنتظر إعادة المحاولة" value={metrics.competition_push.awaiting_retry} alert={metrics.competition_push.awaiting_retry > 0}/>
       </View>
       <View style={styles.chartCard}>
         <View style={styles.sectionHead}><Text style={styles.section}>استخدام الأقسام</Text><Text style={styles.sectionNote}>اليوم</Text></View>
@@ -72,8 +72,8 @@ export default function OverviewScreen() {
     </> : null}
   </ScrollView></AdminSurface>;
 }
-function Metric({ icon, label, value, alert }: { icon: string; label: string; value: number; alert?: boolean }) {
-  return <View style={[styles.card, alert && styles.alertCard]}><View style={[styles.iconWell, alert && styles.alertWell]}><Text style={[styles.icon, alert && styles.alertIcon]}>{icon}</Text></View><Text style={styles.value}>{value.toLocaleString('ar-EG')}</Text><Text style={styles.label}>{label}</Text></View>;
+function Metric({ icon, label, value, alert }: { icon: ImageSourcePropType; label: string; value: number; alert?: boolean }) {
+  return <View style={[styles.card, alert && styles.alertCard]}><View style={[styles.iconWell, alert && styles.alertWell]}><Image source={icon} style={styles.icon}/></View><Text style={styles.value}>{value.toLocaleString('ar-EG')}</Text><Text style={styles.label}>{label}</Text></View>;
 }
 function ActivityBar({ label, value, max }: { label: string; value: number; max: number }) {
   const width = `${Math.max(value > 0 ? 5 : 0, Math.round(value / max * 100))}%` as `${number}%`;
@@ -87,8 +87,8 @@ const styles = StyleSheet.create({
   heroFoot:{flexDirection:'row',alignItems:'center',gap:6,marginTop:10,paddingTop:10,borderTopWidth:1,borderTopColor:'#FFFFFF24'},liveDot:{width:8,height:8,borderRadius:4,backgroundColor:'#55D6B2'},liveText:{color:'#CBF7E9',fontSize:11,fontWeight:'800'},heroDate:{color:'#C9D5F4',fontSize:10,marginLeft:'auto'},
   center:{minHeight:160,justifyContent:'center',alignItems:'center'},error:{borderRadius:17,padding:14,backgroundColor:'#FFF0F0',gap:8},errorText:{color:adminPalette.danger,textAlign:'right',lineHeight:20},retry:{color:adminPalette.blue,fontWeight:'900',textAlign:'right'},
   sectionHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},section:{color:adminPalette.navy,fontSize:18,fontWeight:'900',textAlign:'right'},sectionNote:{color:adminPalette.muted,fontSize:11,fontWeight:'700'},
-  grid:{flexDirection:'row',flexWrap:'wrap',gap:10},card:{width:'47%',flexGrow:1,borderWidth:1,borderColor:'#E4EAF4',borderRadius:20,padding:14,backgroundColor:'#FFFFFF',gap:5,shadowColor:'#0B1A40',shadowOffset:{width:0,height:4},shadowOpacity:0.05,shadowRadius:10,elevation:2},
-  iconWell:{width:34,height:34,borderRadius:12,backgroundColor:'#EAF1FF',alignItems:'center',justifyContent:'center'},icon:{color:adminPalette.blue,fontSize:19,fontWeight:'800'},value:{color:adminPalette.navy,fontSize:25,fontWeight:'900',textAlign:'right',marginTop:2},label:{color:adminPalette.muted,fontSize:11,fontWeight:'700',textAlign:'right',lineHeight:16},
+  grid:{flexDirection:'row',flexWrap:'wrap',gap:10},card:{width:'47%',flexGrow:1,borderWidth:1,borderColor:'rgba(161,181,222,0.55)',borderRadius:20,padding:14,backgroundColor:'rgba(255,255,255,0.88)',gap:5,shadowColor:'#0B1A40',shadowOffset:{width:0,height:4},shadowOpacity:0.05,shadowRadius:10,elevation:2},
+  iconWell:{width:42,height:42,borderRadius:15,backgroundColor:'rgba(234,241,255,0.82)',borderWidth:1,borderColor:'rgba(173,121,53,0.28)',alignItems:'center',justifyContent:'center'},icon:{width:38,height:38,resizeMode:'contain'},value:{color:adminPalette.navy,fontSize:25,fontWeight:'900',textAlign:'right',marginTop:2},label:{color:adminPalette.muted,fontSize:11,fontWeight:'700',textAlign:'right',lineHeight:16},
   alertCard:{borderColor:'#F0C3C3',backgroundColor:'#FFF9F9'},alertWell:{backgroundColor:'#FFEEEE'},alertIcon:{color:adminPalette.danger},
   chartCard:{padding:17,borderRadius:22,borderWidth:1,borderColor:'#E2EAF5',backgroundColor:'#FFFFFF',gap:14,shadowColor:'#0B1A40',shadowOffset:{width:0,height:4},shadowOpacity:0.04,shadowRadius:12,elevation:2},
   barRow:{gap:7},barHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},barLabel:{color:adminPalette.ink,fontSize:12,fontWeight:'700'},barValue:{color:adminPalette.blue,fontSize:12,fontWeight:'900'},barTrack:{height:9,borderRadius:6,backgroundColor:'#EDF2FA',overflow:'hidden'},barFill:{height:'100%',borderRadius:6,backgroundColor:'#4F73D7',alignSelf:'flex-end'},

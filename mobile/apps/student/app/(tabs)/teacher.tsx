@@ -614,10 +614,10 @@ function TeacherContent() {
             </Pressable>}
             <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
               <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'اختيار صورة أو PDF':'Choose image or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
-                <Text style={{fontSize:22,color:dark?'#F1D898':palette.ink}}>📎</Text>
+                <Image source={artwork.pdf} style={{width:28,height:28,resizeMode:'contain'}}/>
               </Pressable>
               <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'تصوير سؤال بالكاميرا':'Capture a question with the camera'} onPress={() => void captureQuestion()} style={styles.micButton}>
-                <Text style={{fontSize:21,color:dark?'#F1D898':palette.ink}}>📷</Text>
+                <Image source={artwork.camera} style={{width:28,height:28,resizeMode:'contain'}}/>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -625,7 +625,7 @@ function TeacherContent() {
                 onPress={() => void microphone()}
                 style={styles.micButton}
               ><Material radius={22}/>
-                {listening?<Text style={styles.micText}>■</Text>:<Image source={artwork.mic} style={{width:28,height:28,resizeMode:'contain',tintColor:dark?'#F1D898':palette.blue}}/>}
+                {listening?<Text style={styles.micText}>■</Text>:<Image source={artwork.mic} style={{width:28,height:28,resizeMode:'contain'}}/>}
               </Pressable>
               <TextInput
                 accessibilityLabel={t('teacher')}

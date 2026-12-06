@@ -39,11 +39,11 @@ export default function StudentTabsLayout() {
     );
   if (configured && !profileComplete) return <Redirect href="/complete-profile" />;
   const routes = [
-    ['teacher', t('teacher'), require('../../assets/material/nav-teacher.png')],
-    ['competition', t('competition'), require('../../assets/material/nav-competition.png')],
-    ['index', t('home'), require('../../assets/material/nav-home.png')],
-    ['library', t('library'), require('../../assets/material/nav-library.png')],
-    ['planner', t('planner'), require('../../assets/material/nav-planner.png')],
+    ['teacher', t('teacher'), artwork.teacher],
+    ['competition', t('competition'), artwork.competition],
+    ['index', t('home'), artwork.homeFilled],
+    ['library', t('library'), artwork.library],
+    ['planner', t('planner'), artwork.planner],
   ] as const;
   const bar = {
     height: 65 + insets.bottom,
@@ -89,7 +89,7 @@ export default function StudentTabsLayout() {
                   height: focused ? 29 : 25,
                   borderRadius: 8,
                   opacity: 1,
-                  tintColor: focused&&name==='index'?undefined:focused?'#FFFFFF':'#D5D5D5',resizeMode:'contain',
+                  resizeMode:'contain',
                 }}
               /></View>
             ),
