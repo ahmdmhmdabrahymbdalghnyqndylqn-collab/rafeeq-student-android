@@ -120,7 +120,7 @@ function systemPrompt(subject, unit, chunks) {
 6) ما لم يطلب الطالب تفصيلًا أو اختبارًا، لا تتجاوز الإجابة 150 كلمة عربية.
 
 المقاطع المرجعية:
-${references}${attached ? "\n\nإذا كان المرفق صورة، حلّل محتواها بصريًا حتى إن لم يظهر فيها نص. اشرح السؤال أو الشيء الظاهر اعتمادًا على الصورة. إذا ظهرت صورة شخص فاذكر فقط أنها صورة لشخص وصف ما يظهر بوضوح دون محاولة تحديد هويته أو استنتاج صفات حساسة. لا تدّعِ رؤية تفاصيل غير واضحة." : ""}`;
+${references}`;
 }
 
 function parseQuestionSet(value, count) {
@@ -251,7 +251,7 @@ async function chat(request, env, attached = false) {
   const examInstructions=structured?`\nأعد JSON صالحًا فقط بهذا الشكل: {"questions":[{"prompt":"السؤال","options":["خيار 1","خيار 2","خيار 3","خيار 4"],"answerIndex":0,"explanation":"شرح موجز"}]}. عدد الأسئلة بالضبط ${examCount}. answerIndex رقم من 0 إلى 3، لا تكتب Markdown أو أي نص خارج JSON. هذا التنسيق يتقدم على أي تنسيق نصي في الطلب. تجنب الأسئلة: ${JSON.stringify(avoid)}. نسخة: ${text(body.examNonce,80)}`:'';
   const output = await env.AI.run(CHAT_MODEL, {
     messages: [
-      { role: "system", content: systemPrompt(subject, unit, chunks)+(attached ? "\nUse the uploaded document as source material. Solve the student's question in their language. Identify unreadable details and ask for clarification." : "")+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل، وشرح مختصر بجملة واحدة. لا مقدمة ولا خاتمة. لا تعيد الأسئلة السابقة: ${JSON.stringify(avoid)}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'')+examInstructions+(detailed?'\nقدّم شرحًا مفصلًا ومنظمًا مع الأمثلة والخطوات، دون حد 150 كلمة.':'') },
+      { role: "system", content: systemPrompt(subject, unit, chunks)+(attached ? "\nUse the uploaded document as source material. Solve the student's question in their language. Identify unreadable details and ask for clarification. For an image, inspect the visible contents even if OCR found no text, explain visible questions or objects, and if it shows a person say only that it shows a person and describe visible non-sensitive details without identifying them or guessing sensitive traits." : "")+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل، وشرح مختصر بجملة واحدة. لا مقدمة ولا خاتمة. لا تعيد الأسئلة السابقة: ${JSON.stringify(avoid)}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'')+examInstructions+(detailed?'\nقدّم شرحًا مفصلًا ومنظمًا مع الأمثلة والخطوات، دون حد 150 كلمة.':'') },
       ...history(body.history),
       { role: "user", content: body.visionImage ? [
         { type: "text", text: `سؤال الطالب: ${message}${documentText ? `\nالنص المقروء من الصورة: ${documentText.slice(0,12000)}` : ""}` },
