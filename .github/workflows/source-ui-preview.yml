@@ -5,6 +5,7 @@ on:
     branches: [rafeeq-next-staging]
     paths:
       - '.github/workflows/source-ui-preview.yml'
+      - '.github/workflows/student-release-1-2-26.yml'
       - 'qa/scripts/source-ui-preview.cjs'
       - 'mobile/scripts/generate-premium-art.py'
       - 'mobile/scripts/reference-finish.py'

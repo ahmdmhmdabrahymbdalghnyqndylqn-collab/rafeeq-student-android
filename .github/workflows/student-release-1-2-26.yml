@@ -7,12 +7,14 @@ on:
       - 'mobile/apps/student/**'
       - 'worker/private-teacher.js'
       - 'mobile/supabase/**'
+      - '.github/workflows/visual-qa-aqua.yml'
+      - '.github/workflows/source-ui-preview.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: rafeeq-final-student-1-2-27
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   visual-checks:

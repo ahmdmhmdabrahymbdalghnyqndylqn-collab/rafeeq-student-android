@@ -6,6 +6,7 @@ on:
     branches: [rafeeq-next-staging]
     paths:
       - '.github/workflows/visual-qa-aqua.yml'
+      - '.github/workflows/student-release-1-2-26.yml'
       - 'mobile/**'
       - 'qa/scripts/capture-native-aqua.sh'
 
