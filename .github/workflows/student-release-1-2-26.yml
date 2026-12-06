@@ -6,6 +6,7 @@ on:
       - '.github/workflows/student-release-1-2-26.yml'
       - 'mobile/apps/student/**'
       - 'worker/private-teacher.js'
+      - 'mobile/supabase/**'
   workflow_dispatch:
 permissions:
   contents: read
