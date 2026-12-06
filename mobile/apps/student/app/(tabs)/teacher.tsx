@@ -714,7 +714,7 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
 
  const student=message.role==='student';const align=direction==='rtl'?'right':'left';
- if(student)return <View style={[styles.studentMessage,{direction:'ltr'},direction==='ltr'&&styles.studentMessageReverse]}><View style={styles.studentBubble}><Material dark radius={19}/><GlassSheen dark radius={19}/><Text style={[styles.messageText,styles.studentText,{textAlign:align}]}>{message.content}</Text></View>{studentAvatar?<Image source={{uri:studentAvatar}} style={styles.avatar}/>:<View style={[styles.avatar,styles.avatarPlaceholder]}><Text style={{color:'white',fontWeight:'900',fontSize:11}}>{locale==='ar'?'أنت':'You'}</Text></View>}</View>;
+ if(student)return <View style={[styles.studentMessage,{direction:'ltr'},direction==='ltr'&&styles.studentMessageReverse]}><View style={styles.studentBubble}><GlassSheen dark={dark} radius={19}/><Text style={[styles.messageText,styles.studentText,{textAlign:align}]}>{message.content}</Text></View>{studentAvatar?<Image source={{uri:studentAvatar}} style={styles.avatar}/>:<View style={[styles.avatar,styles.avatarPlaceholder]}><Text style={{color:'white',fontWeight:'900',fontSize:11}}>{locale==='ar'?'أنت':'You'}</Text></View>}</View>;
  return <View style={styles.assistantMessage}><Image source={artwork.teacher} style={styles.avatar}/><View style={styles.assistantBubble}><Material radius={20}/><View style={styles.examLines}>{displayExamLines(message.content).map((line,i)=>line.text?<View key={i} style={line.kind==='answer'?styles.answerLine:line.kind==='option'?[styles.choiceLine,line.correct&&styles.correctChoice]:line.kind==='question'?styles.questionLine:line.kind==='explanation'?styles.explanationLine:undefined}>{line.kind==='option'&&!line.correct&&<Material radius={20}/>}<View style={[styles.lineContent,{direction:'ltr',flexDirection:direction==='rtl'?'row-reverse':'row'}]}>{line.letter?<View style={[styles.optionLetter,line.correct&&styles.correctLetter]}><Text style={styles.letterInk}>{line.letter}</Text></View>:line.kind==='question'?<Text style={styles.questionSymbol}>?</Text>:line.kind==='answer'?<Image source={artwork.competition} style={styles.answerTrophy}/>:null}<Text style={[styles.messageText,styles.lineText,{textAlign:align},line.kind==='question'?styles.questionInk:line.kind==='option'?(line.correct?styles.correctInk:styles.choiceInk):line.kind==='answer'?styles.answerInk:line.kind==='explanation'?styles.explanationInk:null]}>{line.text}</Text>{line.correct&&<Text accessibilityLabel={locale==='ar'?'الخيار الصحيح':'Correct choice'} style={styles.correctTick}>✓</Text>}</View></View>:<View key={i} style={{height:7}}/>)}</View>
  <Pressable accessibilityRole="button" onPress={()=>{void Speech.stop().then(()=>Speech.speak(message.content,{language:locale==='ar'?'ar':'en'}));}}><Text style={styles.source}>{locale==='ar'?'استمع للإجابة':'Listen to answer'}</Text></Pressable>
  {message.sources?.length?<View style={styles.sources}><Text style={[styles.sourceHeading,{textAlign:align}]}>{locale==='ar'?'من المكتبة':'From the library'}</Text>{message.sources.slice(0,3).map(source=><Text key={source.title+'-'+source.page} style={[styles.source,{textAlign:align}]}>{source.title} — {locale==='ar'?'ص':'p.'} {source.page}</Text>)}</View>:null}</View></View>;
@@ -794,12 +794,13 @@ const baseAppearanceStyles = StyleSheet.create({
     maxWidth:'84%',
     paddingHorizontal:14,
     paddingVertical:10,
-    ...sapphire,
+    ...pearlGlass,
+    backgroundColor:'#EEEAD9',
   },
   messageName: { color: palette.blue, fontSize: 12, fontWeight: '800', marginBottom: 4 },
   studentName: { color: '#E8E9ED' },
   messageText: { color: palette.ink, fontSize: 15,lineHeight:24 },
-  studentText: { color: palette.white },
+  studentText: { color: palette.ink },
   sources: {
     marginTop: 10,
     paddingTop: 9,
