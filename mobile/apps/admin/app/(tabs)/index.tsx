@@ -37,7 +37,7 @@ export default function OverviewScreen() {
   const maxPageVisits = Math.max(1, ...pageEntries.map(([, count]) => Number(count) || 0));
   return <AdminSurface><ScrollView contentContainerStyle={styles.page}>
     <View style={styles.hero}>
-      <View style={styles.heroTop}><View><Text style={styles.kicker}>RAFIQ • ADMIN</Text><Text style={styles.brand}>لوحة رفيق</Text></View><Pressable accessibilityRole="button" onPress={() => void leave()} style={styles.exit}><Text style={styles.exitText}>خروج</Text></Pressable></View>
+      <View style={styles.heroTop}><View><Text style={styles.kicker}>RAFIQ • ADMIN</Text><Text style={styles.brand}>Rafeeq Admin</Text><Text style={styles.heroCaption}>لوحة رفيق</Text></View><Pressable accessibilityRole="button" onPress={() => void leave()} style={styles.exit}><Text style={styles.exitText}>خروج</Text></Pressable></View>
       <Text style={styles.heroTitle}>نظرة واضحة على التطبيق</Text>
       <Text style={styles.heroCaption}>المؤشرات تتحدث تلقائيًا كل ١٥ ثانية</Text>
       <View style={styles.heroFoot}><View style={styles.liveDot}/><Text style={styles.liveText}>الخادم متصل</Text><Text style={styles.heroDate}>{new Intl.DateTimeFormat('ar-JO',{dateStyle:'full'}).format(new Date())}</Text></View>
