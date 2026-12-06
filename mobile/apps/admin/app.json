@@ -10,7 +10,7 @@
     "android": {
       "package": "com.rafeeq.admin",
       "adaptiveIcon": {
-        "foregroundImage": "./rafeeq-admin-adaptive.png",
+        "foregroundImage": "./rafeeq-admin-icon.png",
         "backgroundColor": "#081318"
       },
       "versionCode": 7
