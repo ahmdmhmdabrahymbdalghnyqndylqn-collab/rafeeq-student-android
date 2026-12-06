@@ -37,25 +37,38 @@ Deno.serve(async req=>{
   const id=body?.messageId;
   if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return reply(400,{error:'Invalid message'});
   const server=createClient(url,secret,{auth:{persistSession:false}});
-  const {data:rows,error:claimError}=await server.rpc('rafeeq_claim_push',{requested_message:id,requesting_user:user.id});
-  if(claimError)return reply(503,{error:'Notification queue unavailable'});
-  if(!rows?.length)return reply(200,{accepted:0});
+  // Validate Firebase before claiming so a missing/expired service credential does not
+  // leave the queue locked for a minute.
   const access=await firebaseAccess();
-  let accepted=0,invalid=0,failed=0;
-  // Bound concurrent outbound requests and never log tokens or message contents.
+  const {data:rows,error:claimError}=await server.rpc('rafeeq_claim_push',{requested_message:id,requesting_user:user.id});
+  if(claimError)return reply(503,{error:'Notification queue unavailable',reason:'QUEUE_UNAVAILABLE'});
+  if(!rows?.length)return reply(200,{accepted:0,invalid:0,reason:'NO_REGISTERED_DEVICE'});
+  let accepted=0,invalid=0,failed=0;const failureCodes=new Set<string>();
+  // Bounded concurrency and retry transient Firebase errors before releasing this
+  // message's lease; repeating the same notification uses its stable Android tag.
   for(let i=0;i<rows.length;i+=5)await Promise.all(rows.slice(i,i+5).map(async(r:{token:string;room_id:string;sender_id:string})=>{
-   try{
-    const response=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({message:{token:r.token,notification:{title:'رفيق • المنافسة',body:'لديك رسالة جديدة من أحد منافسيك'},data:{type:'competition-chat',peer:r.sender_id,messageId:id},android:{priority:'HIGH',ttl:'604800s',notification:{channel_id:'competition-messages',sound:'default',tag:id,visibility:'PRIVATE'}}}}),signal:AbortSignal.timeout(12000)});
-    if(response.ok){accepted++;return;}
-    const result=await response.json().catch(()=>null);
-    if(result?.error?.details?.some((v:{errorCode?:string})=>v.errorCode==='UNREGISTERED')){
-      const removed=await server.rpc('rafeeq_drop_invalid_push',{device_token:r.token});if(removed.error)failed++;else invalid++;return;
-    }
-    failed++;
-   }catch{failed++;}
+   let sent=false;
+   for(let attempt=0;attempt<3&&!sent;attempt++){
+    try{
+     const response=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({message:{token:r.token,notification:{title:'رفيق • المنافسة',body:'لديك رسالة جديدة من أحد منافسيك'},data:{type:'competition-chat',peer:r.sender_id,messageId:id},android:{priority:'HIGH',ttl:'604800s',notification:{channel_id:'competition-messages-v2',sound:'default',tag:id,visibility:'PRIVATE'}}}}),signal:AbortSignal.timeout(12000)});
+     if(response.ok){accepted++;sent=true;continue;}
+     const result=await response.json().catch(()=>null);
+     if(result?.error?.details?.some((v:{errorCode?:string})=>v.errorCode==='UNREGISTERED')){
+      const removed=await server.rpc('rafeeq_drop_invalid_push',{device_token:r.token});if(removed.error){failed++;failureCodes.add('TOKEN_CLEANUP_FAILED');}else invalid++;sent=true;continue;
+     }
+     const rawCode=String(result?.error?.status??(response.status>=500?'TEMPORARY_FCM_ERROR':'FCM_REJECTED')).toUpperCase();
+     failureCodes.add(/^[A-Z_]+$/.test(rawCode)?rawCode:'FCM_REJECTED');
+     if(response.status<500&&response.status!==429){failed++;sent=true;continue;}
+    }catch{failureCodes.add('NETWORK_ERROR');}
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,400*(attempt+1)));
+   }
+   if(!sent)failed++;
   }));
-  if(failed)return reply(503,{accepted,invalid,failed});
+  if(failed){
+   const {error:releaseError}=await server.rpc('rafeeq_release_push',{requested_message:id});
+   return reply(503,{accepted,invalid,failed,reason:[...failureCodes][0]??'FCM_ERROR',retryScheduled:!releaseError});
+  }
   const done=await server.rpc('rafeeq_finish_push',{requested_message:id});if(done.error)return reply(503,{error:'Unable to confirm push',accepted});
-  return reply(200,{accepted,invalid});
+  return reply(200,{accepted,invalid,reason:accepted>0?'FCM_ACCEPTED':'NO_REGISTERED_DEVICE'});
  }catch{return reply(503,{error:'Notification service unavailable'});}
 });
