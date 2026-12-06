@@ -2,7 +2,7 @@ name: Rafeeq source UI preview (no APK) — glass refinement
 on:
   workflow_dispatch:
   push:
-    branches: [rafeeq-next-staging]
+    branches: [rafeeq-next-staging, design/khaki-glass-home]
     paths:
       - '.github/workflows/source-ui-preview.yml'
       - '.github/workflows/student-release-1-2-26.yml'

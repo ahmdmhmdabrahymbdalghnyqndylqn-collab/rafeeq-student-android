@@ -3,7 +3,7 @@ name: Visual QA for Rafeeq Aqua 1.2.18
 on:
   workflow_dispatch:
   push:
-    branches: [rafeeq-next-staging]
+    branches: [rafeeq-next-staging, design/khaki-glass-home]
     paths:
       - '.github/workflows/visual-qa-aqua.yml'
       - '.github/workflows/student-release-1-2-26.yml'
