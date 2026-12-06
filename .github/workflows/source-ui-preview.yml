@@ -19,6 +19,8 @@ on:
       - 'mobile/scripts/generate-aqua-assets.py'
       - 'worker/private-teacher.js'
       - 'worker/private-teacher.test.mjs'
+      - 'mobile/apps/admin/**'
+      - 'mobile/supabase/**'
 concurrency:
   group: rafeeq-source-preview-${{ github.ref }}
   cancel-in-progress: true

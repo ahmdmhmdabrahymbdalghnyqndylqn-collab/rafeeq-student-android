@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/visual-qa-aqua.yml'
       - '.github/workflows/student-release-1-2-26.yml'
+      - '.github/workflows/source-ui-preview.yml'
       - 'mobile/**'
       - 'qa/scripts/capture-native-aqua.sh'
 
