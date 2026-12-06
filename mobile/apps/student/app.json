@@ -3,13 +3,13 @@
     "name": "Rafeeq",
     "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.26",
+    "version": "1.2.27",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/aqua/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 30,
+      "versionCode": 31,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/aqua/adaptive.png",
@@ -29,7 +29,7 @@
         {
           "icon": "./assets/blue/icon.png",
           "color": "#0CCAC6",
-          "defaultChannel": "study-reminders"
+          "defaultChannel": "competition-messages-v2"
         }
       ],
       "expo-speech-recognition",

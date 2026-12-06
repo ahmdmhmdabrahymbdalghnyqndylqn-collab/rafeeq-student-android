@@ -1,4 +1,4 @@
-name: Rafeeq final student APK 1.2.26
+name: Rafeeq final student APK 1.2.27
 on:
   push:
     branches: [rafeeq-next-staging]
@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: rafeeq-final-student-1-2-26
+  group: rafeeq-final-student-1-2-27
   cancel-in-progress: false
 
 jobs:
@@ -34,7 +34,7 @@ jobs:
               esac
             done
             health=$(curl -fsS --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health || true)
-            if ! printf "%s" "$health" | jq -e '.ok == true and .revision == "teacher-attachments-v1"' >/dev/null; then pending=1; fi
+            if ! printf "%s" "$health" | jq -e '.ok == true and .revision == "teacher-vision-v1"' >/dev/null; then pending=1; fi
             if [ "$pending" = 0 ]; then exit 0; fi
             sleep 45
           done
@@ -85,7 +85,7 @@ jobs:
           }
           console.log('Verified live public client configuration (source fallback or CI variables).');
           JS
-          node -e "const a=require('./apps/student/app.json').expo;if(a.version!=='1.2.26'||a.android.versionCode!==30)process.exit(1)"
+          node -e "const a=require('./apps/student/app.json').expo;if(a.version!=='1.2.27'||a.android.versionCode!==31)process.exit(1)"
       - run: pnpm install --frozen-lockfile
       - name: Verify approved artwork decodes and retains transparency
         run: |
@@ -193,10 +193,10 @@ jobs:
           mv release/app-release.apk release/Rafeeq.apk
           unzip -tq release/Rafeeq.apk
           sha256sum release/Rafeeq.apk
-          tag=rafeeq-1.2.26
+          tag=rafeeq-1.2.27
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Version already released; refusing to replace it."
             exit 1
           fi
-          gh release create "$tag" release/Rafeeq.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Rafeeq Student 1.2.26" --notes "Private teacher chat supports images and PDF attachments. Browser and native visual checks passed on the release commit." --latest=false
+          gh release create "$tag" release/Rafeeq.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Rafeeq Student 1.2.27" --notes "Private teacher chat supports images and PDF attachments. Browser and native visual checks passed on the release commit." --latest=false
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets

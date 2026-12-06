@@ -1,4 +1,4 @@
-// Deployment revision: teacher-attachments-v1 via Cloudflare Workers Builds.
+// Deployment revision: teacher-vision-v1 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -120,7 +120,7 @@ function systemPrompt(subject, unit, chunks) {
 6) ما لم يطلب الطالب تفصيلًا أو اختبارًا، لا تتجاوز الإجابة 150 كلمة عربية.
 
 المقاطع المرجعية:
-${references}`;
+${references}${attached ? "\n\nإذا كان المرفق صورة، حلّل محتواها بصريًا حتى إن لم يظهر فيها نص. اشرح السؤال أو الشيء الظاهر اعتمادًا على الصورة. إذا ظهرت صورة شخص فاذكر فقط أنها صورة لشخص وصف ما يظهر بوضوح دون محاولة تحديد هويته أو استنتاج صفات حساسة. لا تدّعِ رؤية تفاصيل غير واضحة." : ""}`;
 }
 
 function parseQuestionSet(value, count) {
@@ -214,10 +214,24 @@ async function chat(request, env, attached = false) {
     const file = form.get("file");
     if (!file || typeof file === "string" || !file.size || file.size > limit) return json({error:"Invalid file size."},400);
     if (!["application/pdf","image/png","image/jpeg"].includes(file.type)) return json({error:"Unsupported file format."},415);
-    const [converted] = await env.AI.toMarkdown([{name:file.name,blob:file}]);
-    if (converted?.format !== "markdown" || !converted.data?.trim() || converted.data.length > 60000) return json({error:"Choose a readable image or a shorter PDF."},422);
-    documentText = converted.data;
-    body = Object.fromEntries(["message","locale","unit","subject"].map(key => [key,form.get(key)]));
+    if (file.type === "application/pdf") {
+      const [converted] = await env.AI.toMarkdown([{name:file.name,blob:file}]);
+      if (converted?.format !== "markdown" || !converted.data?.trim() || converted.data.length > 60000) return json({error:"Choose a readable PDF or a shorter file."},422);
+      documentText = converted.data;
+    } else {
+      // OCR is helpful for photographed homework, but visual understanding must still work
+      // for photos with no readable text (including people and everyday objects).
+      try {
+        const [converted] = await env.AI.toMarkdown([{name:file.name,blob:file}]);
+        if (converted?.format === "markdown" && typeof converted.data === "string") documentText = converted.data.slice(0,60000);
+      } catch (error) { console.warn("Image OCR unavailable; using vision model",String(error)); }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      body = Object.fromEntries(["message","locale","unit","subject"].map(key => [key,form.get(key)]));
+      body.visionImage = `data:${file.type};base64,${btoa(binary)}`;
+    }
+    body ??= Object.fromEntries(["message","locale","unit","subject"].map(key => [key,form.get(key)]));
   } else {
     body = await request.json();
   }
@@ -239,7 +253,10 @@ async function chat(request, env, attached = false) {
     messages: [
       { role: "system", content: systemPrompt(subject, unit, chunks)+(attached ? "\nUse the uploaded document as source material. Solve the student's question in their language. Identify unreadable details and ask for clarification." : "")+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل، وشرح مختصر بجملة واحدة. لا مقدمة ولا خاتمة. لا تعيد الأسئلة السابقة: ${JSON.stringify(avoid)}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'')+examInstructions+(detailed?'\nقدّم شرحًا مفصلًا ومنظمًا مع الأمثلة والخطوات، دون حد 150 كلمة.':'') },
       ...history(body.history),
-      { role: "user", content: attached ? JSON.stringify({question:message, document:documentText}) : message },
+      { role: "user", content: body.visionImage ? [
+        { type: "text", text: `سؤال الطالب: ${message}${documentText ? `\nالنص المقروء من الصورة: ${documentText.slice(0,12000)}` : ""}` },
+        { type: "image_url", image_url: { url: body.visionImage } },
+      ] : attached ? JSON.stringify({question:message, document:documentText}) : message },
     ],
     max_completion_tokens: exam?Math.min(4400,examCount*450+500):detailed?2200:900,
     chat_template_kwargs: { enable_thinking: false },
@@ -298,7 +315,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-attachments-v1" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-vision-v1" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

@@ -15,9 +15,20 @@ export async function clearCompetitionPush(){
  const {error}=await supabase.rpc('rafeeq_unregister_push',{device_token:token});
  if(!error)registeredToken=undefined;
 }
-export function notifyCompetitionMessage(messageId:string){
- if(!supabase)return;
- const client=supabase;void (async()=>{for(let attempt=0;attempt<3;attempt++){try{const {error}=await client.functions.invoke('competition-chat-push',{body:{messageId}});if(!error)return;}catch{/* Retry transient failures without resending the saved chat message. */}if(attempt<2)await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));}})();
+export type CompetitionPushResult={ok:boolean;accepted:number;invalid:number};
+export async function notifyCompetitionMessage(messageId:string):Promise<CompetitionPushResult>{
+ const client=supabase;if(!client)return {ok:false,accepted:0,invalid:0};
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const {data,error}=await client.functions.invoke('competition-chat-push',{body:{messageId}});
+   if(!error){
+    const accepted=Number(data?.accepted),invalid=Number(data?.invalid??0);
+    return {ok:Number.isFinite(accepted)&&Number.isFinite(invalid),accepted:Number.isFinite(accepted)?accepted:0,invalid:Number.isFinite(invalid)?invalid:0};
+   }
+  }catch{/* Retry transient failures without resending the saved chat message. */}
+  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));
+ }
+ return {ok:false,accepted:0,invalid:0};
 }
 export function useCompetitionPush(userId?:string){
  useEffect(()=>{
@@ -26,7 +37,7 @@ export function useCompetitionPush(userId?:string){
   const register=async()=>{
    if(busy||!active)return;busy=true;
    try{
-    await Notifications.setNotificationChannelAsync('competition-messages',{name:'رسائل المنافسة',importance:AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,180,100,180]});
+    await Notifications.setNotificationChannelAsync('competition-messages-v2',{name:'رسائل المنافسة',importance:AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,180,100,180]});
     let {status}=await Notifications.getPermissionsAsync();
     if(status!=='granted')status=(await Notifications.requestPermissionsAsync()).status;
     if(status!=='granted'||!active)return;
