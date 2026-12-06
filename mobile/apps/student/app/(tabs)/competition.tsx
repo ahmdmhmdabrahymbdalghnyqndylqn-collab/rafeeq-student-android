@@ -372,8 +372,13 @@ export default function CompetitionScreen() {
   const sendChat=useCallback(async()=>{
     const content=chatInput.trim();const client=supabase;if(!client||!room||!content||sending||!['active','finished'].includes(room.status)||!userId)return;
     setSending(true);setFeedback('');try{const {data,error}=await client.from('competition_messages').insert({room_id:room.id,sender_id:userId,content}).select('id,sender_id,content,created_at').single();if(error||!data)throw error??Error('No saved message');
-    notifyCompetitionMessage(data.id);
     setMessages(current=>current.some(m=>m.id===data.id)?current:[...current,data as RoomMessage].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)));setChatInput(current=>current.trim()===content?'':current);
+    const push = await notifyCompetitionMessage(data.id);
+    if (!push.ok || push.accepted === 0) {
+      setFeedback(locale === 'ar'
+        ? 'تم حفظ الرسالة في الشات، لكن ما وصلنا تأكيد قبول الإشعار.'
+        : 'Message saved in chat. Push notification acceptance could not be confirmed.');
+    }
     }catch{setFeedback(locale==='ar'?'تعذر إرسال الرسالة. حاول مرة أخرى.':'Message could not be sent. Try again.');}finally{setSending(false);}
   },[chatInput,room,sending,userId,locale]);
 
