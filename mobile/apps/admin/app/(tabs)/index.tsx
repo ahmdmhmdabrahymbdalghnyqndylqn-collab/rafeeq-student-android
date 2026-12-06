@@ -60,6 +60,9 @@ export default function OverviewScreen() {
         <Metric icon="◌" label="بانتظار منافس" value={metrics.waiting_competitions}/>
         <Metric icon="▣" label="نشاط المكتبة" value={metrics.library_events_last_24h}/>
         <Metric icon="!" label="تنبيهات أمنية مفتوحة" value={metrics.open_security_events} alert={metrics.open_security_events > 0}/>
+        <Metric icon="◉" label="أجهزة مسجلة للإشعارات" value={metrics.competition_push.devices_last_30d}/>
+        <Metric icon="⇧" label="قبلتها Firebase اليوم" value={metrics.competition_push.fcm_accepted_last_24h}/>
+        <Metric icon="!" label="إشعارات تنتظر إعادة المحاولة" value={metrics.competition_push.awaiting_retry} alert={metrics.competition_push.awaiting_retry > 0}/>
       </View>
       <View style={styles.chartCard}>
         <View style={styles.sectionHead}><Text style={styles.section}>استخدام الأقسام</Text><Text style={styles.sectionNote}>اليوم</Text></View>
