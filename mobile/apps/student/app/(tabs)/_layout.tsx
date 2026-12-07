@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import {registerCompetitionPush} from '../../lib/push-notifications';
 import {supabase} from '../../lib/supabase';
 import { ActivityIndicator, AppState, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +14,7 @@ export default function StudentTabsLayout() {
   const { t } = useLocale();
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
   const userId=session?.user.id;
+  useEffect(()=>{if(!userId||!profileComplete)return;const register=()=>{void registerCompetitionPush(userId).catch(()=>undefined);};register();const listener=AppState.addEventListener('change',state=>{if(state==='active')register();});return()=>listener.remove();},[userId,profileComplete]);
   useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};touch(AppState.currentState==='active');const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>touch(state==='active'));return()=>{clearInterval(timer);subscription.remove();touch(false);};},[userId]);
   if (!ready)
     return (
