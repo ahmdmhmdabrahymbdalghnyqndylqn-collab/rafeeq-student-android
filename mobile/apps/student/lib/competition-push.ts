@@ -50,9 +50,13 @@ export function useCompetitionPush(userId?:string){
   };
   const open=(r:Notifications.NotificationResponse|null)=>{
    if(!active||!r)return;const data=r.notification.request.content.data;
-   if(data?.type!=='competition-chat'||typeof data.peer!=='string'||!/^[0-9a-f-]{36}$/i.test(data.peer))return;
-   const key=r.notification.request.identifier;if(lastResponse===key)return;lastResponse=key;
-   router.navigate({pathname:'/competition',params:{peer:data.peer}});
+   const key=r.notification.request.identifier;if(lastResponse===key)return;
+   if(data?.type==='competition-chat'&&typeof data.peer==='string'&&/^[0-9a-f-]{36}$/i.test(data.peer)){
+    lastResponse=key;router.navigate({pathname:'/competition',params:{peer:data.peer}});return;
+   }
+   if(data?.type==='competition-ready'&&typeof data.roomId==='string'&&/^[0-9a-f-]{36}$/i.test(data.roomId)){
+    lastResponse=key;router.navigate({pathname:'/(tabs)/competition',params:{roomId:data.roomId}});
+   }
   };
   const tokenChange=Notifications.addPushTokenListener(token=>{const value=token.data;if(active&&typeof value==='string'){void register();}});
   void register();void Notifications.getLastNotificationResponseAsync().then(open).catch(()=>undefined);
@@ -60,4 +64,14 @@ export function useCompetitionPush(userId?:string){
   const state=AppState.addEventListener('change',next=>{if(next==='active')void register();});
   return()=>{active=false;state.remove();response.remove();tokenChange.remove();};
  },[userId]);
+}
+
+export async function notifyCompetitionReady(roomId:string):Promise<CompetitionPushResult>{
+ const client=supabase;if(!client)return {ok:false,accepted:0,invalid:0};
+ try{
+  const {data,error}=await client.functions.invoke('competition-chat-push',{body:{type:'competition-ready',roomId}});
+  if(error)return {ok:false,accepted:0,invalid:0};
+  const accepted=Number(data?.accepted),invalid=Number(data?.invalid??0);
+  return {ok:Number.isFinite(accepted)&&Number.isFinite(invalid),accepted:Number.isFinite(accepted)?accepted:0,invalid:Number.isFinite(invalid)?invalid:0};
+ }catch{return {ok:false,accepted:0,invalid:0};}
 }

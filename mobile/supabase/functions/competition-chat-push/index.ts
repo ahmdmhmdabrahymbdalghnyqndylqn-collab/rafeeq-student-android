@@ -34,9 +34,30 @@ Deno.serve(async req=>{
    const admin=await client.rpc('is_admin');if(admin.error||admin.data!==true)return reply(403,{error:'Forbidden'});
    await firebaseAccess();return reply(200,{firebaseAuthorization:true});
   }
+  const server=createClient(url,secret,{auth:{persistSession:false}});
+  if(body?.type==='competition-ready'){
+   const roomId=body?.roomId;
+   if(typeof roomId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roomId))return reply(400,{error:'Invalid competition'});
+   const {data:rows,error:recipientError}=await server.rpc('rafeeq_competition_ready_recipients',{requested_room_id:roomId,requesting_user:user.id});
+   if(recipientError)return reply(503,{error:'Competition notification unavailable'});
+   if(!rows?.length)return reply(200,{accepted:0,invalid:0,reason:'NO_OPPONENT_DEVICE'});
+   const access=await firebaseAccess();
+   let accepted=0,invalid=0,failed=0;
+   for(let i=0;i<rows.length;i+=5)await Promise.all(rows.slice(i,i+5).map(async(r:{token:string;peer_id:string})=>{
+    try{
+     const response=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({message:{token:r.token,notification:{title:'رفيق • المنافسة جاهزة',body:'انضم منافس إلى تحديك. اضغط للدخول.'},data:{type:'competition-ready',roomId},android:{priority:'HIGH',ttl:'86400s',notification:{channel_id:'competition-messages-v2',sound:'default',tag:'ready-'+roomId,visibility:'PRIVATE'}}}}),signal:AbortSignal.timeout(12000)});
+     if(response.ok){accepted++;return;}
+     const result=await response.json().catch(()=>null);
+     if(result?.error?.details?.some((v:{errorCode?:string})=>v.errorCode==='UNREGISTERED')){
+      const removed=await server.rpc('rafeeq_drop_invalid_push',{device_token:r.token});if(removed.error)failed++;else invalid++;return;
+     }
+     failed++;
+    }catch{failed++;}
+   }));
+   return failed?reply(503,{accepted,invalid,failed,reason:'FCM_ERROR'}):reply(200,{accepted,invalid,reason:accepted?'FCM_ACCEPTED':'NO_REGISTERED_DEVICE'});
+  }
   const id=body?.messageId;
   if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return reply(400,{error:'Invalid message'});
-  const server=createClient(url,secret,{auth:{persistSession:false}});
   // Validate Firebase before claiming so a missing/expired service credential does not
   // leave the queue locked for a minute.
   const access=await firebaseAccess();

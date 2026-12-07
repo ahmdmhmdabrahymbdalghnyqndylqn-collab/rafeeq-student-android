@@ -1,6 +1,6 @@
 import {Text, TextInput} from '../../components/Typography';
 import {useLocalSearchParams} from 'expo-router';
-import {notifyCompetitionMessage} from '../../lib/competition-push';
+import {notifyCompetitionMessage,notifyCompetitionReady} from '../../lib/competition-push';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {ActivityIndicator, AppState, Alert, Image, Modal, Keyboard, type ScrollViewInstance, Pressable, ScrollView, StyleSheet, View} from 'react-native';
@@ -88,8 +88,20 @@ export default function CompetitionScreen() {
   const [contactsOpen,setContactsOpen]=useState(false);
   const [section,setSection]=useState<'menu'|'setup'|'available'>('menu');
   const [chatPeer,setChatPeer]=useState<string|undefined>();
-  const {peer}=useLocalSearchParams<{peer?:string}>();
+  const {peer,roomId:requestedRoomId}=useLocalSearchParams<{peer?:string;roomId?:string}>();
   useEffect(()=>{if(typeof peer!=='string'||!/^[0-9a-f-]{36}$/i.test(peer))return;const timer=setTimeout(()=>{setChatPeer(peer);setContactsOpen(true);},0);return()=>clearTimeout(timer);},[peer]);
+  useEffect(()=>{
+    const client=supabase;
+    if(!client||typeof requestedRoomId!=='string'||!/^[0-9a-f-]{36}$/i.test(requestedRoomId)||!userId)return;
+    let active=true;
+    void (async()=>{
+      const {data:member,error:memberError}=await client.from('competition_players').select('room_id').eq('room_id',requestedRoomId).eq('user_id',userId).maybeSingle();
+      if(memberError||!member||!active)return;
+      const {data,error}=await client.from('competition_rooms').select('id,status,max_questions,started_at,finished_at,answer_deadline_at,question_generation_error,unit_label,lesson_label,difficulty').eq('id',requestedRoomId).maybeSingle();
+      if(active&&!error&&data){const next=roomFrom(data);if(next)setRoom(next);}
+    })();
+    return()=>{active=false;};
+  },[requestedRoomId,userId]);
   const [sending,setSending]=useState(false);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -344,6 +356,7 @@ export default function CompetitionScreen() {
           (locale === 'ar' ? 'تعذر بدء المنافسة.' : 'We could not start the competition.'),
       );
     else {
+      void notifyCompetitionReady(data as string);
       generationRequestedForRoom.current = null;
       setQuestions([]);
       setReview([]);setAnswers({});setPlayers([]);setMessages([]);setPhotos({});
