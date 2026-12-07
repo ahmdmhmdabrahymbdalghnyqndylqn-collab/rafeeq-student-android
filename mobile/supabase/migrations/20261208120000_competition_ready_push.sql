@@ -9,6 +9,10 @@ language sql
 security definer
 set search_path = ''
 as $function$
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise exception 'Service role required' using errcode = '42501';
+  end if;
+  return query
   select devices.token, players.user_id
   from public.competition_players as players
   join private.rafeeq_push_devices as devices
