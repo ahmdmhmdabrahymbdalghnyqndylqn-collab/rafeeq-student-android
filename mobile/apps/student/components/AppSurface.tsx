@@ -4,7 +4,7 @@ import { Image, Pressable, StyleSheet, View, type ViewStyle, type ViewProps, typ
 import { useAppearance,nightStyle } from '../lib/appearance';
 import { useLocale } from '../lib/locale';
 export const palette={navy:'#171717',blue:'#80612A',ice:'#FAFAF8',ink:'#181818',white:'#FFFFFF',muted:'#656565',border:'#E6E3DE',forest:'#705829',mint:'#F5F0E5',cream:'#FFFFFF',cyan:'#F7C650',gold:'#9B783B',champagne:'#FFE49A'};
-export const pearlGlass:ViewStyle={backgroundColor:'#FFFEFA',borderWidth:1,borderColor:'#D6CFB7',borderTopColor:'#FFFFFF',borderBottomColor:'#BEB595',shadowColor:'#726B50',shadowOffset:{width:0,height:4},shadowOpacity:.08,shadowRadius:10,elevation:2};
+export const pearlGlass:ViewStyle={backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#D6CFB7',borderTopColor:'#FFFFFF',borderBottomColor:'#BEB595',shadowColor:'#726B50',shadowOffset:{width:0,height:4},shadowOpacity:.08,shadowRadius:10,elevation:2};
 export const sapphire:ViewStyle={backgroundColor:'#161616',borderWidth:1,borderTopColor:'#74706A',borderLeftColor:'#4D4A45',borderRightColor:'#2C2B29',borderBottomColor:'#66593F',shadowColor:'#000000',shadowOffset:{width:0,height:3},shadowOpacity:.18,shadowRadius:5,elevation:3};
 const darkPearlGlass:ViewStyle={...pearlGlass,backgroundColor:'#383736',borderColor:'#625D54',borderTopColor:'#928574',borderBottomColor:'#514B42',shadowColor:'#E1C58D',shadowOpacity:.12,shadowRadius:8};
 const jewelImage=require('../assets/luxury/black.png');
