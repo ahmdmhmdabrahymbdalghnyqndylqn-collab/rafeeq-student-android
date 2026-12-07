@@ -13,7 +13,7 @@
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/pearl/adaptive.png",
-        "backgroundColor": "#737769"
+        "backgroundColor": "#FAFAF6"
       }
     },
     "plugins": [
