@@ -88,6 +88,7 @@ export default function CompetitionScreen() {
   const [contactsOpen,setContactsOpen]=useState(false);
   const [section,setSection]=useState<'menu'|'setup'|'available'>('menu');
   const [chatPeer,setChatPeer]=useState<string|undefined>();
+  const [userId, setUserId] = useState('');
   const {peer,roomId:requestedRoomId}=useLocalSearchParams<{peer?:string;roomId?:string}>();
   useEffect(()=>{if(typeof peer!=='string'||!/^[0-9a-f-]{36}$/i.test(peer))return;const timer=setTimeout(()=>{setChatPeer(peer);setContactsOpen(true);},0);return()=>clearTimeout(timer);},[peer]);
   useEffect(()=>{
@@ -108,7 +109,6 @@ export default function CompetitionScreen() {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [players, setPlayers] = useState<Player[]>([]);
   const [photos,setPhotos]=useState<Record<string,string>>({});
-  const [userId, setUserId] = useState('');
   const [chatInput, setChatInput] = useState('');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
