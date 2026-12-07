@@ -14,7 +14,8 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/onyx/logo.png",
         "backgroundColor": "#10151C"
-      }
+      },
+      "googleServicesFile": "./google-services.json"
     },
     "plugins": [
       "expo-router",

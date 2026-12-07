@@ -1,0 +1,3 @@
+-- Superseded: verified the live Rafeeq backend already has private push tables,
+-- authorized registration/claim/finish RPCs, and the competition-chat-push Edge Function.
+-- No new tables or live database changes are required for reconnecting the client.

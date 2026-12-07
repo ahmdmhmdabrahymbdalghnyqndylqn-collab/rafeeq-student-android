@@ -2,12 +2,15 @@ jest.mock('@react-native-async-storage/async-storage', () => require('@react-nat
 
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 4 },
+  AndroidNotificationVisibility: { PRIVATE: 0 },
+  getDevicePushTokenAsync: jest.fn(async () => ({ type: 'android', data: 'test-native-fcm-device-token' })),
   SchedulableTriggerInputTypes: { DATE: 'date' },
   setNotificationHandler: jest.fn(),
   getPermissionsAsync: jest.fn(async () => ({ granted: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
   setNotificationChannelAsync: jest.fn(async () => undefined),
   scheduleNotificationAsync: jest.fn(async () => 'test-reminder'),
+  getAllScheduledNotificationsAsync: jest.fn(async () => []),
   cancelScheduledNotificationAsync: jest.fn(async () => undefined),
 }));
 
