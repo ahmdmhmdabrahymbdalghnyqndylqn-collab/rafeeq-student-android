@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {StyleSheet,useWindowDimensions,View} from 'react-native';
 import {useAppearance} from '../lib/appearance';
-export const brandImage=require('../assets/aqua/brand.png');
+export const brandImage=require('../assets/pearl/mark.png');
 // Reference: full-width clean white header, no wave or dark arch.
 export function AquaHeader({children,home=false}:{children:ReactNode;home?:boolean}){
  const {width,height}=useWindowDimensions();const scale=Math.max(.64,Math.min(1,width/390,height/760));const {dark}=useAppearance();

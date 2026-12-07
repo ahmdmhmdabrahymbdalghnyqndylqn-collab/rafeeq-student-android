@@ -6,14 +6,14 @@
     "version": "1.2.28",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/aqua/launcher.png",
+    "icon": "./assets/pearl/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
       "versionCode": 32,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/aqua/adaptive.png",
-        "backgroundColor": "#FFFFFF"
+        "foregroundImage": "./assets/pearl/adaptive.png",
+        "backgroundColor": "#737769"
       }
     },
     "plugins": [
@@ -28,7 +28,7 @@
         "expo-notifications",
         {
           "icon": "./assets/blue/icon.png",
-          "color": "#0CCAC6",
+          "color": "#737769",
           "defaultChannel": "competition-messages-v2"
         }
       ],
