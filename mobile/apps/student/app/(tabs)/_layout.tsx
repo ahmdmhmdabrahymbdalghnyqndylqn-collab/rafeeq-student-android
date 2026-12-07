@@ -19,7 +19,7 @@ export default function StudentTabsLayout() {
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
   const userId=session?.user.id;
   useCompetitionPush(profileComplete?userId:undefined);
-  useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};if(AppState.currentState!=='background'&&AppState.currentState!=='inactive')touch(true);const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>{if(state==='active')touch(true);});return()=>{clearInterval(timer);subscription.remove();void client.rpc('rafeeq_touch_presence',{is_online:false});};},[userId]);
+  useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};if(AppState.currentState!=='background'&&AppState.currentState!=='inactive')touch(true);const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>{touch(state==='active');});return()=>{clearInterval(timer);subscription.remove();void client.rpc('rafeeq_touch_presence',{is_online:false});};},[userId]);
   if (!ready)
     return (
       <AppSurface>

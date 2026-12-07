@@ -4,7 +4,7 @@ on:
   # Staging release builds are dispatched only after visual review.
   workflow_dispatch:
   push:
-    branches: [main, design/khaki-glass-home]
+    branches: [main, design/khaki-glass-home, rafeeq-khaki-1.2.30-review]
     paths:
       - 'mobile/**'
       - '.github/workflows/student-apk.yml'
@@ -97,6 +97,10 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
           script: |
+            if [[ "$GITHUB_REF_NAME" == "rafeeq-khaki-1.2.30-review" ]]; then
+              curl --fail --location --retry 3 'https://github.com/ahmdmhmdabrahymbdalghnyqndylqn-collab/rafeeq-student-android/releases/download/khaki-2f05daa2d4a7/Rafeeq.apk' -o /tmp/rafeeq-approved.apk
+              adb install /tmp/rafeeq-approved.apk
+            fi
             adb install -r "$GITHUB_WORKSPACE/mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk"
             adb shell cmd package resolve-activity --brief com.rafeeq.student | grep -q 'com.rafeeq.student'
             adb shell monkey -p com.rafeeq.student -c android.intent.category.LAUNCHER 1

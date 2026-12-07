@@ -38,12 +38,13 @@ export function useCompetitionPush(userId?:string){
    if(busy||!active)return;busy=true;
    try{
     await Notifications.setNotificationChannelAsync('competition-messages-v2',{name:'رسائل المنافسة',importance:AndroidImportance.HIGH,sound:'default',vibrationPattern:[0,180,100,180]});
-    let {status}=await Notifications.getPermissionsAsync();
-    if(status!=='granted')status=(await Notifications.requestPermissionsAsync()).status;
-    if(status!=='granted'||!active)return;
-    const token=(await Notifications.getDevicePushTokenAsync()).data;
-    if(typeof token!=='string')return;
-    if(!active)return;const {error}=await client.rpc('rafeeq_register_push',{device_token:token});
+    let permission=await Notifications.getPermissionsAsync();
+    if(!permission.granted&&permission.canAskAgain)permission=await Notifications.requestPermissionsAsync();
+    if(!permission.granted||!active)return;
+    const native=await Notifications.getDevicePushTokenAsync();const token=native.data;
+    if(native.type!=='android'||typeof token!=='string')return;
+    const {data:session}=await client.auth.getSession();
+    if(!active||session.session?.user.id!==userId)return;const {error}=await client.rpc('rafeeq_register_push',{device_token:token});
     if(!error&&active)registeredToken=token;
    }catch{/* Native Firebase configuration is required; do not block sign-in. */}finally{busy=false;}
   };
@@ -53,7 +54,7 @@ export function useCompetitionPush(userId?:string){
    const key=r.notification.request.identifier;if(lastResponse===key)return;lastResponse=key;
    router.navigate({pathname:'/competition',params:{peer:data.peer}});
   };
-  const tokenChange=Notifications.addPushTokenListener(token=>{const value=token.data;if(active&&typeof value==='string'){void client.rpc('rafeeq_register_push',{device_token:value}).then(({error})=>{if(!error&&active)registeredToken=value;});}});
+  const tokenChange=Notifications.addPushTokenListener(token=>{const value=token.data;if(active&&typeof value==='string'){void register();}});
   void register();void Notifications.getLastNotificationResponseAsync().then(open).catch(()=>undefined);
   const response=Notifications.addNotificationResponseReceivedListener(open);
   const state=AppState.addEventListener('change',next=>{if(next==='active')void register();});
