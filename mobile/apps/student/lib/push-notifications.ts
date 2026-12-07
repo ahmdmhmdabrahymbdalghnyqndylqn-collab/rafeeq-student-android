@@ -3,10 +3,9 @@ import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notificat
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
 
-export const COMPETITION_CHANNEL = 'competition-messages-v1';
+export const COMPETITION_CHANNEL = 'competition-messages-v2';
 
-// Separate channel so study reminders cannot disable chat notifications.
-export async function registerCompetitionPush(): Promise<'registered' | 'denied' | 'unavailable'> {
+export async function registerCompetitionPush(userId: string): Promise<'registered' | 'denied' | 'unavailable'> {
   const client = supabase;
   if (Platform.OS !== 'android' || !client) return 'unavailable';
   await Notifications.setNotificationChannelAsync(COMPETITION_CHANNEL, {
@@ -21,7 +20,31 @@ export async function registerCompetitionPush(): Promise<'registered' | 'denied'
   if (!permission.granted) return 'denied';
   const token = await Notifications.getDevicePushTokenAsync();
   if (token.type !== 'android' || typeof token.data !== 'string') return 'unavailable';
-  const { error } = await client.rpc('rafeeq_register_android_push', { device_token: token.data });
+  const { data } = await client.auth.getSession();
+  if (data.session?.user.id !== userId) return 'unavailable';
+  const { error } = await client.rpc('rafeeq_register_push', { device_token: token.data });
   if (error) throw error;
   return 'registered';
+}
+
+export async function unregisterCompetitionPush() {
+  if (Platform.OS !== 'android' || !supabase) return;
+  const token = await Notifications.getDevicePushTokenAsync();
+  if (token.type === 'android' && typeof token.data === 'string') {
+    const { error } = await supabase.rpc('rafeeq_unregister_push', { device_token: token.data });
+    if (error) throw error;
+  }
+}
+
+// Message persistence is authoritative. Push failure must never undo a saved message.
+export async function notifyCompetitionMessage(messageId: string) {
+  if (!supabase) return;
+  const client = supabase;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { error } = await client.functions.invoke('competition-chat-push', { body: { messageId } });
+      if (!error) return;
+    } catch { /* retry a transient transport failure */ }
+    if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1200));
+  }
 }
