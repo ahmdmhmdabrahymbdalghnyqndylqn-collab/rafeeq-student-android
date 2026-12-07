@@ -464,7 +464,7 @@ function TeacherContent() {
             `• ${escapeHtml(source.title)} — ${locale === 'ar' ? 'صفحة' : 'page'} ${source.page}`,
         )
         .join('<br/>') ?? '';
-    const html = `<!doctype html><html dir="${direction}" lang="${locale}"><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;color:#102A56;line-height:1.8;padding:28px}h1{color:#0D6FEA;font-size:24px}article{white-space:pre-wrap;font-size:16px}.sources{border-top:1px solid #E8E9ED;margin-top:24px;padding-top:14px;color:#63769B}</style><h1>Rafeeq — ${locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}</h1><article>${escapeHtml(answer.content)}</article>${sourceLines ? `<section class="sources"><strong>${locale === 'ar' ? 'المراجع من المكتبة' : 'Library references'}</strong><br/>${sourceLines}</section>` : ''}</html>`;
+    const html = `<!doctype html><html dir="${direction}" lang="${locale}"><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;color:#292C27;line-height:1.8;padding:28px}h1{color:#737769;font-size:24px}article{white-space:pre-wrap;font-size:16px}.sources{border-top:1px solid #DADCD3;margin-top:24px;padding-top:14px;color:#515749}</style><h1>Rafeeq — ${locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}</h1><article>${escapeHtml(answer.content)}</article>${sourceLines ? `<section class="sources"><strong>${locale === 'ar' ? 'المراجع من المكتبة' : 'Library references'}</strong><br/>${sourceLines}</section>` : ''}</html>`;
     try {
       const file = await Print.printToFileAsync({ html, base64: false });
       await Sharing.shareAsync(file.uri, {
@@ -610,7 +610,7 @@ function TeacherContent() {
             </View></View>}
           </View>
             {attachment && <Pressable disabled={thinking} accessibilityRole="button" onPress={() => setAttachment(null)} style={{padding:8}}>
-              {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#F1D898':palette.ink}}>📎 {attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
+              {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#D4D5C8':palette.ink}}>📎 {attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
             </Pressable>}
             <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
               <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'اختيار صورة أو PDF':'Choose image or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
@@ -722,7 +722,7 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
 
 const baseAppearanceStyles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
-  examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#383E48',borderWidth:1,borderColor:'#C7A35F',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#9B783B',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#F5F0E4',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#C7A35F'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#171A20',fontWeight:'900'},choiceInk:{color:'#383E48',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#383E48',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
+  examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#383E48',borderWidth:1,borderColor:'#737769',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#737769',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#F1F2EC',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#737769'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#171A20',fontWeight:'900'},choiceInk:{color:'#383E48',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#383E48',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
   teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:84,height:62,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
   head: { flexDirection:'row',gap:8,alignItems:'center',flexShrink:0,padding:8,borderRadius:20,...sapphire },
@@ -730,7 +730,7 @@ const baseAppearanceStyles = StyleSheet.create({
   icon: { width: 44, height: 44,borderRadius:22 },
   headCopy: { flex: 1,minWidth:0 },
   title: { color: palette.white, fontSize: 19, fontWeight: '800' },
-  hint: { color: '#E6E7EB', marginTop: 3, fontSize: 13, lineHeight: 18 },
+  hint: { color: '#DADCD3', marginTop: 3, fontSize: 13, lineHeight: 18 },
   status: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -740,8 +740,8 @@ const baseAppearanceStyles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
-  statusDot: { color: '#8A6B32', fontSize: 10 },
-  statusText: { color: '#735B2C', fontWeight: '700', fontSize: 12 },
+  statusDot: { color: '#515749', fontSize: 10 },
+  statusText: { color: '#515749', fontWeight: '700', fontSize: 12 },
   context: { borderWidth: 1, borderColor: palette.border, borderRadius: 18, padding: 12, gap: 9 },
   contextLabel: { color: palette.ink, fontWeight: '800' },
   subjects: { gap: 7 },
@@ -795,10 +795,10 @@ const baseAppearanceStyles = StyleSheet.create({
     paddingHorizontal:14,
     paddingVertical:10,
     ...pearlGlass,
-    backgroundColor:'#EEEAD9',
+    backgroundColor:'#F1F2EC',
   },
   messageName: { color: palette.blue, fontSize: 12, fontWeight: '800', marginBottom: 4 },
-  studentName: { color: '#E8E9ED' },
+  studentName: { color: '#DADCD3' },
   messageText: { color: palette.ink, fontSize: 15,lineHeight:24 },
   studentText: { color: palette.ink },
   sources: {
@@ -827,7 +827,7 @@ const baseAppearanceStyles = StyleSheet.create({
     padding: 10,
     lineHeight: 20,
   },
-  toolToggle:{alignSelf:'center',paddingHorizontal:15,minHeight:40,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#B8944F'},
+  toolToggle:{alignSelf:'center',paddingHorizontal:15,minHeight:40,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#737769'},
   quick: { flexDirection:'row',gap:6,paddingHorizontal:3,paddingTop:6 },
   quickButton: {
     flex: 1,

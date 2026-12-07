@@ -9,7 +9,7 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
-function RootStack(){const {dark}=useAppearance();return <><StatusBar style={dark?"light":"dark"}/><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:dark?'#070D10':'#FFFFFF'}}}/></>;}
+function RootStack(){const {dark}=useAppearance();return <><StatusBar style={dark?"light":"dark"}/><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:dark?'#242424':'#FFFFFF'}}}/></>;}
 export default function RootLayout() {
   return (
     <LocaleProvider>

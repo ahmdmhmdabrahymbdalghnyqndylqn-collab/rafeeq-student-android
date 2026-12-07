@@ -305,7 +305,7 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
- newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain'},newBrand:{fontSize:38,fontWeight:'900',color:'#121212',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#A96D07'},newGreeting:{fontSize:23,fontWeight:'900',color:'#121212',marginTop:8},newSubtitle:{fontSize:14,color:'#666666',textAlign:'center'},
+ newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain'},newBrand:{fontSize:38,fontWeight:'900',color:'#121212',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#737769'},newGreeting:{fontSize:23,fontWeight:'900',color:'#121212',marginTop:8},newSubtitle:{fontSize:14,color:'#666666',textAlign:'center'},
   flex: { flex: 1 },
   page: { padding: 18, paddingBottom: 40, gap: 18 },
   authHero: {
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   logo: { width: 49, height: 49, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.94)' },
   wordmark: { fontSize: 25, color: palette.white, fontWeight: '900', letterSpacing: -0.4 },
-  brandTagline: { color: '#D7E1FC', fontSize: 11, fontWeight: '700', marginTop: -2 },
+  brandTagline: { color: '#F1F2EC', fontSize: 11, fontWeight: '700', marginTop: -2 },
   heroTitle: {
     color: palette.white,
     fontSize: 27,
@@ -339,12 +339,12 @@ const styles = StyleSheet.create({
     lineHeight: 35,
     maxWidth: '78%',
   },
-  heroSubtitle: { color: '#D7E1FC', fontSize: 13, lineHeight: 20, maxWidth: '75%' },
+  heroSubtitle: { color: '#F1F2EC', fontSize: 13, lineHeight: 20, maxWidth: '75%' },
   formCard: {
     ...pearlGlass,
     borderRadius: 28,
     borderWidth: 1,
-    borderColor: '#E4E7F1',
+    borderColor: '#DADCD3',
     padding: 18,
     gap: 13,
     shadowColor: palette.forest,

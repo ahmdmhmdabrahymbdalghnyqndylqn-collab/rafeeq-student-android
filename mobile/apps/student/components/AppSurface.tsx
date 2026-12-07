@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image, Pressable, StyleSheet, View, type ViewStyle, type ViewProps, type PressableProps } from 'react-native';
 import { useAppearance,nightStyle } from '../lib/appearance';
 import { useLocale } from '../lib/locale';
-export const palette={navy:'#171717',blue:'#626356',ice:'#FAFAF8',ink:'#181818',white:'#FFFFFF',muted:'#656565',border:'#E6E3DE',forest:'#58594c',mint:'#F5F0E5',cream:'#FFFFFF',cyan:'#c3c4b7',gold:'#797a6d',champagne:'#e1e2d5'};
+export const palette={navy:'#171717',blue:'#626356',ice:'#FAFAF8',ink:'#181818',white:'#FFFFFF',muted:'#656565',border:'#E6E3DE',forest:'#58594c',mint:'#F1F2EC',cream:'#FFFFFF',cyan:'#c3c4b7',gold:'#797a6d',champagne:'#e1e2d5'};
 export const pearlGlass:ViewStyle={backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#cecfc2',borderTopColor:'#FFFFFF',borderBottomColor:'#b3b4a7',shadowColor:'#696a5d',shadowOffset:{width:0,height:4},shadowOpacity:.08,shadowRadius:10,elevation:2};
 export const sapphire:ViewStyle={backgroundColor:'#161616',borderWidth:1,borderTopColor:'#74706A',borderLeftColor:'#4D4A45',borderRightColor:'#2C2B29',borderBottomColor:'#595a4d',shadowColor:'#000000',shadowOffset:{width:0,height:3},shadowOpacity:.18,shadowRadius:5,elevation:3};
 const darkPearlGlass:ViewStyle={...pearlGlass,backgroundColor:'#383736',borderColor:'#625D54',borderTopColor:'#86877a',borderBottomColor:'#514B42',shadowColor:'#c5c6b9',shadowOpacity:.12,shadowRadius:8};
