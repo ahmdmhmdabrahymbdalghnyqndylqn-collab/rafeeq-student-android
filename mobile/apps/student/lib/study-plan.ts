@@ -122,7 +122,7 @@ async function scheduleReminder(
       title: 'Rafeeq',
       body: `${name ? `حان موعدك يا ${name}` : 'حان موعد دراستك'} — ${task.subject}`,
       sound: 'default',
-      data: { taskId: task.id },
+      data: { taskId: task.id, category: 'study-reminder' },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -146,11 +146,17 @@ export async function configureReminders(enabled: boolean) {
         importance: AndroidImportance.HIGH,
         sound: 'default',
       });
-    const permission = await Notifications.requestPermissionsAsync();
+    const existing = await Notifications.getPermissionsAsync();
+    const permission = existing.granted ? existing : await Notifications.requestPermissionsAsync();
     if (!permission.granted) throw new Error('permission');
   }
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  for (const notification of scheduled) {
+    if (notification.content.data?.category === 'study-reminder' || typeof notification.content.data?.taskId === 'string') {
+      await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+    }
+  }
   await AsyncStorage.setItem('rafeeq.reminders.' + user, enabled ? 'on' : 'off');
-  await Notifications.cancelAllScheduledNotificationsAsync();
   for (const task of tasks.filter(
     (item) => !item.completed && Date.parse(item.startsAt) > Date.now(),
   )) {
