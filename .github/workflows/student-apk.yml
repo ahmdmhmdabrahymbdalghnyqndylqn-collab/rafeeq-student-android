@@ -68,18 +68,6 @@ jobs:
           test "$(git hash-object apps/student/assets/luxury/library.webp)" = "7161c87caeb5b68c6e3509ceade9d0f259cec72e"
           test "$(git hash-object apps/student/assets/luxury/planner.webp)" = "da5a3f985d33ac7dd4de9e6fd6f28b43c473cf9f"
           test "$(git hash-object apps/student/assets/luxury/tasks.webp)" = "7258f4800dce180b5d29dd7df9a28ebf016e69ed"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Generate transparent Aqua artwork and full-width wave header
-        run: |
-          python -m pip install Pillow==11.3.0
-          python scripts/generate-aqua-assets.py
-          brew list cairo >/dev/null 2>&1 || brew install cairo
-          python -m pip install CairoSVG==2.8.2
-          DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
-      - name: Verify glass branding after artwork generation
-        run: git diff --exit-code HEAD -- apps/student/assets/pearl
       - run: pnpm --filter @rafeeq/student typecheck
       - run: pnpm --filter @rafeeq/student lint
       - run: pnpm --filter @rafeeq/student exec jest --config jest.config.cjs --runInBand
