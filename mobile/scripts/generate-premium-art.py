@@ -176,6 +176,23 @@ if os.environ.get("RAFEEQ_ADMIN_LEGACY") != "1":
     finish = runpy.run_path(str(Path(__file__).with_name("reference-finish.py")))
     finish["write_reference_art"](root.parent/"luxury",root)
 
+    # Derive student branding from the original artwork, preserving alpha and relief.
+    pearl = root.parent / "pearl"
+    pearl.mkdir(exist_ok=True)
+    def khaki(image):
+        rgba = image.convert("RGBA")
+        tone = ImageOps.colorize(ImageOps.grayscale(rgba), "#35392F", "#F1F2EC", mid="#898E7D")
+        tone.putalpha(rgba.getchannel("A"))
+        return tone
+
+    khaki(Image.open(root/"header-cap.png")).save(pearl/"mark.png")
+    symbol = khaki(Image.open(root/"brand.png"))
+    tile = Image.new("RGBA", (1024, 1024), "#737769")
+    large = ImageOps.contain(symbol, (900, 820), R)
+    tile.alpha_composite(large, ((1024-large.width)//2, (1024-large.height)//2))
+    tile.convert("RGB").save(pearl/"launcher.png")
+    khaki(Image.open(root/"adaptive.png")).save(pearl/"adaptive.png")
+
 # Artwork sheet is actual generated assets on both backgrounds, not a mockup.
 sheet=Image.new("RGB",(960,640),"#ffffff")
 d=ImageDraw.Draw(sheet);d.rectangle((0,320,960,640),fill="#080e12")

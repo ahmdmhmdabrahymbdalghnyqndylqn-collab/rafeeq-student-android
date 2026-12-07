@@ -4,7 +4,7 @@ on:
   # Staging release builds are dispatched only after visual review.
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, design/khaki-glass-home]
     paths:
       - 'mobile/**'
       - '.github/workflows/student-apk.yml'
@@ -178,7 +178,7 @@ jobs:
           if-no-files-found: error
 
   publish-apk:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/khaki-glass-home'
     name: Publish installable APK
     needs: build-android
     runs-on: ubuntu-24.04
@@ -194,10 +194,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mv release/app-release.apk release/Rafeeq.apk
-          if gh release view apk-3 --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload apk-3 release/Rafeeq.apk --clobber --repo "$GITHUB_REPOSITORY"
+          tag=apk-3
+          if [[ "$GITHUB_REF_NAME" == "design/khaki-glass-home" ]]; then tag="khaki-${GITHUB_SHA:0:12}"; fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$tag" release/Rafeeq.apk --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create apk-3 release/Rafeeq.apk --title "Rafeeq Android APK" --notes "Latest tested Android build." --repo "$GITHUB_REPOSITORY"
+            gh release create "$tag" --latest=false release/Rafeeq.apk --title "Rafeeq Android APK" --notes "Latest tested Android build." --repo "$GITHUB_REPOSITORY"
           fi
 
   # New releases require a separate, explicit visual review before publication.
