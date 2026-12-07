@@ -2,6 +2,8 @@ name: Build Rafeeq Student APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -103,6 +105,7 @@ jobs:
   publish-apk:
     name: Publish installable APK
     needs: build-android
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
