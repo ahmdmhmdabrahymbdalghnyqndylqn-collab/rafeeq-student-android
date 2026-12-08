@@ -97,7 +97,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
           script: |
-            if [[ "$GITHUB_REF_NAME" == "rafeeq-khaki-1.2.30-review" ]]; then
+            if [ "$GITHUB_REF_NAME" = "rafeeq-khaki-1.2.30-review" ]; then
               curl --fail --location --retry 3 'https://github.com/ahmdmhmdabrahymbdalghnyqndylqn-collab/rafeeq-student-android/releases/download/khaki-2f05daa2d4a7/Rafeeq.apk' -o /tmp/rafeeq-approved.apk
               adb install /tmp/rafeeq-approved.apk
             fi
