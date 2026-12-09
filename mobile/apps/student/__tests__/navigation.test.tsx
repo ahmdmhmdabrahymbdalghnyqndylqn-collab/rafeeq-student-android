@@ -1,10 +1,14 @@
-import {fireEvent,render} from '@testing-library/react-native';
+import {fireEvent,render,waitFor} from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {AppearanceProvider} from '../lib/appearance';
+import {StyleSheet} from 'react-native';
 import {router} from 'expo-router';
 import {palette,pearlGlass} from '../components/AppSurface';
 import HomeScreen from '../app/(tabs)/index';
 import Planner from '../app/(tabs)/planner';
 import {AuthProvider} from '../lib/auth';
 import {LocaleProvider} from '../lib/locale';
+jest.setTimeout(60000);
 jest.mock('expo-router',()=>({router:{navigate:jest.fn()}}));
 jest.mock('../lib/library',()=>({fetchLibraryCatalog:async()=>[{subject:'رياضيات'}]}));
 jest.mock('../lib/study-plan',()=>({loadStudyTasks:async()=>[]}));
@@ -23,4 +27,20 @@ it('opens the dedicated planner from the home schedule',async()=>{
  await fireEvent.press(planner.getByText('＋  إضافة مهمة جديدة'));
  expect(await planner.findByText('رياضيات')).toBeTruthy();
  expect(planner.getByText('إضافة إلى جدولي')).toBeTruthy();
+});
+
+it('keeps all six study actions and the same artwork visible after switching to near-black mode',async()=>{
+ await AsyncStorage.removeItem('rafeeq.appearance');
+ const home=await render(<LocaleProvider><AuthProvider><AppearanceProvider><HomeScreen/></AppearanceProvider></AuthProvider></LocaleProvider>);
+ expect(home.getByTestId('hero-artwork')).toBeTruthy();
+ for(const id of ['teacher','competition','planner','library','schedule','statistics'])expect(home.getByTestId('home-service-'+id)).toBeTruthy();
+ const button=home.getByTestId('home-theme-toggle');
+ await fireEvent.press(button);
+ await waitFor(()=>expect(home.getByTestId('home-theme-toggle').props.accessibilityState.selected).toBe(true));
+ for(const label of ['المعلّم الخاص','المنافسة','مهامي','المكتبة','جدولي','إحصائياتي'])expect(home.getAllByText(label).length).toBeGreaterThan(0);
+ expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBeLessThanOrEqual(158);
+ expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBeGreaterThan(55);
+ await fireEvent.press(home.getByTestId('home-theme-toggle'));
+ await waitFor(()=>expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rafeeq.appearance','light'));
+ await waitFor(()=>expect(home.getByTestId('home-theme-toggle').props.accessibilityState.selected).toBe(false));
 });

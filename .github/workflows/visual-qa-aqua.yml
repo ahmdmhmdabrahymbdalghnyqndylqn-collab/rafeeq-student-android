@@ -1,0 +1,146 @@
+name: Visual QA for Rafeeq Aqua 1.2.18
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [rafeeq-next-staging, design/khaki-glass-home]
+    paths:
+      - '.github/workflows/visual-qa-aqua.yml'
+      - '.github/workflows/student-release-1-2-26.yml'
+      - '.github/workflows/source-ui-preview.yml'
+      - 'mobile/**'
+      - 'qa/scripts/capture-native-aqua.sh'
+
+concurrency:
+  group: rafeeq-visual-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  artwork:
+    name: Render actual packaged artwork
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate and capture actual assets
+        run: |
+          python -m pip install Pillow==11.3.0 CairoSVG==2.8.2
+          python mobile/scripts/generate-aqua-assets.py
+          python mobile/scripts/generate-premium-art.py
+          mkdir -p /tmp/rafeeq-visual-art
+          cp mobile/apps/student/assets/aqua/artwork-check.png /tmp/rafeeq-visual-art/artwork.png
+          cp mobile/apps/student/assets/aqua/launcher.png /tmp/rafeeq-visual-art/launcher.png
+          cp mobile/apps/student/assets/aqua/hero.png /tmp/rafeeq-visual-art/hero.png
+      - name: Save reviewable artwork on isolated evidence branch
+        run: |
+          git config user.name "Rafeeq visual QA"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "rafeeq-qa-art-1.2.18-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p qa/visual
+          cp /tmp/rafeeq-visual-art/*.png qa/visual/
+          git add -f qa/visual
+          git commit -m "Actual generated artwork for visual review"
+          git push origin "HEAD:refs/heads/rafeeq-qa-art-1.2.18-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+
+  native-home:
+    name: Capture home and study screens in both themes (isolated fixture)
+    runs-on: macos-15-intel
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile
+      - name: Generate exact source artwork
+        run: |
+          python -m pip install Pillow==11.3.0 CairoSVG==2.8.2
+          brew list cairo >/dev/null 2>&1 || brew install cairo
+          python scripts/generate-aqua-assets.py
+          DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
+      - run: pnpm --filter @rafeeq/student typecheck
+      - run: pnpm --filter @rafeeq/student lint
+      - run: pnpm --filter @rafeeq/student exec jest --config jest.config.cjs --runInBand
+      - name: Install local-only synthetic student fixture in scratch checkout
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("apps/student/lib/auth.tsx")
+          p.write_text("""import type {ReactNode} from 'react';
+          export function AuthProvider({children}:{children:ReactNode}){return children;}
+          export function useAuth(){return {configured:false,ready:true,profileReady:true,profileComplete:true,session:{user:{id:'visual-qa-only',user_metadata:{display_name:'Ahmed'}}},refreshProfile:async()=>{}};}
+          """)
+          p=Path("apps/student/lib/supabase.ts")
+          p.write_text("export const supabase=null;\nexport const supabaseIsConfigured=false;\n")
+          p=Path("apps/student/lib/study-plan.ts")
+          t=p.read_text()
+          a=t.index("export async function loadStudyTasks()")
+          b=t.index("async function account()",a)
+          p.write_text(t[:a]+"export async function loadStudyTasks():Promise<StudyTask[]>{return [];}\n\n"+t[b:])
+          PY
+      - run: pnpm --filter @rafeeq/student exec expo prebuild --platform android --no-install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-visual-x86_64-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml') }}
+          restore-keys: |
+            gradle-visual-x86_64-${{ runner.os }}-
+      # This offline fixture runs only on the x86_64 emulator. Production retains all ABIs.
+      - name: Build emulator-only visual fixture (x86_64)
+        run: ./gradlew :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=x86_64
+        working-directory: mobile/apps/student/android
+      - name: Retrieve capture script from this workflow revision
+        run: |
+          git fetch origin "${{ github.sha }}" --depth=1
+          mkdir -p ../qa/scripts
+          git show "${{ github.sha }}:qa/scripts/capture-native-aqua.sh" > ../qa/scripts/capture-native-aqua.sh
+      - name: Capture native light and dark screenshots and assert theme toggle
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: bash "${{ github.workspace }}/qa/scripts/capture-native-aqua.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-native-visual-qa
+          path: qa-native/
+          if-no-files-found: warn
+      - name: Save only screenshot evidence (never publish fixture APK)
+        if: always()
+        working-directory: .
+        run: |
+          test -d qa-native || exit 0
+          compgen -G 'qa-native/*.png' >/dev/null || exit 0
+          git restore -- mobile/apps/student/lib/auth.tsx mobile/apps/student/lib/supabase.ts mobile/apps/student/lib/study-plan.ts
+          git config user.name "Rafeeq visual QA"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "rafeeq-qa-native-1.2.18-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p qa/visual
+          cp qa-native/*.png qa/visual/
+          git add -f qa/visual
+          git commit -m "Native UI evidence from offline synthetic student"
+          git push origin "HEAD:refs/heads/rafeeq-qa-native-1.2.18-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"

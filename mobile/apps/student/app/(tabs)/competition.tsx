@@ -1,19 +1,10 @@
+import {Text, TextInput} from '../../components/Typography';
+import {useLocalSearchParams} from 'expo-router';
+import {notifyCompetitionMessage,notifyCompetitionReady} from '../../lib/competition-push';
+import {useAppearance,nightStyles} from '../../lib/appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  Keyboard,
-  type ScrollViewInstance,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { GlassPanel, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import {ActivityIndicator, AppState, Alert, Image, Modal, Keyboard, type ScrollViewInstance, Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import { GlassPanel, Material, pearlGlass, AppSurface, palette } from '../../components/AppSurface';
 import {CompetitorChat} from '../../components/CompetitorChat';
 import { KeyboardFrame } from '../../components/KeyboardFrame';
 import { artwork,TitleBar,JewelButton } from '../../components/Premium';
@@ -38,7 +29,9 @@ type Room = {
 type RoomMessage = { id: string; sender_id: string; content: string; created_at: string };
 type Question = { id: string; ordinal: number; prompt: string; options: string[] };
 type Player = { user_id: string; score: number; display_name?:string; country_code?:string };
-function PlayerCard({player,locale,photo}:{player?:Player;locale:'ar'|'en';photo?:string}){return <View style={styles.playerCard}><Material dark radius={22}/>{photo?<Image source={{uri:photo}} style={styles.playerPhoto}/>:<View style={styles.playerPlaceholder}><Text style={styles.playerInitial}>{player?.display_name?.slice(0,1)||'?'}</Text></View>}<Text numberOfLines={1} style={styles.playerName}>{player?.display_name||(locale==='ar'?'بانتظار طالب':'Waiting for student')}</Text><Text style={styles.playerCountry}>{player?.country_code==='EG'?(locale==='ar'?'🇪🇬 مصر':'🇪🇬 Egypt'):player?.country_code==='JO'?(locale==='ar'?'🇯🇴 الأردن':'🇯🇴 Jordan'):''}</Text></View>}
+function PlayerCard({player,locale,photo}:{player?:Player;locale:'ar'|'en';photo?:string}){
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+return <View style={styles.playerCard}>{photo?<Image source={{uri:photo}} style={styles.playerPhoto}/>:<View style={styles.playerPlaceholder}><Text style={styles.playerInitial}>{player?.display_name?.slice(0,1)||'?'}</Text></View>}<Text numberOfLines={1} style={styles.playerName}>{player?.display_name||(locale==='ar'?'بانتظار طالب':'Waiting for student')}</Text><Text style={styles.playerCountry}>{player?.country_code==='EG'?(locale==='ar'?'🇪🇬 مصر':'🇪🇬 Egypt'):player?.country_code==='JO'?(locale==='ar'?'🇯🇴 الأردن':'🇯🇴 Jordan'):''}</Text></View>}
 
 function roomFrom(value: unknown): Room | null {
   if (!value || typeof value !== 'object') return null;
@@ -76,6 +69,8 @@ function questionsFrom(value: unknown): Question[] {
 }
 
 export default function CompetitionScreen() {
+  const {dark}=useAppearance();
+  const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
   const { direction, locale, t } = useLocale();
   const [state, setState] = useState<'loading' | 'unconfigured' | 'signed-out' | 'ready' | 'error'>(
     'loading',
@@ -93,13 +88,27 @@ export default function CompetitionScreen() {
   const [contactsOpen,setContactsOpen]=useState(false);
   const [section,setSection]=useState<'menu'|'setup'|'available'>('menu');
   const [chatPeer,setChatPeer]=useState<string|undefined>();
+  const [userId, setUserId] = useState('');
+  const {peer,roomId:requestedRoomId}=useLocalSearchParams<{peer?:string;roomId?:string}>();
+  useEffect(()=>{if(typeof peer!=='string'||!/^[0-9a-f-]{36}$/i.test(peer))return;const timer=setTimeout(()=>{setChatPeer(peer);setContactsOpen(true);},0);return()=>clearTimeout(timer);},[peer]);
+  useEffect(()=>{
+    const client=supabase;
+    if(!client||typeof requestedRoomId!=='string'||!/^[0-9a-f-]{36}$/i.test(requestedRoomId)||!userId)return;
+    let active=true;
+    void (async()=>{
+      const {data:member,error:memberError}=await client.from('competition_players').select('room_id').eq('room_id',requestedRoomId).eq('user_id',userId).maybeSingle();
+      if(memberError||!member||!active)return;
+      const {data,error}=await client.from('competition_rooms').select('id,status,max_questions,started_at,finished_at,answer_deadline_at,question_generation_error,unit_label,lesson_label,difficulty').eq('id',requestedRoomId).maybeSingle();
+      if(active&&!error&&data){const next=roomFrom(data);if(next)setRoom(next);}
+    })();
+    return()=>{active=false;};
+  },[requestedRoomId,userId]);
   const [sending,setSending]=useState(false);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [players, setPlayers] = useState<Player[]>([]);
   const [photos,setPhotos]=useState<Record<string,string>>({});
-  const [userId, setUserId] = useState('');
   const [chatInput, setChatInput] = useState('');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
@@ -107,7 +116,7 @@ export default function CompetitionScreen() {
   const generationRequestedForRoom = useRef<string | null>(null);
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const roomId = room?.id;
-  useEffect(()=>{const client=supabase;if(!client||!userId)return;let active=true;const fetchWaiting=async()=>{const {data,error}=await client.rpc('waiting_competitions');if(active){setWaitingError(!!error);if(!error)setWaiting((data??[]) as Waiting[]);}};void fetchWaiting();const timer=setInterval(()=>void fetchWaiting(),5000);return()=>{active=false;clearInterval(timer);};},[userId]);
+  useEffect(()=>{const client=supabase;if(!client||!userId)return;let active=true;const fetchWaiting=async()=>{const {data,error}=await client.rpc('waiting_competitions');if(active){setWaitingError(!!error);if(!error)setWaiting((data??[]) as Waiting[]);}};void fetchWaiting();const timer=setInterval(()=>{if(AppState.currentState==='active')void fetchWaiting();},15000);return()=>{active=false;clearInterval(timer);};},[userId]);
   useEffect(()=>{const client=supabase;if(!client||!roomId||room?.status!=='finished')return;let active=true;void client.rpc('competition_review',{requested_room_id:roomId}).then(({data,error})=>{if(active&&!error)setReview((data??[]) as Review[]);});return()=>{active=false;};},[roomId,room?.status]);
 
   const load = useCallback(async () => {
@@ -165,9 +174,9 @@ export default function CompetitionScreen() {
     const client = supabase;
     if (!client || !roomId) return;
     let active = true;
-    let fetching=false;
+    let fetching=false,queued=false;
     const fetchRoom = async () => {
-      if(fetching)return;fetching=true;
+      if(!active)return;if(fetching){queued=true;return;}fetching=true;
       try {
       const [
         { data: nextRoom },
@@ -187,7 +196,7 @@ export default function CompetitionScreen() {
           .from('competition_messages')
           .select('id, sender_id, content, created_at')
           .eq('room_id', roomId)
-          .order('created_at'),
+          .order('created_at',{ascending:false}).limit(100),
         client
           .from('competition_questions')
           .select('id, ordinal, prompt, options')
@@ -220,10 +229,18 @@ export default function CompetitionScreen() {
             ),
           );
       }
-      } finally {fetching=false;}
+      } finally {fetching=false;if(queued&&active){queued=false;void fetchRoom();}}
     };
     void fetchRoom();
-    const poll = setInterval(() => void fetchRoom(), 2000);
+    // Realtime is the primary signal; keep a slower reconciliation fallback.
+    let realtimeReady = false;
+    let lastPoll = Date.now();
+    const poll = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      const interval = realtimeReady ? 15000 : 4000;
+      if (Date.now() - lastPoll >= interval) { lastPoll = Date.now(); void fetchRoom(); }
+    }, 1000);
+    const resume = AppState.addEventListener('change', state => { if (state === 'active') void fetchRoom(); });
     const channel = client
       .channel(`competition:${roomId}`)
       .on(
@@ -278,10 +295,11 @@ export default function CompetitionScreen() {
         },
         () => void fetchRoom(),
       )
-      .subscribe((status) => { if (status === 'SUBSCRIBED') void fetchRoom(); });
+      .subscribe((status) => { realtimeReady = status === 'SUBSCRIBED'; if (realtimeReady) void fetchRoom(); });
     return () => {
       active = false;
       clearInterval(poll);
+      resume.remove();
       void client.removeChannel(channel);
     };
   }, [roomId]);
@@ -338,6 +356,7 @@ export default function CompetitionScreen() {
           (locale === 'ar' ? 'تعذر بدء المنافسة.' : 'We could not start the competition.'),
       );
     else {
+      void notifyCompetitionReady(data as string);
       generationRequestedForRoom.current = null;
       setQuestions([]);
       setReview([]);setAnswers({});setPlayers([]);setMessages([]);setPhotos({});
@@ -366,6 +385,7 @@ export default function CompetitionScreen() {
   const sendChat=useCallback(async()=>{
     const content=chatInput.trim();const client=supabase;if(!client||!room||!content||sending||!['active','finished'].includes(room.status)||!userId)return;
     setSending(true);setFeedback('');try{const {data,error}=await client.from('competition_messages').insert({room_id:room.id,sender_id:userId,content}).select('id,sender_id,content,created_at').single();if(error||!data)throw error??Error('No saved message');
+    void notifyCompetitionMessage(data.id);
     setMessages(current=>current.some(m=>m.id===data.id)?current:[...current,data as RoomMessage].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)));setChatInput(current=>current.trim()===content?'':current);
     }catch{setFeedback(locale==='ar'?'تعذر إرسال الرسالة. حاول مرة أخرى.':'Message could not be sent. Try again.');}finally{setSending(false);}
   },[chatInput,room,sending,userId,locale]);
@@ -458,8 +478,8 @@ export default function CompetitionScreen() {
     <AppSurface tabbed>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <TitleBar title={room?t('competition'):section==='setup'?(locale==='ar'?'إعداد المنافسة':'Competition setup'):section==='available'?(locale==='ar'?'المتنافسون المتاحون':'Available competitors'):t('competition')} icon={artwork.competition} onBack={!room&&section!=='menu'?()=>setSection('menu'):undefined}/>
-        {!room&&section==='menu'&&<><View style={styles.landing}><Image source={artwork.competition} style={{width:145,height:112,resizeMode:'contain'}}/><Text style={{fontSize:22,fontWeight:'900',color:palette.ink}}>{locale==='ar'?'نافس وتعلّم':'Compete and learn'}</Text><Text style={{color:palette.muted,textAlign:'center'}}>{locale==='ar'?'تحدَّ نفسك وتنافس مع طلاب من مختلف الدول':'Challenge yourself with students from different countries'}</Text><JewelButton label={locale==='ar'?'＋  بدء منافسة جديدة':'＋ New competition'} onPress={()=>setSection('setup')} style={{alignSelf:'stretch'}}/></View>{[{label:locale==='ar'?'المتنافسون المتاحون':'Available competitors',detail:String(waiting.length),action:()=>setSection('available')},{label:locale==='ar'?'سجل المنافسات':'Competition history',detail:'',action:()=>setHistoryOpen(true)},{label:locale==='ar'?'محادثات المنافسين':'Competitor chats',detail:'',action:()=>{setChatPeer(undefined);setContactsOpen(true);}},{label:locale==='ar'?'قواعد المنافسة':'Competition rules',detail:'',action:()=>Alert.alert(locale==='ar'?'قواعد المنافسة':'Competition rules',locale==='ar'?'اختر نفس إعدادات المنافس. لا تظهر الإجابات الصحيحة حتى انتهاء الجولة.':'Match the opponent settings. Correct answers are revealed after the round.')}].map(item=><Pressable key={item.label} onPress={item.action} style={styles.menuRow}><Text style={styles.waitingName}>{item.label}</Text><Text style={styles.chatEmpty}>{item.detail}  ‹</Text></Pressable>)}</>}
-        {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material dark radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
+        {!room&&section==='menu'&&<><View style={styles.landing}><Image source={artwork.competition} style={{width:145,height:112,resizeMode:'contain'}}/><Text style={{fontSize:22,fontWeight:'900',color:dark?'#F7F7F7':palette.ink}}>{locale==='ar'?'نافس وتعلّم':'Compete and learn'}</Text><Text style={{color:dark?'#C5C5C5':palette.muted,textAlign:'center'}}>{locale==='ar'?'تحدَّ نفسك وتنافس مع طلاب من مختلف الدول':'Challenge yourself with students from different countries'}</Text><CompetitionPoints userId={userId} refreshKey={String(historyOpen)} locale={locale}/><JewelButton label={locale==='ar'?'＋  بدء منافسة جديدة':'＋ New competition'} onPress={()=>setSection('setup')} style={{alignSelf:'stretch'}}/></View>{[{label:locale==='ar'?'المتنافسون المتاحون':'Available competitors',detail:String(waiting.length),action:()=>setSection('available')},{label:locale==='ar'?'سجل المنافسات':'Competition history',detail:'',action:()=>setHistoryOpen(true)},{label:locale==='ar'?'محادثات المنافسين':'Competitor chats',detail:'',action:()=>{setChatPeer(undefined);setContactsOpen(true);}},{label:locale==='ar'?'قواعد المنافسة':'Competition rules',detail:'',action:()=>Alert.alert(locale==='ar'?'قواعد المنافسة':'Competition rules',locale==='ar'?'اختر نفس إعدادات المنافس. لا تظهر الإجابات الصحيحة حتى انتهاء الجولة.':'Match the opponent settings. Correct answers are revealed after the round.')}].map(item=><Pressable key={item.label} onPress={item.action} style={styles.menuRow}><Text style={styles.waitingName}>{item.label}</Text><Text style={styles.chatEmpty}>{item.detail}  ‹</Text></Pressable>)}</>}
+        {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material gold radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
         {!room ? (section==='setup'&&<MatchSetup
             direction={direction}
             locale={locale}
@@ -511,9 +531,22 @@ export default function CompetitionScreen() {
   );
 }
 
+type Points={points:number;wins:number;losses:number;draws:number};
+function CompetitionPoints({userId,refreshKey,locale}:{userId:string;refreshKey:string;locale:'ar'|'en'}){
+ const {dark}=useAppearance();const [summary,setSummary]=useState<Points|null>(null);const [failed,setFailed]=useState(false);
+ const load=useCallback(async()=>{if(!supabase||!userId)return;const {data,error}=await supabase.rpc('rafeeq_my_competition_points');if(error){setFailed(true);return;}const row=Array.isArray(data)?data[0]:data;if(!row){setFailed(true);return;}setSummary({points:Number(row.points),wins:Number(row.wins),losses:Number(row.losses),draws:Number(row.draws)});setFailed(false);},[userId]);
+ useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load,refreshKey]);
+ const ar=locale==='ar',ink=dark?'#F7F7F7':palette.ink,muted=dark?'#C5C5C5':palette.muted;
+ return <GlassPanel style={{padding:14,borderRadius:18,gap:10,alignSelf:'stretch'}}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Image source={artwork.trophy} style={{width:56,height:56,resizeMode:'contain'}}/><View style={{flex:1}}><Text style={{color:muted,fontSize:13,fontWeight:'700'}}>{ar?'نقاطي الحالية':'My competition points'}</Text><Text style={{color:ink,fontSize:28,fontWeight:'900'}}>{summary?summary.points:'—'} {ar?'نقطة':'pts'}</Text></View></View>{failed?<Pressable onPress={()=>void load()}><Text style={{color:dark?'#D4D5C8':palette.blue}}>{ar?'تعذر تحميل النقاط · إعادة المحاولة':'Could not load points · Retry'}</Text></Pressable>:null}<View style={{flexDirection:'row',gap:8}}>{([{label:ar?'فوز':'Wins',value:summary?.wins,color:dark?'#79E8AA':'#17603D'},{label:ar?'خسارة':'Losses',value:summary?.losses,color:dark?'#FF9696':'#B74A4A'},{label:ar?'تعادل':'Draws',value:summary?.draws,color:muted}]).map(x=><View key={x.label} style={{flex:1,borderWidth:1,borderColor:dark?'#4B4B4B':palette.border,borderRadius:12,padding:9,alignItems:'center'}}><Text style={{color:x.color,fontSize:21,fontWeight:'900'}}>{x.value??'—'}</Text><Text style={{color:ink,fontSize:12}}>{x.label}</Text></View>)}</View><Text style={{color:muted,fontSize:11,textAlign:'center'}}>{ar?'25 نقطة لكل فوز في منافسة منتهية':'25 points per completed win'}</Text></GlassPanel>;
+}
+
 function NumberPicker({label,value,onChange,locale,disabled=false,all=false}:{label:string;value:string;onChange:(v:string)=>void;locale:'ar'|'en';disabled?:boolean;all?:boolean}){
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
+ const pickerGlass=dark?{...pearlGlass,backgroundColor:'#272727',borderColor:'#484848',borderTopColor:'#484848',borderBottomColor:'#484848'}:pearlGlass;
+ const pickerInk=dark?'#F7F7F7':palette.ink;
  const [open,setOpen]=useState(false);const ar=locale==='ar';const choices=[...Array.from({length:12},(_,i)=>String(i+1)),...(all?['*']:[])];const name=(v:string)=>v==='*'?(ar?'جميع دروس الوحدة':'All lessons in unit'):label+' '+v;
- return <View style={{gap:6}}><Text style={styles.label}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={()=>{Keyboard.dismiss();setOpen(true);}} style={[pearlGlass,{padding:13,borderRadius:14,flexDirection:'row',justifyContent:'space-between'},disabled&&styles.disabled]}><Text style={{color:palette.ink,fontWeight:'700'}}>{value?name(value):(ar?'اختر '+label:'Choose '+label)}</Text><Text style={{color:palette.gold}}>⌄</Text></Pressable><Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}><AppSurface><View style={{flex:1,padding:14,gap:10}}><TitleBar title={label} onBack={()=>setOpen(false)}/><ScrollView contentContainerStyle={{gap:8,paddingBottom:24}}>{choices.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:value===v}} style={[pearlGlass,{padding:15,borderRadius:14},value===v&&{borderColor:palette.gold,backgroundColor:'#FFF1CB'}]} onPress={()=>{onChange(v);setOpen(false);}}><Text style={{fontSize:16,fontWeight:'700',color:palette.ink}}>{value===v?'✓  ':''}{name(v)}</Text></Pressable>)}</ScrollView></View></AppSurface></Modal></View>;
+ return <View style={{gap:6}}><Text style={styles.label}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={()=>{Keyboard.dismiss();setOpen(true);}} style={[pickerGlass,{padding:13,borderRadius:14,flexDirection:'row',justifyContent:'space-between'},disabled&&styles.disabled]}><Text style={{color:pickerInk,fontWeight:'700'}}>{value?name(value):(ar?'اختر '+label:'Choose '+label)}</Text><Text style={{color:dark?'#D4D5C8':palette.gold}}>⌄</Text></Pressable><Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}><AppSurface><View style={{flex:1,padding:14,gap:10}}><TitleBar title={label} onBack={()=>setOpen(false)}/><ScrollView contentContainerStyle={{gap:8,paddingBottom:24}}>{choices.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:value===v}} style={[pickerGlass,{padding:15,borderRadius:14},value===v&&{borderColor:palette.gold,backgroundColor:dark?'#39352D':'#F1F2EC'}]} onPress={()=>{onChange(v);setOpen(false);}}><Text style={{fontSize:16,fontWeight:'700',color:pickerInk}}>{value===v?'✓  ':''}{name(v)}</Text></Pressable>)}</ScrollView></View></AppSurface></Modal></View>;
 }
 
 function MatchSetup({
@@ -549,6 +582,8 @@ function MatchSetup({
   subjects: Subject[];
   onStart: () => void;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   return (
     <>
@@ -679,6 +714,8 @@ function CompetitionRoom({
   submittingQuestion: string;
   userId: string;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const canChat = room.status === 'active' || room.status === 'finished';
   const [chatOpen,setChatOpen]=useState(false);
@@ -708,7 +745,7 @@ function CompetitionRoom({
   const opponent = players.find((player) => player.user_id !== userId);
   return (
     <View style={styles.room}>
-      <View style={styles.duel}><Image source={artwork.duel} style={[StyleSheet.absoluteFill,{width:'100%',height:'100%',borderRadius:20}]} resizeMode="stretch" accessible={false}/><PlayerCard player={ownPlayer} locale={locale} photo={ownPlayer&&photos[ownPlayer.user_id]}/><Text style={styles.versus}>VS</Text><PlayerCard player={opponent} locale={locale} photo={opponent&&photos[opponent.user_id]}/></View>
+      <View style={styles.duel}><PlayerCard player={ownPlayer} locale={locale} photo={ownPlayer&&photos[ownPlayer.user_id]}/><Text style={styles.versus}>VS</Text><PlayerCard player={opponent} locale={locale} photo={opponent&&photos[opponent.user_id]}/></View>
       <GlassPanel style={styles.roomStatus}>
         {room.status !== 'finished' && room.status !== 'cancelled' ? (
           <ActivityIndicator color={palette.blue} />
@@ -746,7 +783,7 @@ function CompetitionRoom({
           <Score label={locale === 'ar' ? 'المنافس' : 'Opponent'} value={opponent?.score ?? 0} />
         </GlassPanel>
       ) : null}
-      {questions.length>0&&room.status==='active'&&<GlassPanel style={{padding:12,borderRadius:15,gap:8}}><Text style={{color:palette.ink,fontWeight:'800',textAlign}}>{locale==='ar'?'الإجابات المحفوظة':'Saved answers'} {Object.keys(answers).length} / {room.max_questions}</Text><View style={{height:8,backgroundColor:'#EEEEEE',borderRadius:5,overflow:'hidden'}}><View style={{height:8,width:Math.min(100,Object.keys(answers).length/Math.max(1,room.max_questions)*100)+'%',borderRadius:5,backgroundColor:'#F6C447'}}><Material gold radius={5}/></View></View></GlassPanel>}
+      {questions.length>0&&room.status==='active'&&<GlassPanel style={{padding:12,borderRadius:15,gap:8}}><Text style={{color:palette.ink,fontWeight:'800',textAlign}}>{locale==='ar'?'الإجابات المحفوظة':'Saved answers'} {Object.keys(answers).length} / {room.max_questions}</Text><View style={{height:8,backgroundColor:'#EEEEEE',borderRadius:5,overflow:'hidden'}}><View style={{height:8,width:Math.min(100,Object.keys(answers).length/Math.max(1,room.max_questions)*100)+'%',borderRadius:5,backgroundColor:'#D4D5C8'}}><Material gold radius={5}/></View></View></GlassPanel>}
       {questions.length ? (
         <View style={styles.questionList}>
           {questions.map((question) => (
@@ -766,12 +803,14 @@ function CompetitionRoom({
       ) : null}
 
       <JewelButton label={(locale==='ar'?'محادثة المنافسة':'Competition chat')+' · '+messages.length} disabled={!canChat} onPress={()=>{if(opponent)onOpenChat(opponent.user_id);else setChatOpen(true);}}/>
-      <Modal visible={chatOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{Keyboard.dismiss();setChatOpen(false);}}><AppSurface><KeyboardFrame><View style={styles.chatPage}><TitleBar title={locale==='ar'?'محادثة المنافسة':'Competition chat'} onBack={()=>{Keyboard.dismiss();setChatOpen(false);}}/><GlassPanel style={styles.chatIdentity}><Text style={styles.chatTitle}>{opponent?.display_name||(locale==='ar'?'المنافس':'Opponent')}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'محادثة خاصة بالمنافسة':'Private competition conversation'}</Text></GlassPanel><ScrollView ref={chatScroll} style={{flex:1,minHeight:0}} contentContainerStyle={styles.chatThread} keyboardShouldPersistTaps="handled" onContentSizeChange={()=>chatScroll.current?.scrollToEnd({animated:false})}>{messages.length?messages.map(message=>{const mine=message.sender_id===userId;const player=players.find(p=>p.user_id===message.sender_id);return <View key={message.id} testID={mine?'my-chat-message':'opponent-chat-message'} style={[styles.chatBubble,mine?styles.mine:styles.theirs]}><Text style={[styles.chatName,mine&&{color:'#E3E5E9'}]}>{mine?(locale==='ar'?'أنت':'You'):(player?.display_name||(locale==='ar'?'المنافس':'Opponent'))}</Text><Text style={[styles.chatContent,{textAlign},mine&&{color:'white'}]}>{message.content}</Text><Text style={[styles.chatTime,mine&&{color:'#E3E5E9'}]}>{new Date(message.created_at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})}</Text></View>}):<Text style={styles.chatEmpty}>{locale==='ar'?'ابدأ المحادثة برسالة.':'Start with a message.'}</Text>}</ScrollView>{sendError?<Text accessibilityRole="alert" style={styles.feedback}>{sendError}</Text>:null}<GlassPanel style={styles.chatComposer}><TextInput editable={canChat&&!sending} value={input} onChangeText={setInput} placeholder={locale==='ar'?'اكتب رسالة...':'Write a message...'} placeholderTextColor={palette.muted} style={[styles.input,{textAlign,maxHeight:90}]} multiline maxLength={500}/><Pressable accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرسال':'Send'} disabled={!canChat||!input.trim()||sending} onPress={onSend} style={[styles.send,(!canChat||!input.trim()||sending)&&styles.disabled]}>{sending?<ActivityIndicator color="white"/>:<Text style={styles.sendText}>➜</Text>}</Pressable></GlassPanel></View></KeyboardFrame></AppSurface></Modal>
+      <Modal visible={chatOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{Keyboard.dismiss();setChatOpen(false);}}><AppSurface><KeyboardFrame><View style={styles.chatPage}><TitleBar title={locale==='ar'?'محادثة المنافسة':'Competition chat'} onBack={()=>{Keyboard.dismiss();setChatOpen(false);}}/><GlassPanel style={styles.chatIdentity}><Image source={artwork.headerCap} accessible={false} resizeMode="contain" style={{width:48,height:36,alignSelf:"center"}}/><Text style={styles.chatTitle}>{opponent?.display_name||(locale==='ar'?'المنافس':'Opponent')}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'محادثة خاصة بالمنافسة':'Private competition conversation'}</Text></GlassPanel><ScrollView ref={chatScroll} style={{flex:1,minHeight:0}} contentContainerStyle={styles.chatThread} keyboardShouldPersistTaps="handled" onContentSizeChange={()=>chatScroll.current?.scrollToEnd({animated:false})}>{messages.length?messages.map(message=>{const mine=message.sender_id===userId;const player=players.find(p=>p.user_id===message.sender_id);return <View key={message.id} testID={mine?'my-chat-message':'opponent-chat-message'} style={[styles.chatBubble,mine?styles.mine:styles.theirs,dark&&!mine&&{backgroundColor:'#55482D',borderColor:'#9B8250'}]}><Text style={[styles.chatName,mine&&{color:dark?'#EDEEE5':'#595C49'}]}>{mine?(locale==='ar'?'أنت':'You'):(player?.display_name||(locale==='ar'?'المنافس':'Opponent'))}</Text><Text style={[styles.chatContent,{textAlign},mine&&{color:dark?'#F9F9F5':'#393D30'}]}>{message.content}</Text><Text style={[styles.chatTime,mine&&{color:dark?'#EDEEE5':'#595C49'}]}>{new Date(message.created_at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})}</Text></View>}):<Text style={styles.chatEmpty}>{locale==='ar'?'ابدأ المحادثة برسالة.':'Start with a message.'}</Text>}</ScrollView>{sendError?<Text accessibilityRole="alert" style={styles.feedback}>{sendError}</Text>:null}<GlassPanel style={styles.chatComposer}><TextInput editable={canChat&&!sending} value={input} onChangeText={setInput} placeholder={locale==='ar'?'اكتب رسالة...':'Write a message...'} placeholderTextColor={palette.muted} style={[styles.input,{textAlign,maxHeight:90}]} multiline maxLength={500}/><Pressable accessibilityRole="button" accessibilityLabel={locale==='ar'?'إرسال':'Send'} disabled={!canChat||!input.trim()||sending} onPress={onSend} style={[styles.send,(!canChat||!input.trim()||sending)&&styles.disabled]}>{sending?<ActivityIndicator color="white"/>:<Text style={styles.sendText}>➜</Text>}</Pressable></GlassPanel></View></KeyboardFrame></AppSurface></Modal>
     </View>
   );
 }
 type HistoryRow={id:string;status:string;date:string;max:number;score:number;otherScore:number|null;opponent:string;subject:string};
 function CompetitionHistory({visible,close,userId,locale}:{visible:boolean;close:()=>void;userId:string;locale:'ar'|'en'}){
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
  const [rows,setRows]=useState<HistoryRow[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [page,setPage]=useState(0);const [more,setMore]=useState(false);
  const load=useCallback(async()=>{const client=supabase;if(!client||!userId)return;setBusy(true);setError('');try{
  const {data,error:failure}=await client.rpc('my_competition_history',{page_size:20,page_offset:page*20});
@@ -780,7 +819,7 @@ function CompetitionHistory({visible,close,userId,locale}:{visible:boolean;close
  setRows(result);setMore(result.length===20);
  }catch{setError(locale==='ar'?'تعذر تحميل سجل المنافسات.':'Could not load competition history.');}finally{setBusy(false);}},[userId,locale,page]);
  useEffect(()=>{if(!visible)return;const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[visible,load]);
- return <Modal visible={visible} animationType="slide" onRequestClose={close}><AppSurface><ScrollView contentContainerStyle={styles.page}><TitleBar title={locale==='ar'?'سجل المنافسات':'Competition history'} onBack={close} icon={artwork.competition}/>{busy?<ActivityIndicator color={palette.blue}/>:error?<GlassPanel style={styles.historyCard}><Text style={styles.feedback}>{error}</Text><JewelButton label={locale==='ar'?'إعادة المحاولة':'Retry'} onPress={()=>void load()}/></GlassPanel>:!rows.length?<GlassPanel style={styles.historyCard}><Text style={styles.chatEmpty}>{locale==='ar'?'لا توجد منافسات مسجلة بعد.':'No saved competitions yet.'}</Text></GlassPanel>:rows.map(row=>{const result=row.status==='active'?(locale==='ar'?'جارية':'Active'):row.status==='cancelled'?(locale==='ar'?'ملغاة':'Cancelled'):row.otherScore===null?(locale==='ar'?'منتهية':'Finished'):row.score>row.otherScore?(locale==='ar'?'فوز':'Win'):row.score<row.otherScore?(locale==='ar'?'خسارة':'Loss'):(locale==='ar'?'تعادل':'Draw');return <GlassPanel key={row.id} style={styles.historyCard}><View style={styles.historyTop}><Text style={styles.chatTitle}>{row.subject}</Text><Text style={styles.historyResult}>{result}</Text></View><Text style={styles.chatEmpty}>{new Date(row.date).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric'})} · {row.opponent}</Text><Text style={styles.historyScore}>{row.score} — {row.otherScore??'—'}</Text><Text style={styles.chatEmpty}>{locale==='ar'?'نقاطك مقابل نقاط المنافس':'Your points vs opponent'} · {row.max} {locale==='ar'?'سؤال':'questions'}</Text></GlassPanel>})}<View style={{flexDirection:'row',gap:10}}>{page>0&&<JewelButton label={locale==='ar'?'السابق':'Previous'} onPress={()=>setPage(p=>p-1)}/>}{more&&<JewelButton label={locale==='ar'?'التالي':'Next'} onPress={()=>setPage(p=>p+1)}/>}</View></ScrollView></AppSurface></Modal>;
+ return <Modal visible={visible} animationType="slide" onRequestClose={close}><AppSurface><ScrollView contentContainerStyle={styles.page}><TitleBar title={locale==='ar'?'سجل المنافسات':'Competition history'} onBack={close} icon={artwork.competition}/>{busy?<ActivityIndicator color={palette.blue}/>:error?<GlassPanel style={styles.historyCard}><Text style={styles.feedback}>{error}</Text><JewelButton label={locale==='ar'?'إعادة المحاولة':'Retry'} onPress={()=>void load()}/></GlassPanel>:!rows.length?<GlassPanel style={styles.historyCard}><Text style={styles.chatEmpty}>{locale==='ar'?'لا توجد منافسات مسجلة بعد.':'No saved competitions yet.'}</Text></GlassPanel>:rows.map(row=>{const result=row.status==='active'?(locale==='ar'?'جارية':'Active'):row.status==='cancelled'?(locale==='ar'?'ملغاة':'Cancelled'):row.otherScore===null?(locale==='ar'?'منتهية':'Finished'):row.score>row.otherScore?(locale==='ar'?'فوز':'Win'):row.score<row.otherScore?(locale==='ar'?'خسارة':'Loss'):(locale==='ar'?'تعادل':'Draw');return <GlassPanel key={row.id} style={styles.historyCard}><View style={styles.historyTop}><Text style={styles.chatTitle}>{row.subject}</Text><Text style={[styles.historyResult,{color:row.status==='finished'&&row.otherScore!==null?(row.score>row.otherScore?(dark?'#79E8AA':'#17603D'):row.score<row.otherScore?(dark?'#FF9696':'#B74A4A'):(dark?'#C5C5C5':palette.muted)):(dark?'#C5C5C5':palette.muted)}]}>{result}</Text></View><Text style={styles.chatEmpty}>{new Date(row.date).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric'})} · {row.opponent}</Text><View style={{flexDirection:'row',gap:10}}><GlassPanel style={{flex:1,padding:10,borderRadius:12}}><Text style={styles.chatEmpty}>{locale==='ar'?'أنت':'You'}</Text><Text style={styles.historyScore}>{row.score}</Text></GlassPanel><GlassPanel style={{flex:1,padding:10,borderRadius:12}}><Text style={styles.chatEmpty}>{row.opponent}</Text><Text style={styles.historyScore}>{row.otherScore??'—'}</Text></GlassPanel></View><Text style={styles.chatEmpty}>{row.max} {locale==='ar'?'سؤال':'questions'}{row.status==='finished'&&row.otherScore!==null?' · '+(row.score>row.otherScore?'+25':'+0')+' '+(locale==='ar'?'نقطة':'pts'):''}</Text></GlassPanel>})}<View style={{flexDirection:'row',gap:10}}>{page>0&&<JewelButton label={locale==='ar'?'السابق':'Previous'} onPress={()=>setPage(p=>p-1)}/>}{more&&<JewelButton label={locale==='ar'?'التالي':'Next'} onPress={()=>setPage(p=>p+1)}/>}</View></ScrollView></AppSurface></Modal>;
 }
 
 export function QuestionCard({
@@ -802,6 +841,8 @@ export function QuestionCard({
   question: Question;
   submitting: boolean;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const [draft,setDraft]=useState<number|undefined>();
   const selected=answer===undefined?draft:answer;
@@ -822,12 +863,13 @@ export function QuestionCard({
             }}
             disabled={disabled || answer !== undefined}
             onPress={() => setDraft(index)}
-            style={[styles.option, selected === index && styles.optionSelected,correctOption!==undefined&&(index===correctOption?styles.reviewCorrect:selected===index?styles.reviewWrong:null)]}
+            style={[styles.option, selected === index && styles.optionSelected,selected === index && correctOption===undefined && {backgroundColor:dark?'#9C773A':'#F5D88D',borderColor:dark?'#D8BA74':'#C39842'},correctOption!==undefined&&(index===correctOption?styles.reviewCorrect:selected===index?styles.reviewWrong:null)]}
           >
-            {correctOption===undefined&&<Material gold={selected===index} radius={12}/>}<Text
+            {correctOption===undefined&&selected!==index&&<Material gold={false} radius={12}/>}<Text
               style={[
                 styles.optionText,
                 selected === index && correctOption===undefined && styles.optionTextSelected,
+                selected === index && correctOption===undefined && {color:dark?'#FFFFFF':'#33240C'},
                 { textAlign },
               ]}
             >
@@ -848,6 +890,8 @@ export function QuestionCard({
   );
 }
 function Score({ label, value }: { label: string; value: number }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   return (
     <View style={styles.score}>
       <Text style={styles.scoreValue}>{value}</Text>
@@ -864,22 +908,20 @@ function StatusSurface({
   retry?: () => void;
   title: string;
 }) {
-  const { direction, locale } = useLocale();
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
+  const { locale } = useLocale();
   return (
     <AppSurface tabbed>
-      <View style={styles.center}>
-        <Text style={[styles.title, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
-          {title}
-        </Text>
-        <Text style={[styles.statusBody, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
-          {body}
-        </Text>
-        {retry ? (
-          <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-            <Text style={styles.retryText}>{locale === 'ar' ? 'إعادة المحاولة' : 'Try again'}</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <ScrollView contentContainerStyle={[styles.page,{flexGrow:1}]}>
+        <TitleBar title={title} icon={artwork.competition}/>
+        <GlassPanel style={[styles.landing,{padding:22,marginTop:12}]}>
+          <Image source={artwork.competition} style={{width:145,height:112,resizeMode:'contain'}} accessible={false}/>
+          <Text style={[styles.title,{fontSize:22,textAlign:'center'}]}>{title}</Text>
+          <Text style={[styles.statusBody,{textAlign:'center'}]}>{body}</Text>
+          {retry?<JewelButton label={locale==='ar'?'إعادة المحاولة':'Try again'} onPress={retry} style={{alignSelf:'stretch'}}/>:null}
+        </GlassPanel>
+      </ScrollView>
     </AppSurface>
   );
 }
@@ -892,6 +934,8 @@ function Choice({
   label: string;
   onPress: () => void;
 }) {
+ const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -904,15 +948,15 @@ function Choice({
   );
 }
 
-const styles = StyleSheet.create({
+const baseAppearanceStyles = StyleSheet.create({
  landing:{...pearlGlass,padding:20,borderRadius:20,alignItems:'center',gap:12},menuRow:{...pearlGlass,borderRadius:15,padding:16,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  waitingCard:{padding:12,borderRadius:13,backgroundColor:'#FFFFFF',borderColor:'#D6D7DB',borderWidth:1,gap:5},waitingName:{color:'#20242A',fontWeight:'800',fontSize:14},reviewCorrect:{backgroundColor:'#D9F4E1',borderColor:'#39965A'},reviewWrong:{backgroundColor:'#FADDDD',borderColor:'#B74A4A'},
- chatPage:{flex:1,minHeight:0,padding:10,gap:8},chatIdentity:{padding:12,borderRadius:16,gap:3},chatThread:{padding:5,gap:9,direction:'ltr'},chatBubble:{maxWidth:'84%',borderRadius:17,padding:11,gap:4,direction:'ltr'},mine:{alignSelf:'flex-start',backgroundColor:'#1B232E',borderBottomLeftRadius:4},theirs:{alignSelf:'flex-end',backgroundColor:'#F5F5F7',borderWidth:1,borderColor:'#C9CDD4',borderBottomRightRadius:4},chatName:{fontSize:11,fontWeight:'800',color:palette.blue},chatContent:{color:palette.ink,fontSize:15,lineHeight:22},chatTime:{fontSize:10,color:palette.muted,textAlign:'right'},chatComposer:{borderRadius:20,padding:7,flexDirection:'row',alignItems:'flex-end',gap:7,flexShrink:0},historyCard:{padding:15,borderRadius:18,gap:8},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},historyResult:{fontSize:13,fontWeight:'900',color:'#17603D'},historyScore:{fontSize:25,fontWeight:'900',color:palette.navy,textAlign:'center'},
+ chatPage:{flex:1,minHeight:0,padding:10,gap:8},chatIdentity:{padding:12,borderRadius:16,gap:3},chatThread:{padding:5,gap:9,direction:'ltr'},chatBubble:{maxWidth:'84%',borderRadius:17,padding:11,gap:4,direction:'ltr'},mine:{alignSelf:'flex-start',backgroundColor:'#DEDFCF',borderBottomLeftRadius:4},theirs:{alignSelf:'flex-end',backgroundColor:'#F5E5BD',borderWidth:1,borderColor:'#CBB47D',borderBottomRightRadius:4},chatName:{fontSize:11,fontWeight:'800',color:palette.blue},chatContent:{color:palette.ink,fontSize:15,lineHeight:22},chatTime:{fontSize:10,color:palette.muted,textAlign:'right'},chatComposer:{borderRadius:20,padding:7,flexDirection:'row',alignItems:'flex-end',gap:7,flexShrink:0},historyCard:{padding:15,borderRadius:18,gap:8},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},historyResult:{fontSize:13,fontWeight:'900',color:'#17603D'},historyScore:{fontSize:25,fontWeight:'900',color:palette.navy,textAlign:'center'},
   page: { padding: 14, gap: 12, paddingBottom: 36 },
-  duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr',padding:9,borderRadius:20,backgroundColor:'#141414',overflow:'hidden'},playerCard:{flex:1,alignItems:'center',padding:10,gap:5,borderRadius:22,...sapphire},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.white,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.champagne,fontSize:12},versus:{color:'#FFD563',fontSize:30,fontWeight:'900',textShadowColor:'#D49A25',textShadowRadius:9},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...sapphire,borderRadius:14,alignItems:'center',padding:12},
+  duel:{flexDirection:'row',alignItems:'center',gap:8,direction:'ltr',padding:9,borderRadius:20,backgroundColor:'#E4E5D9',overflow:'hidden'},playerCard:{flex:1,alignItems:'center',padding:10,gap:5,borderRadius:22,...pearlGlass},playerPhoto:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne},playerPlaceholder:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:palette.champagne,backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},playerInitial:{fontSize:30,fontWeight:'900',color:palette.white},playerName:{color:palette.ink,fontWeight:'900',maxWidth:'100%'},playerCountry:{color:palette.muted,fontSize:12},versus:{color:'#676A53',fontSize:30,fontWeight:'900',textShadowColor:'#737769',textShadowRadius:0},answerActions:{flexDirection:'row',gap:9},clearAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},clearText:{color:palette.ink,fontWeight:'700'},confirmAnswer:{flex:1,...pearlGlass,borderRadius:14,alignItems:'center',padding:12},
   center: { flex: 1, padding: 28, gap: 13, alignItems: 'center', justifyContent: 'center' },
-  heading: { flexDirection:'row',justifyContent:'space-between',alignItems:'center',...sapphire,borderRadius:22,padding:15 },
-  eyebrow: { color: '#E6E7EB', fontSize: 13 },
+  heading: { flexDirection:'row',justifyContent:'space-between',alignItems:'center',...pearlGlass,borderRadius:22,padding:15 },
+  eyebrow: { color: '#DADCD3', fontSize: 13 },
   title: { color: palette.navy, fontSize: 27, fontWeight: '800' },
   live: {
     flexDirection: 'row',
@@ -923,8 +967,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     ...pearlGlass,
   },
-  liveDot: { color: '#BA8732', fontSize: 10 },
-  liveText: { color: '#7A5117', fontWeight: '800', fontSize: 12 },
+  liveDot: { color: '#515749', fontSize: 10 },
+  liveText: { color: '#515749', fontWeight: '800', fontSize: 12 },
   intro: {
     color: palette.ink,
     lineHeight: 22,
@@ -943,17 +987,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  choiceActive: { backgroundColor:'#FFE397', borderColor:'#D5A13A' },
+  choiceActive: { backgroundColor:'#F1F2EC', borderColor:'#737769' },
   choiceText: { color: palette.ink, fontWeight: '700', fontSize: 13 },
   choiceTextActive: { color: palette.ink },
   start: {
-    ...sapphire,
+    ...pearlGlass,
     borderRadius: 14,
     alignItems: 'center',
     paddingVertical: 14,
     marginTop: 3,
   },
-  startText: { color: palette.white, fontWeight: '800' },
+  startText: { color: palette.ink, fontWeight: '800' },
   disabled: { opacity: 0.45 },
   feedback: {
     color: '#A34242',
@@ -973,8 +1017,8 @@ const styles = StyleSheet.create({
   },
   roomStatusText: { color: palette.ink, flex: 1, lineHeight: 21 },
   statusIcon: { color: palette.blue, fontSize: 20, fontWeight: '900' },
-  generationIssue: { backgroundColor: '#FFF6DF', borderRadius: 12, padding: 11, gap: 7 },
-  generationError: { color: '#8E5A00', lineHeight: 19 },
+  generationIssue: { backgroundColor: '#F1F2EC', borderRadius: 12, padding: 11, gap: 7 },
+  generationError: { color: '#515749', lineHeight: 19 },
   retryGeneration: { color: palette.blue, fontWeight: '900', textAlign: 'right', fontSize: 12 },
   roomMeta: { color: palette.muted, lineHeight: 20 },
   questionList: { gap: 11 },
@@ -996,10 +1040,10 @@ const styles = StyleSheet.create({
     padding: 11,
     ...pearlGlass,
   },
-  optionSelected: { backgroundColor:'#F8D465', borderColor:'#D8A437' },
+  optionSelected: { backgroundColor:'#F1F2EC', borderColor:'#737769' },
   optionText: { color: palette.ink, lineHeight: 19 },
   optionTextSelected: { color: palette.ink, fontWeight: '800' },
-  submitted: { color: '#142F7C', fontSize: 12, fontWeight: '800' },
+  submitted: { color: '#515749', fontSize: 12, fontWeight: '800' },
   scoreboard: { borderRadius: 18, padding: 15, backgroundColor: '#FFFFFF', gap: 10 },
   scoreTitle: { color: palette.navy, fontSize: 18, fontWeight: '900' },
   score: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -1030,16 +1074,17 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    ...sapphire,
+    ...pearlGlass,
   },
-  sendText: { color: palette.white, fontWeight: '800', fontSize: 23 },
+  sendText: { color: palette.ink, fontWeight: '800', fontSize: 23 },
   statusBody: { color: palette.muted, lineHeight: 22 },
   retry: {
-    ...sapphire,
+    ...pearlGlass,
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  retryText: { color: palette.white, fontWeight: '800' },
+  retryText: { color: palette.ink, fontWeight: '800' },
 });
+
 

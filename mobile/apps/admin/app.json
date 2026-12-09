@@ -3,7 +3,7 @@
     "name": "Rafeeq Admin",
     "slug": "rafeeq-admin",
     "scheme": "rafeeq-admin",
-    "version": "1.0.0",
+    "version": "1.0.9",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./rafeeq-admin-icon.png",
@@ -11,10 +11,16 @@
       "package": "com.rafeeq.admin",
       "adaptiveIcon": {
         "foregroundImage": "./rafeeq-admin-icon.png",
-        "backgroundColor": "#063C36"
-      }
+        "backgroundColor": "#081318"
+      },
+      "versionCode": 10
     },
-    "plugins": ["expo-router", "expo-secure-store"],
-    "experiments": { "typedRoutes": true }
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }

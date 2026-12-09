@@ -3,17 +3,23 @@ import {supabase} from '../../lib/supabase';
 import { ActivityIndicator, AppState, Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, Tabs } from 'expo-router';
+import { LiquidTabs } from '../../components/LiquidTabs';
+import {useCompetitionPush} from '../../lib/competition-push';
+import {trackUsage} from '../../lib/usage';
+import { useAppearance } from '../../lib/appearance';
 import { artwork } from '../../components/Premium';
 import { Material, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import { useAuth } from '../../lib/auth';
 import { useLocale } from '../../lib/locale';
 
 export default function StudentTabsLayout() {
+  const {dark}=useAppearance();
   const insets = useSafeAreaInsets();
   const { t } = useLocale();
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
   const userId=session?.user.id;
-  useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};touch(AppState.currentState==='active');const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>touch(state==='active'));return()=>{clearInterval(timer);subscription.remove();touch(false);};},[userId]);
+  useCompetitionPush(profileComplete?userId:undefined);
+  useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};if(AppState.currentState!=='background'&&AppState.currentState!=='inactive')touch(true);const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>{touch(state==='active');});return()=>{clearInterval(timer);subscription.remove();void client.rpc('rafeeq_touch_presence',{is_online:false});};},[userId]);
   if (!ready)
     return (
       <AppSurface>
@@ -33,11 +39,11 @@ export default function StudentTabsLayout() {
     );
   if (configured && !profileComplete) return <Redirect href="/complete-profile" />;
   const routes = [
-    ['teacher', t('teacher'), require('../../assets/material/nav-teacher.png')],
-    ['competition', t('competition'), require('../../assets/material/nav-competition.png')],
-    ['index', t('home'), require('../../assets/material/nav-home.png')],
-    ['library', t('library'), require('../../assets/material/nav-library.png')],
-    ['planner', t('planner'), require('../../assets/material/nav-planner.png')],
+    ['teacher', t('teacher'), artwork.teacher],
+    ['competition', t('competition'), artwork.competition],
+    ['index', t('home'), artwork.homeFilled],
+    ['library', t('library'), artwork.library],
+    ['planner', t('planner'), artwork.planner],
   ] as const;
   const bar = {
     height: 65 + insets.bottom,
@@ -53,22 +59,25 @@ export default function StudentTabsLayout() {
   };
   return (
     <Tabs
+      tabBar={props=><LiquidTabs {...props} entries={routes}/>}
       screenOptions={{
         headerShown: false,
-        sceneStyle:{backgroundColor:'#FFFFFF'},
+        sceneStyle:{backgroundColor:dark?'#242424':'#FFFFFF'},
         tabBarStyle: bar,
         tabBarBackground: () => <Material dark radius={27} />,
         tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:1},
-        tabBarActiveTintColor: '#FFD45D',
+        tabBarActiveTintColor: '#F6F6F6',
         tabBarInactiveTintColor: '#F2F3F5',
         tabBarHideOnKeyboard: true,
-        animation: 'fade',
+        animation: 'shift',
+        freezeOnBlur: true,
       }}
     >
       {routes.map(([name, label, icon]) => (
         <Tabs.Screen
           key={name}
           name={name}
+          listeners={{focus:()=>{void trackUsage(name==='index'?'home':name);}}}
           options={{
             title: label,
             tabBarStyle: bar,
@@ -80,7 +89,7 @@ export default function StudentTabsLayout() {
                   height: focused ? 29 : 25,
                   borderRadius: 8,
                   opacity: 1,
-                  tintColor: focused&&name==='index'?undefined:focused?'#FFD45D':'#FFFFFF',resizeMode:'contain',
+                  resizeMode:'contain',
                 }}
               /></View>
             ),

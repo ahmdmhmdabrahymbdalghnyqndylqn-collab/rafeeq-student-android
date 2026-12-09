@@ -1,3 +1,4 @@
+// Deployment revision: teacher-vision-v1 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -113,7 +114,7 @@ function systemPrompt(subject, unit, chunks) {
 قواعدك:
 1) استخدم المقاطع المرجعية عندما تكون مرتبطة بالسؤال. لا تختلق اقتباسًا أو رقم صفحة.
 2) إن لم تكن المراجع كافية، صرّح بذلك ثم قدّم شرحًا عامًا واضحًا واطلب اسم الدرس أو صورة السؤال.
-3) عند طلب اختبار، أنشئ 5 أسئلة متنوعة مناسبة للمادة، ثم «مفتاح الإجابة» منفصلًا في النهاية.
+3) عند طلب اختبار، التزم بعدد الأسئلة والتنسيق المحددين في الطلب، ونوّع المفاهيم دون إعادة الأسئلة.
 4) في المسائل، اشرح الخطوات ولا تكتفِ بالإجابة النهائية.
 5) اجعل الإجابة منظمة ومباشرة، ومن دون تحية أو تكرار بعد أول رسالة في المحادثة.
 6) ما لم يطلب الطالب تفصيلًا أو اختبارًا، لا تتجاوز الإجابة 150 كلمة عربية.
@@ -130,12 +131,12 @@ function parseQuestionSet(value, count) {
   let parsed;
   try { parsed = JSON.parse(content.slice(start, end + 1)); } catch { throw new Error("Competition questions were not valid JSON."); }
   if (!Array.isArray(parsed?.questions) || parsed.questions.length !== count) throw new Error("Competition question count is invalid.");
-  return parsed.questions.map((question) => {
+  const seen = new Set(); return parsed.questions.map((question) => {
     const prompt = text(question?.prompt, 1400);
     const options = Array.isArray(question?.options) ? question.options.map((option) => text(option, 300)).filter(Boolean) : [];
     const answerIndex = Number(question?.answerIndex);
     if (!prompt || options.length !== 4 || !Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex > 3) throw new Error("Competition question format is invalid.");
-    return { prompt, options, answerIndex };
+    const key=prompt.normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0640]/gu,'').replace(/[أإآ]/gu,'ا').replace(/[^\p{L}\p{N}]/gu,'');if(seen.has(key)||new Set(options).size!==4)throw new Error('Duplicate competition question or options.');seen.add(key);return { prompt, options, answerIndex };
   });
 }
 
@@ -161,11 +162,11 @@ async function competition(request, env) {
   const output = await env.AI.run(CHAT_MODEL, {
     messages: [
       { role: "system", content: `أنت مولّد أسئلة تنافسية لتطبيق رفيق للثانوية. أنشئ ${count} سؤال اختيار من متعدد في ${subject}، بمستوى ${difficultyLabel}. استخدم المراجع حين تناسبها ولا تختلق أرقام صفحات. أعد JSON فقط بلا Markdown وفق هذا الشكل: {"questions":[{"prompt":"...","options":["...","...","...","..."],"answerIndex":0}]}. لكل سؤال أربع خيارات مختلفة وإجابة واحدة مؤكدة.\n\nالمراجع:\n${references}` },
-      { role: "user", content: "أنشئ مجموعة المنافسة الآن." },
+      { role: "user", content: `أنشئ مجموعة جديدة مختلفة للمنافسة ${roomId}. وزّع الموضوعات والمهارات حسب الصعوبة ولا تكرر الأسئلة. تجنب هذه الأسئلة السابقة: ${(Array.isArray(body.avoidQuestions)?body.avoidQuestions.slice(-40).map(q=>text(q,180)).filter(Boolean):[]).join(' | ')}` },
     ],
     max_completion_tokens: Math.min(8000, Math.max(1200, count * 220)),
     chat_template_kwargs: { enable_thinking: false },
-    temperature: 0.15,
+    temperature: 0.65,
   });
   const raw = output?.response ?? output?.choices?.[0]?.message?.content;
   return json({ questions: parseQuestionSet(raw, count) });
@@ -196,32 +197,73 @@ async function verifiedCompetitionPlayer(request, env, roomId) {
   return Array.isArray(players) && players.length && Array.isArray(rooms) && rooms.length ? userId : null;
 }
 
-async function chat(request, env) {
+async function chat(request, env, attached = false) {
   const authorization = request.headers.get('authorization');
   if (!authorization?.startsWith('Bearer ')) return json({ error: 'سجّل الدخول أولاً' }, 401);
   const identity = await fetch(env.SUPABASE_URL+'/auth/v1/user', {headers:{authorization,apikey:env.SUPABASE_PUBLISHABLE_KEY}});
   if (!identity.ok) return json({error:'انتهت جلسة الدخول'},401);
-  const body = await request.json();
+  const student=await identity.json().catch(()=>({}));
+  await rateLimit(request, env, typeof student?.id==='string'?'teacher:'+student.id:undefined);
+  let body;
+  let documentText = "";
+  if (attached) {
+    const limit = 8 * 1024 * 1024;
+    const length = Number(request.headers.get("content-length"));
+    if (length > limit + 65536) return json({error:"File too large."},413);
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!file || typeof file === "string" || !file.size || file.size > limit) return json({error:"Invalid file size."},400);
+    if (!["application/pdf","image/png","image/jpeg"].includes(file.type)) return json({error:"Unsupported file format."},415);
+    if (file.type === "application/pdf") {
+      const [converted] = await env.AI.toMarkdown([{name:file.name,blob:file}]);
+      if (converted?.format !== "markdown" || !converted.data?.trim() || converted.data.length > 60000) return json({error:"Choose a readable PDF or a shorter file."},422);
+      documentText = converted.data;
+    } else {
+      // OCR is helpful for photographed homework, but visual understanding must still work
+      // for photos with no readable text (including people and everyday objects).
+      try {
+        const [converted] = await env.AI.toMarkdown([{name:file.name,blob:file}]);
+        if (converted?.format === "markdown" && typeof converted.data === "string") documentText = converted.data.slice(0,60000);
+      } catch (error) { console.warn("Image OCR unavailable; using vision model",String(error)); }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      body = Object.fromEntries(["message","locale","unit","subject"].map(key => [key,form.get(key)]));
+      body.visionImage = `data:${file.type};base64,${btoa(binary)}`;
+    }
+    body ??= Object.fromEntries(["message","locale","unit","subject"].map(key => [key,form.get(key)]));
+  } else {
+    body = await request.json();
+  }
   const message = text(body.message);
   const subject = text(body.subject, 100);
   const unit = text(body.unit, 160);
   if (!message) return json({ error: "اكتب سؤالك أولًا." }, 400);
-
-  await rateLimit(request, env);
-  const directAnswer = quickReply(message);
+  const directAnswer = !attached && quickReply(message);
   if (directAnswer) return json({ answer: directAnswer, sources: [] });
-  const chunks = await relevantChunks(env, message, subject);
+  const examCount=Number(body.examCount); const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
+  const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions .slice(-40).map(q=>text(q,100)).filter(Boolean):[];
+  const structured=exam&&body.quizFormat==='json';
+  const detailed=!exam&&/(تفصيل|بالتفصيل|شرح طويل|إجابة طويلة|detailed|in depth|step by step)/iu.test(message);
+  let chunks=[];
+  try { chunks=await relevantChunks(env, exam?`${subject} ${unit} أسئلة متنوعة ${message.slice(0,220)}`:message, subject); }
+  catch(error) { console.warn('Teacher reference lookup unavailable',String(error)); }
+  const examInstructions=structured?`\nأعد JSON صالحًا فقط بهذا الشكل: {"questions":[{"prompt":"السؤال","options":["خيار 1","خيار 2","خيار 3","خيار 4"],"answerIndex":0,"explanation":"شرح موجز"}]}. عدد الأسئلة بالضبط ${examCount}. answerIndex رقم من 0 إلى 3، لا تكتب Markdown أو أي نص خارج JSON. هذا التنسيق يتقدم على أي تنسيق نصي في الطلب. تجنب الأسئلة: ${JSON.stringify(avoid)}. نسخة: ${text(body.examNonce,80)}`:'';
   const output = await env.AI.run(CHAT_MODEL, {
     messages: [
-      { role: "system", content: systemPrompt(subject, unit, chunks) },
+      { role: "system", content: systemPrompt(subject, unit, chunks)+(attached ? "\nUse the uploaded document as source material. Solve the student's question in their language. Identify unreadable details and ask for clarification. For an image, inspect the visible contents even if OCR found no text, explain visible questions or objects, and if it shows a person say only that it shows a person and describe visible non-sensitive details without identifying them or guessing sensitive traits." : "")+(exam?`\nعدد الأسئلة المطلوب بالضبط: ${examCount}. لكل سؤال أربعة خيارات وحرف الإجابة الصحيحة في سطر مستقل، وشرح مختصر بجملة واحدة. لا مقدمة ولا خاتمة. لا تعيد الأسئلة السابقة: ${JSON.stringify(avoid)}. نوع المفاهيم والمهارات. نسخة: ${text(body.examNonce,80)}`:'')+examInstructions+(detailed?'\nقدّم شرحًا مفصلًا ومنظمًا مع الأمثلة والخطوات، دون حد 150 كلمة.':'') },
       ...history(body.history),
-      { role: "user", content: message },
+      { role: "user", content: body.visionImage ? [
+        { type: "text", text: `سؤال الطالب: ${message}${documentText ? `\nالنص المقروء من الصورة: ${documentText.slice(0,12000)}` : ""}` },
+        { type: "image_url", image_url: { url: body.visionImage } },
+      ] : attached ? JSON.stringify({question:message, document:documentText}) : message },
     ],
-    max_completion_tokens: 300,
+    max_completion_tokens: exam?Math.min(4400,examCount*450+500):detailed?2200:900,
     chat_template_kwargs: { enable_thinking: false },
-    temperature: 0.2,
+    temperature: exam?0.6:0.3,
   });
-  const answer = text(output?.response ?? output?.choices?.[0]?.message?.content, 7000);
+  const rawAnswer=output?.response ?? output?.choices?.[0]?.message?.content;
+  const answer = text(typeof rawAnswer==='object'&&rawAnswer!==null?JSON.stringify(rawAnswer):rawAnswer, exam?16000:detailed?12000:7000);
   if (!answer) throw new Error("Model response is empty.");
   const sources = [...new Map(chunks.map((chunk) => {
     const source = { title: chunk.book_title, subject: chunk.subject, page: chunk.page };
@@ -273,11 +315,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-vision-v1" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
       if (url.pathname === "/competition") return await competition(request, env);
+      if (url.pathname === "/chat-attachment") return await chat(request, env, true);
       if (url.pathname !== "/chat") return json({ error: "Not found." }, 404);
       return await chat(request, env);
     } catch (error) {
@@ -288,3 +331,4 @@ export default {
   },
 };
 
+// Triggers Cloudflare Build after verified teacher attachment deployment.

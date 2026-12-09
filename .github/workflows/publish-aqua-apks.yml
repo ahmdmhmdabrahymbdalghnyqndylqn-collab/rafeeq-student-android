@@ -1,0 +1,48 @@
+name: Publish verified Rafeeq Aqua APK files
+on:
+  push:
+    branches: [rafeeq-next-staging]
+    paths:
+      - '.github/workflows/publish-aqua-apks.yml'
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check source build and download exact successful artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: '46960460680'
+          SOURCE_SHA: 'c50c6d354ba51765ca115215d25596bfea97e155'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > run.json
+          jq -e --arg sha "$SOURCE_SHA" '.conclusion == "success" and .head_sha == $sha' run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" > artifacts.json
+          jq -e '.artifacts | any(.id == 15657025206 and .name == "rafeeq-student-apk" and .expired == false)' artifacts.json
+          jq -e '.artifacts | any(.id == 15653973014 and .name == "rafeeq-admin-apk-staging" and .expired == false)' artifacts.json
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name rafeeq-student-apk --dir student
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name rafeeq-admin-apk-staging --dir admin
+          mkdir -p release
+          cp student/app-release.apk release/Rafeeq.apk
+          cp admin/app-release.apk release/Rafeeq-Dashboard.apk
+          unzip -tq release/Rafeeq.apk
+          unzip -tq release/Rafeeq-Dashboard.apk
+          test -s release/Rafeeq.apk
+          test -s release/Rafeeq-Dashboard.apk
+          sha256sum release/*.apk
+      - name: Publish new versioned APK links without replacing existing stable assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=aqua-1.2.18
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version already released; refusing to replace existing files."
+            exit 1
+          else
+            gh release create "$tag" release/Rafeeq.apk release/Rafeeq-Dashboard.apk --repo "$GITHUB_REPOSITORY" --target c50c6d354ba51765ca115215d25596bfea97e155 --title "Rafeeq Aqua 1.2.18 and Admin 1.0.5" --notes "APK files from successful build 46960460680. Automated checks, isolated native visual QA and emulator launch passed. Physical-device push delivery and full authenticated production functionality remain unverified. Existing stable download assets are unchanged." --latest=false
+          fi
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets,url

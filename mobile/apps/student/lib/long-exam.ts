@@ -18,7 +18,7 @@ export function examBatchPrompt(original: string, count: number, start: number, 
 }
 export function examPairs(raw: string): ExamPair[] {
   const clean = digits(raw).replace(/\*\*|__|^#{1,6}\s*/gmu, '').trim();
-  const parts = clean.split(/^\s*(?:[-•]\s*)?(?:\d{1,3}[.)-]\s*)?(?:سؤال|السؤال|Question|Q)\s*(?:\d{1,3})?\s*[:：-]\s*/gimu).slice(1);
+  const parts = clean.split(/^\s*(?:[-•]\s*)?(?:\d{1,3}[.)-]\s*)?(?:سؤال|السؤال|س(?=\s*\d)|Question|Q)\s*(?:\d{1,3})?\s*[:：-]\s*/gimu).slice(1);
   const result: ExamPair[] = [];
   for (const part of parts) {
     const pair = part.split(/(?:^|\n)\s*(?:الإجابة(?: الصحيحة)?|الاجابة(?: الصحيحة)?|إجابة|اجابة|الجواب|Answer|A)\s*[:：-]\s*/iu);

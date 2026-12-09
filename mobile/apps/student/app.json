@@ -1,31 +1,35 @@
 {
   "expo": {
     "name": "Rafeeq",
-    "slug": "rafeeq-student",
+    "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.10",
+    "version": "1.2.30",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/onyx/icon.png",
+    "icon": "./assets/pearl/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 14,
+      "versionCode": 34,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/onyx/logo.png",
-        "backgroundColor": "#10151C"
+        "foregroundImage": "./assets/pearl/adaptive.png",
+        "backgroundColor": "#FAFAF6"
       }
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-image-picker",
+        { "cameraPermission": "السماح لرفيق باستخدام الكاميرا لتصوير الأسئلة.", "microphonePermission": false }
+      ],
       "expo-secure-store",
       "expo-sharing",
       [
         "expo-notifications",
         {
           "icon": "./assets/blue/icon.png",
-          "color": "#E7B756",
-          "defaultChannel": "study-reminders"
+          "color": "#737769",
+          "defaultChannel": "competition-messages-v2"
         }
       ],
       "expo-speech-recognition",
@@ -35,10 +39,16 @@
           "microphonePermission": "السماح لرفيق بتسجيل الرسائل الصوتية.",
           "enableBackgroundRecording": false
         }
-      ]
+      ],
+      "./plugins/with-readable-fonts.js"
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "dd5c74de-028a-4b81-ba78-5ce22af66ca8"
+      }
     }
   }
 }

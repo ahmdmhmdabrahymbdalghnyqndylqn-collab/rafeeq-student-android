@@ -3,12 +3,16 @@ name: Build Rafeeq Admin APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, rafeeq-next-staging, rafeeq-khaki-1.2.30-review]
     paths:
       - 'mobile/apps/admin/**'
       - 'mobile/packages/**'
       - 'mobile/pnpm-lock.yaml'
       - '.github/workflows/admin-apk.yml'
+
+concurrency:
+  group: rafeeq-admin-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -71,6 +75,7 @@ jobs:
 
   publish-dashboard-apk:
     name: Publish dashboard APK
+    if: github.ref != 'refs/heads/rafeeq-khaki-1.2.30-review'
     needs: build-android
     runs-on: ubuntu-24.04
     permissions:
