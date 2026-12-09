@@ -96,8 +96,156 @@ jobs:
           target: default
           arch: x86_64
           emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
-          script: >-
-            if [ "$GITHUB_REF_NAME" = "rafeeq-khaki-1.2.30-review" ]; then curl --fail --location --retry 3 'https://github.com/ahmdmhmdabrahymbdalghnyqndylqn-collab/rafeeq-student-android/releases/download/khaki-2f05daa2d4a7/Rafeeq.apk' -o /tmp/rafeeq-approved.apk && adb install /tmp/rafeeq-approved.apk; fi; adb install -r "$GITHUB_WORKSPACE/mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk" && adb shell cmd package resolve-activity --brief com.rafeeq.student | grep -q 'com.rafeeq.student' && adb shell monkey -p com.rafeeq.student -c android.intent.category.LAUNCHER 1 && sleep 5 && adb shell pidof com.rafeeq.student | grep -Eq '^[0-9]+$' && mkdir -p "$GITHUB_WORKSPACE/qa-screenshots" && adb exec-out screencap -p > "$GITHUB_WORKSPACE/qa-screenshots/launch.png" && cp "$GITHUB_WORKSPACE/mobile/apps/student/assets/aqua/artwork-check.png" "$GITHUB_WORKSPACE/qa-screenshots/artwork-check.png" && (adb shell uiautomator dump /sdcard/rafeeq-ui.xml || true) && (adb pull /sdcard/rafeeq-ui.xml "$GITHUB_WORKSPACE/qa-screenshots/launch.xml" || true)
+          script: |
+            set -e
+            if [ "$GITHUB_REF_NAME" = "rafeeq-khaki-1.2.30-review" ]; then
+              curl --fail --location --retry 3 'https://github.com/ahmdmhmdabrahymbdalghnyqndylqn-collab/rafeeq-student-android/releases/download/khaki-2f05daa2d4a7/Rafeeq.apk' -o /tmp/rafeeq-approved.apk
+              adb install /tmp/rafeeq-approved.apk
+            fi
+            adb install -r "$GITHUB_WORKSPACE/mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk"
+            adb shell cmd package resolve-activity --brief com.rafeeq.student | grep -q 'com.rafeeq.student'
+            adb shell monkey -p com.rafeeq.student -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof com.rafeeq.student | grep -Eq '^[0-9]+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafeeq-launch-evidence
+          path: qa-screenshots/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  build-admin:
+    name: Build and verify admin APK
+    if: github.ref == 'refs/heads/rafeeq-next-staging'
+    runs-on: macos-15-intel
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.RAFEEQ_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.RAFEEQ_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate matching admin launcher artwork
+        run: |
+          python -m pip install Pillow==11.3.0
+          python scripts/generate-aqua-assets.py
+          brew list cairo >/dev/null 2>&1 || brew install cairo
+          python -m pip install CairoSVG==2.8.2
+          RAFEEQ_ADMIN_LEGACY=1 DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
+          cp apps/student/assets/aqua/launcher.png apps/admin/rafeeq-admin-icon.png
+          cp apps/student/assets/aqua/adaptive.png apps/admin/rafeeq-admin-adaptive.png
+      - run: pnpm --filter @rafeeq/admin typecheck
+      - run: pnpm --filter @rafeeq/admin lint
+      - run: pnpm --filter @rafeeq/admin exec expo prebuild --platform android --no-install
+      - run: ./gradlew :app:assembleRelease --no-daemon
+        working-directory: mobile/apps/admin/android
+      - name: Install and launch admin on Android Emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            adb install -r "$GITHUB_WORKSPACE/mobile/apps/admin/android/app/build/outputs/apk/release/app-release.apk"
+            adb shell monkey -p com.rafeeq.admin -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof com.rafeeq.admin | grep -Eq '^[0-9]+$'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafeeq-admin-apk-staging
+          path: mobile/apps/admin/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  publish-apk:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/khaki-glass-home'
+    name: Publish installable APK
+    needs: build-android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: release
+      - name: Update stable APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv release/app-release.apk release/Rafeeq.apk
+          tag=apk-3
+          if [[ "$GITHUB_REF_NAME" == "design/khaki-glass-home" ]]; then tag="khaki-${GITHUB_SHA:0:12}"; fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$tag" release/Rafeeq.apk --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" --latest=false release/Rafeeq.apk --title "Rafeeq Android APK" --notes "Latest tested Android build." --repo "$GITHUB_REPOSITORY"
+          fi
+
+  # New releases require a separate, explicit visual review before publication.
+  publish-aqua-redesign:
+    name: Publish versioned Aqua redesign APKs (manual visual approval required)
+    if: github.ref == 'refs/heads/rafeeq-next-staging' && vars.RAFEEQ_VISUAL_APPROVED_SHA == github.sha
+    needs: [build-android, build-admin]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: student
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-admin-apk-staging
+          path: admin
+      - name: Publish validated files without altering previous releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(jq -r .expo.version mobile/apps/student/app.json)"
+          admin_version="$(jq -r .expo.version mobile/apps/admin/app.json)"
+          tag="aqua-$version"
+          mkdir -p release
+          cp student/app-release.apk release/Rafeeq.apk
+          cp admin/app-release.apk release/Rafeeq-Dashboard.apk
+          unzip -tq release/Rafeeq.apk
+          unzip -tq release/Rafeeq-Dashboard.apk
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version already released; refusing to replace it silently."
+            exit 1
+          fi
+          gh release create "$tag" release/Rafeeq.apk release/Rafeeq-Dashboard.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Rafeeq $version and Dashboard $admin_version" --notes "Original high-resolution study artwork, matching cap-and-books brand, light/dark styling and elastic navigation. Type checks, automated tests and emulator launch checks passed. Full authenticated visual inspection and real-device messaging are not yet verified." --latest=false
+
+            mkdir -p "$GITHUB_WORKSPACE/qa-screenshots"
+            adb exec-out screencap -p > "$GITHUB_WORKSPACE/qa-screenshots/launch.png"
+            cp "$GITHUB_WORKSPACE/mobile/apps/student/assets/aqua/artwork-check.png" "$GITHUB_WORKSPACE/qa-screenshots/artwork-check.png"
+            adb shell uiautomator dump /sdcard/rafeeq-ui.xml || true
+            adb pull /sdcard/rafeeq-ui.xml "$GITHUB_WORKSPACE/qa-screenshots/launch.xml" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
