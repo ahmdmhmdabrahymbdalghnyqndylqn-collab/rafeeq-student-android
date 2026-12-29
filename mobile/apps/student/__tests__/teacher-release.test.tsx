@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {freshQuizQuestions,parseQuiz} from '../lib/interactive-exam';
-import {render,fireEvent,waitFor} from '@testing-library/react-native';
+import {act,render,fireEvent,waitFor} from '@testing-library/react-native';
 import Teacher from '../app/(tabs)/teacher';
 import {LocaleProvider} from '../lib/locale';
-import {ExpoSpeechRecognitionModule as Mic} from 'expo-speech-recognition';
+import * as Speech from 'expo-speech';
+import {useSpeechRecognitionEvent, ExpoSpeechRecognitionModule as Mic} from 'expo-speech-recognition';
 jest.mock('../lib/auth',()=>({useAuth:()=>({session:{user:{id:'test-student'},access_token:'test-token'}})}));
+jest.mock('../lib/study-plan',()=>({loadStudyTasks:async()=>[]}));
 jest.mock('../lib/usage',()=>({trackUsage:jest.fn(async()=>undefined)}));
 jest.mock('../lib/library',()=>({fetchLibraryCatalog:async()=>[]}));
 jest.mock('expo-router',()=>({useLocalSearchParams:()=>({}),useFocusEffect:jest.fn(),router:{navigate:jest.fn()}}));
@@ -76,4 +78,19 @@ it('keeps tools available in a compact conversation without resending the exam',
   await fireEvent.press(screen.getByText('إخفاء أدوات الدراسة'));
   expect(mock).toHaveBeenCalledTimes(1);
  }finally{mock.mockRestore();}
+});
+
+it('answers a spoken daily request locally, once the transcript is final',async()=>{
+ const fetchMock=jest.spyOn(globalThis,'fetch');
+ try{
+  await render(<LocaleProvider><Teacher/></LocaleProvider>);
+  const handler=[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name==='result')![1];
+  const phrase={results:[{transcript:'شو المطلوب مني اليوم'}]};
+  jest.mocked(Speech.speak).mockClear();
+  await act(async()=>handler({...phrase,isFinal:false}));
+  expect(Speech.speak).not.toHaveBeenCalled();
+  await act(async()=>handler({...phrase,isFinal:true}));
+  await waitFor(()=>expect(Speech.speak).toHaveBeenCalledWith('ما عندك مهام مجدولة اليوم.',{language:'ar-JO'}));
+  expect(fetchMock).not.toHaveBeenCalled();
+ }finally{fetchMock.mockRestore();}
 });

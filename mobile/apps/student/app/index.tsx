@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useState} from 'react';
 import { Animated, AccessibilityInfo, ActivityIndicator, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { AppSurface, palette } from '../components/AppSurface';
@@ -7,7 +7,7 @@ import { useAuth } from '../lib/auth';
 export default function EntryScreen() {
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
   const [intro,setIntro]=useState(true);
-  const progress=useRef(new Animated.Value(0)).current;
+  const [progress]=useState(()=>new Animated.Value(0));
   useEffect(()=>{
     let active=true;
     const animation=Animated.timing(progress,{toValue:1,duration:580,useNativeDriver:true});

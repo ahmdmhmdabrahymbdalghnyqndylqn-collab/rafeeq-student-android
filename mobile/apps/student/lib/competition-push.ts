@@ -54,6 +54,12 @@ export function useCompetitionPush(userId?:string){
       void client.rpc('rafeeq_receipts',{peer:data.peer,ids:[data.messageId]}).then(()=>undefined,()=>undefined);
     }
   };
+  const acknowledgeTray=()=>{
+    void Notifications.getPresentedNotificationsAsync().then(items=>{
+      if(active)items.forEach(acknowledge);
+    }).catch(()=>undefined);
+  };
+  acknowledgeTray();
   const received=Notifications.addNotificationReceivedListener(acknowledge);
   const open=(r:Notifications.NotificationResponse|null)=>{
    if(!active||!r)return;const data=r.notification.request.content.data;
@@ -68,7 +74,7 @@ export function useCompetitionPush(userId?:string){
   const tokenChange=Notifications.addPushTokenListener(token=>{const value=token.data;if(active&&typeof value==='string'){void register();}});
   void register();void Notifications.getLastNotificationResponseAsync().then(open).catch(()=>undefined);
   const response=Notifications.addNotificationResponseReceivedListener(open);
-  const state=AppState.addEventListener('change',next=>{if(next==='active')void register();});
+  const state=AppState.addEventListener('change',next=>{if(next==='active'){void register();acknowledgeTray();}});
   return()=>{active=false;received.remove();state.remove();response.remove();tokenChange.remove();};
  },[userId]);
 }
