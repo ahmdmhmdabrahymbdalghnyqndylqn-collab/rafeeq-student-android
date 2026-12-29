@@ -13,26 +13,26 @@ export const artwork={
  competition:require('../assets/crystal/2.webp'),
  library:require('../assets/crystal/3.webp'),
  planner:require('../assets/crystal/4.webp'),
- clock:require('../assets/luxury-icons/clock.png'),
+ clock:require('../assets/crystal/clock.png'),
  tasks:require('../assets/crystal/7.webp'),
  stats:require('../assets/crystal/1.webp'),
  trophy:require('../assets/crystal/2.webp'),
  navActive:require('../assets/reference/blue.png'),
  homeFilled:require('../assets/crystal/index.png'),
  duel:require('../assets/crystal/2.webp'),
- flame:require('../assets/luxury-icons/flame.png'),
+ flame:require('../assets/crystal/flame.png'),
  bell:require('../assets/crystal/8.webp'),
- mic:require('../assets/luxury-icons/mic.png'),
+ mic:require('../assets/crystal/mic.png'),
  back:require('../assets/reference/back.png'),
- classroom:require('../assets/luxury-icons/classroom.png'),
- camera:require('../assets/luxury-icons/camera.png'),
- pdf:require('../assets/luxury-icons/pdf.png'),
- profile:require('../assets/luxury-icons/profile.png'),
- security:require('../assets/luxury-icons/security.png'),
+ classroom:require('../assets/crystal/tool0.webp'),
+ camera:require('../assets/crystal/camera.png'),
+ pdf:require('../assets/crystal/pdf.png'),
+ profile:require('../assets/crystal/profile.png'),
+ security:require('../assets/crystal/security.png'),
 };
 export function TitleBar({title,icon,onBack,onAction,actionLabel}:{title:string;icon?:ImageSourcePropType;onBack?:()=>void;onAction?:()=>void;actionLabel?:string}){
- const {dark,toggle}=useAppearance();const headInk=dark?'#EAF6FF':'#141414';const control=dark?{backgroundColor:'#093561',borderColor:'#355F8D'}:{backgroundColor:'#FFFFFF',borderColor:'#EAF6FF'};
- return <AquaHeader><Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack??(()=>router.navigate('/(tabs)'))} style={[s.circle,control]}><Text style={[s.back,{color:headInk}]}>‹</Text></Pressable><View style={s.titleGroup}><Text numberOfLines={1} style={[s.title,{color:headInk}]}>{title}</Text></View>{onAction?<Pressable accessibilityRole="button" onPress={onAction} style={[s.circle,control]}><Text style={[s.action,{color:headInk}]}>{actionLabel??'•••'}</Text></Pressable>:icon?<Image source={icon} style={s.headerIcon}/>:<View style={{width:36}}/>}<Pressable accessibilityRole="button" accessibilityLabel="تغيير الوضع" accessibilityState={{selected:dark}} onPress={toggle} style={[s.circle,control]}><Text style={[s.action,{color:headInk,fontSize:19}]}>{dark?'☀︎':'☾︎'}</Text></Pressable></AquaHeader>;
+ const {dark,toggle}=useAppearance();const headInk=dark?'#EAF6FF':'#141414';const control={backgroundColor:dark?'#0B386BAA':'#FFFFFF60',borderColor:dark?'#85C9FF':'#FFFFFF',borderRadius:24,width:44,height:44};
+ return <AquaHeader><Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack??(()=>router.navigate('/(tabs)'))} style={[s.circle,control]}><Text style={[s.back,{color:headInk}]}>‹</Text></Pressable><View style={s.titleGroup}><Image accessible={false} source={brandImage} style={{width:45,height:22,resizeMode:"contain"}}/><Text numberOfLines={1} style={[s.title,{color:headInk}]}>{title}</Text></View>{onAction?<Pressable accessibilityRole="button" onPress={onAction} style={[s.circle,control]}><Text style={[s.action,{color:headInk}]}>{actionLabel??'•••'}</Text></Pressable>:icon?<Image source={icon} style={s.headerIcon}/>:<View style={{width:36}}/>}<Pressable accessibilityRole="button" accessibilityLabel="تغيير الوضع" accessibilityState={{selected:dark}} onPress={toggle} style={[s.circle,control]}><Text style={[s.action,{color:headInk,fontSize:19}]}>{dark?'☀︎':'☾︎'}</Text></Pressable></AquaHeader>;
 }
 export function JewelButton({label,onPress,disabled=false,style}:{label:string;onPress:()=>void;disabled?:boolean;style?:ViewStyle}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.jewel,style,disabled&&{opacity:.45}]}><Material gold radius={24}/><GlassSheen gold radius={24}/><Text style={s.jewelText}>{label}</Text></Pressable>}
 export function Pill({label,active,onPress}:{label:string;active:boolean;onPress:()=>void}){const {dark}=useAppearance();const s=dark?nightStyles(baseStyles):baseStyles;return <Pressable accessibilityRole="button" accessibilityState={{selected:active}} onPress={onPress} style={[s.pill,active?{...sapphire,backgroundColor:'#B4DDFF'}:dark?{backgroundColor:'#292929',borderWidth:1,borderColor:'#4B4B4B'}:pearlGlass]}><Material gold={active} radius={19}/><GlassSheen dark={dark} gold={active} radius={19}/><Text numberOfLines={1} style={[s.pillText,active&&{color:'#112E51'}]}>{label}</Text></Pressable>}

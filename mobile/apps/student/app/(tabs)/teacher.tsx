@@ -646,10 +646,10 @@ function TeacherContent() {
             </Pressable>}
             <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
               <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'اختيار صورة أو PDF':'Choose image or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
-                <Image source={artwork.pdf} style={{width:28,height:28,resizeMode:'contain'}}/>
+                <Image source={artwork.pdf} style={{tintColor:dark?'#FFFFFF':'#092C57',width:24,height:24,resizeMode:'contain'}}/>
               </Pressable>
               <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'تصوير سؤال بالكاميرا':'Capture a question with the camera'} onPress={() => void captureQuestion()} style={styles.micButton}>
-                <Image source={artwork.camera} style={{width:28,height:28,resizeMode:'contain'}}/>
+                <Image source={artwork.camera} style={{tintColor:dark?'#FFFFFF':'#092C57',width:24,height:24,resizeMode:'contain'}}/>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
