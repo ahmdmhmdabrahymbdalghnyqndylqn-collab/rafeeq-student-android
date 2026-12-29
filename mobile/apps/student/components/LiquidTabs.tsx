@@ -32,7 +32,7 @@ export function LiquidTabs({state,entries}:TabProps&{entries:readonly Entry[]}){
  },[move,settle,position,stretch,squash]);
  if(hidden)return null;
  return <View testID="liquid-tab-bar" style={[s.safe,{backgroundColor:dark?'#031934':'#C6E6FF',paddingBottom:Math.max(3,bottom)}]}><View style={[s.bar,{height:Math.max(windowWidth<300?53:57,62*densityScale),backgroundColor:dark?'#103C69':'#E7F6FF',borderColor:dark?'#5DB8FF':'#FFFFFF'}]} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...gesture?.panHandlers}>
- {cell>0&&<Animated.View pointerEvents="none" testID="elastic-drop" style={[s.drop,{width:cell-8,top:3,bottom:3,borderRadius:30,borderColor:'#BAF1FF',borderWidth:1,experimental_backgroundImage:'linear-gradient(160deg,#87DEFF,#0055D3,#0089EC,#77E4FF)',transform:[{translateX:position},{scaleX:stretch},{scaleY:squash}]}]}/>}
+ {cell>0&&<Animated.View pointerEvents="none" testID="elastic-drop" style={[s.drop,{width:cell-8,top:3,bottom:3,borderRadius:30,backgroundColor:'#0055BB',borderColor:'#BAF1FF',borderWidth:1,experimental_backgroundImage:'linear-gradient(160deg,#87DEFF,#0055D3,#0089EC,#77E4FF)',transform:[{translateX:position},{scaleX:stretch},{scaleY:squash}]}]}/>}
  {entries.map(([name,label,icon],i)=><Pressable key={name} testID={'liquid-tab-'+name} style={s.item} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:i===selected}} onPress={()=>move(i)}><Image accessible={false} source={symbols[name]??icon} style={{width:26,height:26,resizeMode:'contain',tintColor:i===selected||dark?'white':'#061B40'}}/></Pressable>)}
  </View></View>;
 }

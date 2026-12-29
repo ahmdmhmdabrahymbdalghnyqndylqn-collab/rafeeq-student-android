@@ -47,8 +47,8 @@ export default function HomeScreen() {
   const room=Math.max(0,Math.min(1,(height-760)/160));
   // Fill taller phones without hiding services on short screens.
 
-  const pageGap=(narrow?3:6+room)*scale;
-  const tileHeight=Math.max(104,148*scale),tileArtHeight=tileHeight-40;
+  const pageGap=(narrow?3:8+8*room)*scale;
+  const tileHeight=Math.max(104,(150+48*room)*scale),tileArtHeight=tileHeight-40;
 
   const homeGlass={backgroundColor:'transparent',borderTopColor:'#FFFFFFCC',borderColor:dark?'#79C4FF':'#FFFFFF',borderWidth:1.5,shadowColor:'#066AD1',shadowOpacity:.17,shadowRadius:9,elevation:0};
   const scheduleGlass=dark?{...homeGlass,backgroundColor:'#093561',borderTopColor:'#355F8D',shadowOpacity:.10}:homeGlass;

@@ -34,7 +34,19 @@ const server=http.createServer((req,res)=>{
    for(const theme of ['light','dark']){
     if(theme==='dark'){await toggle.click();await page.waitForTimeout(350);await page.screenshot({path:path.join(out,width+'-dark-home.png')});}
     for(const tab of ['teacher','competition','library','planner']){
-     await page.getByTestId('liquid-tab-'+tab).click();await page.waitForTimeout(450);
+     await page.getByTestId('liquid-tab-'+tab).click();
+     if(tab==='teacher'){
+      const composer=page.getByTestId('teacher-composer-bar');
+      await composer.waitFor();
+      const bar=await composer.boundingBox();
+      for(const label of ['امتحان قصير','امتحان طويل']){
+       const exam=page.getByText(label,{exact:true});
+       await exam.waitFor();
+       const box=await exam.boundingBox();
+       if(!box||!bar||box.y+box.height>bar.y)throw new Error('Exam action behind composer at '+width+' '+theme);
+      }
+     }
+     await page.waitForTimeout(1200);
      await page.screenshot({path:path.join(out,width+'-'+theme+'-'+tab+'.png')});
     }
     await page.getByTestId('liquid-tab-index').click();await toggle.waitFor();
@@ -58,21 +70,23 @@ const server=http.createServer((req,res)=>{
      if(theme==='dark'){await emptyToggle.click();await emptyPage.waitForTimeout(300);}
      await emptyPage.screenshot({path:path.join(out,width+'-'+theme+'-empty-home.png')});
      const serviceBoxes=[];
-     for(const id of ['teacher','competition','planner','library','schedule','statistics']){
+     for(const id of ['competition','planner','library','statistics','teacher']){
       const tile=emptyPage.getByTestId('home-service-'+id);
       await tile.waitFor({state:'visible',timeout:10000});
       const box=await tile.boundingBox(),bar=await emptyPage.getByTestId('liquid-tab-bar').boundingBox();
       if(!box||!bar||box.y+box.height>bar.y+1||box.x< -1||box.x+box.width>width+1)throw new Error('Service '+id+' is clipped in '+width+' '+theme+' empty home');
-      serviceBoxes.push({id,...box});
+      if(id==='teacher'){
+       if(box.width<width*0.70||serviceBoxes.some(b=>b.y+b.height>box.y+1))throw new Error('Tutor row overlaps shortcuts or is too narrow');
+      }else serviceBoxes.push({id,...box});
      }
-     // The approved reference has exactly two rows of three service tiles.
+     // The approved reference has exactly two rows of two service tiles.
      const rows=[];
      for(const box of serviceBoxes.sort((a,b)=>a.y-b.y)){const row=rows.find(r=>Math.abs(r[0].y-box.y)<4);if(row)row.push(box);else rows.push([box]);}
-     if(rows.length!==2||rows.some(row=>row.length!==3))throw new Error('Expected 3 × 2 service grid at '+width+' '+theme);
+     if(rows.length!==2||rows.some(row=>row.length!==2))throw new Error('Expected 2 × 2 service grid at '+width+' '+theme);
      for(const row of rows){row.sort((a,b)=>a.x-b.x);for(let i=1;i<row.length;i++)if(row[i-1].x+row[i-1].width>row[i].x+1)throw new Error('Overlapping service cards at '+width+' '+theme);}
      const hero=await emptyPage.getByTestId('hero-artwork').boundingBox();
      if(!hero||Math.abs(hero.x+hero.width/2-width/2)>10||hero.y+hero.height>rows[0][0].y)throw new Error('Hero must remain centered above the service grid at '+width+' '+theme);
-     console.log('Visual geometry passed: '+width+' '+theme+' — centered hero, six visible nonoverlapping cards in two rows.');
+     console.log('Visual geometry passed: '+width+' '+theme+' — centered hero, four shortcuts and separate tutor row.');
     }
    }catch(e){
     errors.push('Failed empty preview URL: '+emptyPage.url());

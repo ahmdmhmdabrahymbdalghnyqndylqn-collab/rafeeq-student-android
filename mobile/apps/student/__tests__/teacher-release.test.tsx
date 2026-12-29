@@ -102,6 +102,7 @@ it('answers a casual greeting without textbook retrieval',async()=>{
    const result=[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name==='result')![1];
    await act(async()=>result({results:[{transcript:'هاي كيفك؟'}],isFinal:true}));
    expect(await screen.findByText(/الحمد لله أنا بخير/)).toBeTruthy();
+   expect(Speech.speak).toHaveBeenCalledWith('الحمد لله أنا بخير، شكرًا لسؤالك. وإنت كيفك؟',{language:'ar-JO'});
    expect(fetchMock).not.toHaveBeenCalled();
  }finally{fetchMock.mockRestore();}
 });

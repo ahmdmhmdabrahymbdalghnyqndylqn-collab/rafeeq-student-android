@@ -62,19 +62,25 @@ function makeId(): string {
 
 function instantReply(question: string, locale: 'ar' | 'en'): string | null {
   const normalized = question
+    .replace(/[\u064B-\u065F\u0640]/gu, '')
+    .replace(/[أإآ]/gu, 'ا')
     .replace(/[؟?!.,،]/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim()
     .toLocaleLowerCase();
+  if (/^(مرحبا|اهلا|اهلين|هلا|السلام عليكم|هاي|hello|hi)$/u.test(normalized))
+    return locale === 'ar' ? normalized==='السلام عليكم'?'وعليكم السلام، أهلًا فيك!':'أهلًا فيك! كيفك اليوم؟' : 'Hi! How are you today?';
+  if (/^(شكرا|شكرا الك|يسلمو|تسلم|thanks|thank you)$/u.test(normalized))
+    return locale === 'ar' ? 'العفو، بأي وقت!' : "You're welcome!";
   if (
-    !/^(?:(?:هاي|هلا|مرحبا|أهلا|السلام عليكم) )?(هاي|هلا|مرحبا|أهلا|السلام عليكم|كيف حالك|كيفك|شو اخبارك|شو الأخبار|عامل ايه|عامل إيه|اخبارك|أخبارك|hello|hi|how are you)$/u.test(
+    !/^(?:(?:هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم) )?(هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم|كيف حالك|كيفك|شو اخبارك|شو الأخبار|عامل ايه|عامل إيه|اخبارك|أخبارك|hello|hi|how are you)$/u.test(
       normalized,
     )
   )
     return null;
   return locale === 'ar'
-    ? 'الحمد لله أنا بخير، شكرًا لسؤالك. كيف أساعدك في دراستك اليوم؟'
-    : 'I am doing well, thank you. How can I help with your studies today?';
+    ? 'الحمد لله أنا بخير، شكرًا لسؤالك. وإنت كيفك؟'
+    : 'I am doing well, thank you. How are you?';
 }
 
 function friendlyConnectionError(error: unknown, locale: 'ar' | 'en'): string {
@@ -308,7 +314,7 @@ function TeacherContent() {
       sendingRef.current=true;
 
       void trackUsage('teacher_request');
-      const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: file ? question + '\n📎 ' + file.name : question };
+      const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: file ? question + '\n' + file.name : question };
       setMessages((current) => [...current, studentMessage]);
       setInput('');
       setError('');
@@ -489,10 +495,10 @@ function TeacherContent() {
       answer.sources
         ?.map(
           (source) =>
-            `• ${escapeHtml(source.title)} — ${locale === 'ar' ? 'صفحة' : 'page'} ${source.page}`,
+            `• ${escapeHtml(source.title)}, ${locale === 'ar' ? 'صفحة' : 'page'} ${source.page}`,
         )
         .join('<br/>') ?? '';
-    const html = `<!doctype html><html dir="${direction}" lang="${locale}"><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;color:#112E51;line-height:1.8;padding:28px}h1{color:#355F8D;font-size:24px}article{white-space:pre-wrap;font-size:16px}.sources{border-top:1px solid #B4DDFF;margin-top:24px;padding-top:14px;color:#355F8D}</style><h1>Rafeeq — ${locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}</h1><article>${escapeHtml(answer.content)}</article>${sourceLines ? `<section class="sources"><strong>${locale === 'ar' ? 'المراجع من المكتبة' : 'Library references'}</strong><br/>${sourceLines}</section>` : ''}</html>`;
+    const html = `<!doctype html><html dir="${direction}" lang="${locale}"><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;color:#112E51;line-height:1.8;padding:28px}h1{color:#355F8D;font-size:24px}article{white-space:pre-wrap;font-size:16px}.sources{border-top:1px solid #B4DDFF;margin-top:24px;padding-top:14px;color:#355F8D}</style><h1>Rafeeq, ${locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}</h1><article>${escapeHtml(answer.content)}</article>${sourceLines ? `<section class="sources"><strong>${locale === 'ar' ? 'المراجع من المكتبة' : 'Library references'}</strong><br/>${sourceLines}</section>` : ''}</html>`;
     try {
       const file = await Print.printToFileAsync({ html, base64: false });
       await Sharing.shareAsync(file.uri, {
@@ -517,10 +523,10 @@ function TeacherContent() {
           <TitleBar title={t('teacher')} onBack={()=>{Keyboard.dismiss();router.navigate('/(tabs)');}} />
           {!keyboardOpen&&!messages.length&&!pendingExam&&<View style={styles.teacherHero}><View style={{flexDirection:'row',alignItems:'center',gap:12}}>
   <Text style={{fontSize:30,color:dark?'#98E4FF':'#1855A4'}}>π</Text>
-  <Image source={artwork.teacher} style={[styles.heroRobot,{height:Math.min(148,windowHeight*.17)}]}/>
+  <Image source={artwork.teacher} style={[styles.heroRobot,{height:Math.max(58,Math.min(148,windowHeight*.17,(windowHeight-600)*.48))}]}/>
   <Text style={{fontSize:30,color:dark?'#98E4FF':'#1855A4'}}>√</Text>
 </View><Text style={styles.heroCaption}>{locale==='ar'?'كيف أساعدك اليوم؟':'How can I help today?'}</Text></View>}
-          {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant'&&(!m.quiz||m.submitted))} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
+          {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant'&&(!m.quiz||m.submitted))} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0,minWidth:56},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
           {options && (
             <GlassPanel style={styles.context}>
               <Text style={[styles.contextLabel, { textAlign }]}>
@@ -642,14 +648,14 @@ function TeacherContent() {
 
           </View>
             {attachment && <Pressable disabled={thinking} accessibilityRole="button" onPress={() => setAttachment(null)} style={{padding:8}}>
-              {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#BCE9FF':palette.ink}}>📎 {attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
+              {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#BCE9FF':palette.ink}}>{attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
             </Pressable>}
             <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
               <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'اختيار صورة أو PDF':'Choose image or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
-                <Image source={artwork.pdf} style={{tintColor:dark?'#FFFFFF':'#092C57',width:24,height:24,resizeMode:'contain'}}/>
+                <Image source={artwork.pdf} tintColor={dark?'#FFFFFF':'#092C57'} style={{width:24,height:24,resizeMode:'contain'}}/>
               </Pressable>
               <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'تصوير سؤال بالكاميرا':'Capture a question with the camera'} onPress={() => void captureQuestion()} style={styles.micButton}>
-                <Image source={artwork.camera} style={{tintColor:dark?'#FFFFFF':'#092C57',width:24,height:24,resizeMode:'contain'}}/>
+                <Image source={artwork.camera} tintColor={dark?'#FFFFFF':'#092C57'} style={{width:24,height:24,resizeMode:'contain'}}/>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -720,7 +726,7 @@ function QuickButton({ iconIndex,label, onPress }: { iconIndex:number;label: str
 
   const {height}=useWindowDimensions();
   return <GlassPressable accessibilityRole="button" onPress={onPress} style={styles.quickButton}>
-      <Image source={toolArt[iconIndex]} style={{width:100,height:Math.max(34,Math.min(66,height*.073)),resizeMode:'contain'}}/>
+      <Image source={toolArt[iconIndex]} style={{width:100,height:Math.max(34,Math.min(66,height*.073,(height-540)*.17)),resizeMode:'contain'}}/>
       <Text style={styles.quickText}>{label}</Text>
     </GlassPressable>;
 }
@@ -731,7 +737,7 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
  if(student)return <View style={[styles.studentMessage,{direction:'ltr'},direction==='ltr'&&styles.studentMessageReverse]}><View style={styles.studentBubble}><GlassSheen dark={dark} radius={19}/><Text style={[styles.messageText,styles.studentText,{textAlign:align}]}>{message.content}</Text></View>{studentAvatar?<Image source={{uri:studentAvatar}} style={styles.avatar}/>:<View style={[styles.avatar,styles.avatarPlaceholder]}><Text style={{color:'white',fontWeight:'900',fontSize:11}}>{locale==='ar'?'أنت':'You'}</Text></View>}</View>;
  return <View style={styles.assistantMessage}><Image source={artwork.teacher} style={styles.avatar}/><View style={styles.assistantBubble}><Material radius={20}/><View style={styles.examLines}>{displayExamLines(message.content).map((line,i)=>line.text?<View key={i} style={line.kind==='answer'?styles.answerLine:line.kind==='option'?[styles.choiceLine,line.correct&&styles.correctChoice]:line.kind==='question'?styles.questionLine:line.kind==='explanation'?styles.explanationLine:undefined}>{line.kind==='option'&&!line.correct&&<Material radius={20}/>}<View style={[styles.lineContent,{direction:'ltr',flexDirection:direction==='rtl'?'row-reverse':'row'}]}>{line.letter?<View style={[styles.optionLetter,line.correct&&styles.correctLetter]}><Text style={styles.letterInk}>{line.letter}</Text></View>:line.kind==='question'?<Text style={styles.questionSymbol}>?</Text>:line.kind==='answer'?<Image source={artwork.competition} style={styles.answerTrophy}/>:null}<Text style={[styles.messageText,styles.lineText,{textAlign:align},line.kind==='question'?styles.questionInk:line.kind==='option'?(line.correct?styles.correctInk:styles.choiceInk):line.kind==='answer'?styles.answerInk:line.kind==='explanation'?styles.explanationInk:null]}>{line.text}</Text>{line.correct&&<Text accessibilityLabel={locale==='ar'?'الخيار الصحيح':'Correct choice'} style={styles.correctTick}>✓</Text>}</View></View>:<View key={i} style={{height:7}}/>)}</View>
  <Pressable accessibilityRole="button" onPress={()=>{void Speech.stop().then(()=>Speech.speak(message.content,{language:locale==='ar'?'ar':'en'}));}}><Text style={styles.source}>{locale==='ar'?'استمع للإجابة':'Listen to answer'}</Text></Pressable>
- {message.sources?.length?<View style={styles.sources}><Text style={[styles.sourceHeading,{textAlign:align}]}>{locale==='ar'?'من المكتبة':'From the library'}</Text>{message.sources.slice(0,3).map(source=><Text key={source.title+'-'+source.page} style={[styles.source,{textAlign:align}]}>{source.title} — {locale==='ar'?'ص':'p.'} {source.page}</Text>)}</View>:null}</View></View>;
+ {message.sources?.length?<View style={styles.sources}><Text style={[styles.sourceHeading,{textAlign:align}]}>{locale==='ar'?'من المكتبة':'From the library'}</Text>{message.sources.slice(0,3).map(source=><Text key={source.title+'-'+source.page} style={[styles.source,{textAlign:align}]}>{source.title}, {locale==='ar'?'ص':'p.'} {source.page}</Text>)}</View>:null}</View></View>;
 }
 
 const baseAppearanceStyles = StyleSheet.create({
