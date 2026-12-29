@@ -18,7 +18,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {ActivityIndicator, BackHandler, Image, Keyboard, Platform, useWindowDimensions, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View} from 'react-native';
-import { GlassPanel, GlassSheen, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
+import { GlassPressable, GlassPanel, GlassSheen, Material, pearlGlass, sapphire, AppSurface, palette } from '../../components/AppSurface';
 import {InteractiveExam} from '../../components/InteractiveExam';
 import {parseQuiz,isQuizRequest,freshQuizQuestions,type QuizQuestion} from '../../lib/interactive-exam';
 import { artwork,TitleBar } from '../../components/Premium';
@@ -62,12 +62,12 @@ function makeId(): string {
 
 function instantReply(question: string, locale: 'ar' | 'en'): string | null {
   const normalized = question
-    .replace(/[؟?!.,،]/gu, '')
+    .replace(/[؟?!.,،]/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim()
     .toLocaleLowerCase();
   if (
-    !/^(كيف حالك|كيفك|شو اخبارك|شو الأخبار|عامل ايه|عامل إيه|اخبارك|أخبارك|hello|hi|how are you)$/u.test(
+    !/^(?:(?:هاي|هلا|مرحبا|أهلا|السلام عليكم) )?(هاي|هلا|مرحبا|أهلا|السلام عليكم|كيف حالك|كيفك|شو اخبارك|شو الأخبار|عامل ايه|عامل إيه|اخبارك|أخبارك|hello|hi|how are you)$/u.test(
       normalized,
     )
   )
@@ -235,8 +235,15 @@ function TeacherContent() {
     }
     try {
       void Speech.stop();
-      if (!Mic.isRecognitionAvailable() || !(await Mic.requestPermissionsAsync()).granted)
-        throw Error();
+      if(!(await Mic.requestPermissionsAsync()).granted){
+        setError(locale==='ar'?'فعّل إذن الميكروفون لرفيق في إعدادات الهاتف.':'Allow microphone access in app settings.');
+        return;
+      }
+      if(!Mic.isRecognitionAvailable()){
+        setError(locale==='ar'?'فعّل خدمة التعرّف على الكلام في إعدادات الهاتف، أو استخدم ميكروفون لوحة المفاتيح.':'Enable a speech recognition service or use keyboard dictation.');
+        return;
+      }
+      setError('');
       prefix.current = input;
       Mic.start({
         lang: locale === 'ar' ? 'ar-JO' : 'en-US',
@@ -485,7 +492,7 @@ function TeacherContent() {
             `• ${escapeHtml(source.title)} — ${locale === 'ar' ? 'صفحة' : 'page'} ${source.page}`,
         )
         .join('<br/>') ?? '';
-    const html = `<!doctype html><html dir="${direction}" lang="${locale}"><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;color:#292C27;line-height:1.8;padding:28px}h1{color:#737769;font-size:24px}article{white-space:pre-wrap;font-size:16px}.sources{border-top:1px solid #DADCD3;margin-top:24px;padding-top:14px;color:#515749}</style><h1>Rafeeq — ${locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}</h1><article>${escapeHtml(answer.content)}</article>${sourceLines ? `<section class="sources"><strong>${locale === 'ar' ? 'المراجع من المكتبة' : 'Library references'}</strong><br/>${sourceLines}</section>` : ''}</html>`;
+    const html = `<!doctype html><html dir="${direction}" lang="${locale}"><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;color:#112E51;line-height:1.8;padding:28px}h1{color:#355F8D;font-size:24px}article{white-space:pre-wrap;font-size:16px}.sources{border-top:1px solid #B4DDFF;margin-top:24px;padding-top:14px;color:#355F8D}</style><h1>Rafeeq — ${locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}</h1><article>${escapeHtml(answer.content)}</article>${sourceLines ? `<section class="sources"><strong>${locale === 'ar' ? 'المراجع من المكتبة' : 'Library references'}</strong><br/>${sourceLines}</section>` : ''}</html>`;
     try {
       const file = await Print.printToFileAsync({ html, base64: false });
       await Sharing.shareAsync(file.uri, {
@@ -508,7 +515,11 @@ function TeacherContent() {
       <View ref={rootRef} collapsable={false} onLayout={measureKeyboard} style={styles.flex}>
         <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
           <TitleBar title={t('teacher')} onBack={()=>{Keyboard.dismiss();router.navigate('/(tabs)');}} />
-          {!keyboardOpen&&!messages.length&&!pendingExam&&<View style={styles.teacherHero}><Image source={artwork.teacher} style={styles.heroRobot}/><Text style={styles.heroCaption}>{locale==='ar'?'مساعدك في الشرح، الحل، والمذاكرة':'Your companion for lessons, practice and revision'}</Text></View>}
+          {!keyboardOpen&&!messages.length&&!pendingExam&&<View style={styles.teacherHero}><View style={{flexDirection:'row',alignItems:'center',gap:12}}>
+  <Text style={{fontSize:30,color:dark?'#98E4FF':'#1855A4'}}>π</Text>
+  <Image source={artwork.teacher} style={[styles.heroRobot,{height:Math.min(148,windowHeight*.17)}]}/>
+  <Text style={{fontSize:30,color:dark?'#98E4FF':'#1855A4'}}>√</Text>
+</View><Text style={styles.heroCaption}>{locale==='ar'?'كيف أساعدك اليوم؟':'How can I help today?'}</Text></View>}
           {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant'&&(!m.quiz||m.submitted))} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
           {options && (
             <GlassPanel style={styles.context}>
@@ -543,7 +554,7 @@ function TeacherContent() {
                 placeholder={
                   locale === 'ar' ? 'اسم الدرس، مثل قوانين الحركة' : 'Lesson title, e.g. Laws of motion'
                 }
-                placeholderTextColor={dark?'#D3D0CA':palette.muted}
+                placeholderTextColor={dark?'#B4DDFF':palette.muted}
                 style={[styles.unit, { textAlign }]}
               />
               {pendingExam&&<Text style={{color:dark?'white':palette.ink}}>{locale==='ar'?'حدّد الدرس الذي تريد أن تختبر نفسك فيه.':'Choose the lesson for your exam.'}</Text>}
@@ -565,7 +576,39 @@ function TeacherContent() {
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
             >
-              {!messages.length&&<TeacherIntro locale={locale} direction={direction}/>}
+            {!keyboardOpen&&!thinking&&!pendingExam&&(!messages.length||toolsOpen) && <View style={styles.quick}>{([{ar:'حل سؤال',en:'Solve a question',promptAr:'ساعدني على حل سؤال خطوة بخطوة. اطلب مني السؤال إن لم أرسله.',promptEn:'Help me solve a question step by step. Ask for the question if needed.'},{ar:'تلخيص',en:'Summarize',promptAr:'لخص الدرس المحدد في نقاط واضحة. اطلب اسم الدرس إن لم أحدده.',promptEn:'Summarize the selected lesson in clear points. Ask for the lesson if unspecified.'},{ar:'مراجعة',en:'Review',promptAr:'راجع معي أهم أفكار الدرس المحدد، ثم اسألني سؤال مراجعة.',promptEn:'Review the selected lesson with me, then ask a review question.'}]).map((item,index)=><QuickButton iconIndex={[1,2,3][index]} key={item.en} label={locale==='ar'?item.ar:item.en} onPress={()=>void send(locale==='ar'?item.promptAr:item.promptEn)}/>)}
+              <QuickButton iconIndex={0}
+                label={locale === 'ar' ? 'اشرح الدرس' : 'Explain a lesson'}
+                onPress={() =>
+                  void send(
+                    locale === 'ar'
+                      ? 'اشرح لي الدرس ببساطة مع مثال.'
+                      : 'Explain this lesson simply with an example.',
+                  )
+                }
+              />
+              <QuickButton iconIndex={4}
+                label={locale === 'ar' ? 'امتحان قصير' : 'Create a quiz'}
+                onPress={() =>
+                  void send(
+                    locale === 'ar'
+                      ? 'أنشئ امتحانًا قصيرًا من 3 أسئلة اختيار من متعدد.'
+                      : 'Create a 3-question multiple-choice quiz.',
+                  )
+                }
+              />
+              <QuickButton iconIndex={5}
+                label={locale === 'ar' ? 'امتحان طويل' : 'Long exam'}
+                onPress={() =>
+                  void send(
+                    locale === 'ar'
+                      ? 'أنشئ امتحانًا تفاعليًا من 15 سؤالًا متعدد الخيارات.'
+                      : 'Create a 15-question multiple-choice exam.',
+                    5,
+                  )
+                }
+              />
+            </View>}
               {messages.map((message) => message.quiz?<InteractiveExam key={message.id} generating={buildingExam===message.id} questions={message.quiz} submitted={message.submitted} locale={locale} onSubmit={(submitted,report)=>setMessages(current=>current.map(m=>m.id===message.id?{...m,submitted,content:report}:m))}/>: (
                 <MessageBubble
                   key={message.id}
@@ -596,39 +639,7 @@ function TeacherContent() {
               ) : null}
             </ScrollView>
             {!keyboardOpen&&!!messages.length&&!thinking&&!pendingExam&&<Pressable accessibilityRole="button" accessibilityState={{expanded:toolsOpen}} onPress={()=>setToolsOpen(open=>!open)} style={styles.toolToggle}><Text style={styles.quickText}>{locale==='ar'?(toolsOpen?'إخفاء أدوات الدراسة':'أدوات الدراسة'):(toolsOpen?'Hide study tools':'Study tools')}</Text></Pressable>}
-            {!keyboardOpen&&!thinking&&!pendingExam&&(!messages.length||toolsOpen) && <View style={{gap:5}}><View style={styles.quick}>{([{ar:'حل سؤال',en:'Solve a question',promptAr:'ساعدني على حل سؤال خطوة بخطوة. اطلب مني السؤال إن لم أرسله.',promptEn:'Help me solve a question step by step. Ask for the question if needed.'},{ar:'تلخيص',en:'Summarize',promptAr:'لخص الدرس المحدد في نقاط واضحة. اطلب اسم الدرس إن لم أحدده.',promptEn:'Summarize the selected lesson in clear points. Ask for the lesson if unspecified.'},{ar:'مراجعة',en:'Review',promptAr:'راجع معي أهم أفكار الدرس المحدد، ثم اسألني سؤال مراجعة.',promptEn:'Review the selected lesson with me, then ask a review question.'}]).map(item=><QuickButton key={item.en} label={locale==='ar'?item.ar:item.en} onPress={()=>void send(locale==='ar'?item.promptAr:item.promptEn)}/>)}</View><View style={styles.quick}>
-              <QuickButton
-                label={locale === 'ar' ? 'اشرح الدرس' : 'Explain a lesson'}
-                onPress={() =>
-                  void send(
-                    locale === 'ar'
-                      ? 'اشرح لي الدرس ببساطة مع مثال.'
-                      : 'Explain this lesson simply with an example.',
-                  )
-                }
-              />
-              <QuickButton
-                label={locale === 'ar' ? 'امتحان قصير' : 'Create a quiz'}
-                onPress={() =>
-                  void send(
-                    locale === 'ar'
-                      ? 'أنشئ امتحانًا قصيرًا من 3 أسئلة اختيار من متعدد.'
-                      : 'Create a 3-question multiple-choice quiz.',
-                  )
-                }
-              />
-              <QuickButton
-                label={locale === 'ar' ? 'امتحان طويل' : 'Long exam'}
-                onPress={() =>
-                  void send(
-                    locale === 'ar'
-                      ? 'أنشئ امتحانًا تفاعليًا من 15 سؤالًا متعدد الخيارات.'
-                      : 'Create a 15-question multiple-choice exam.',
-                    5,
-                  )
-                }
-              />
-            </View></View>}
+
           </View>
             {attachment && <Pressable disabled={thinking} accessibilityRole="button" onPress={() => setAttachment(null)} style={{padding:8}}>
               {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#BCE9FF':palette.ink}}>📎 {attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
@@ -646,7 +657,7 @@ function TeacherContent() {
                 onPress={() => void microphone()}
                 style={styles.micButton}
               ><Material radius={22}/>
-                {listening?<Text style={styles.micText}>■</Text>:<Image source={artwork.mic} style={{width:28,height:28,resizeMode:'contain'}}/>}
+                {listening?<Text style={styles.micText}>■</Text>:<Image source={require('../../assets/crystal/mic.png')} style={{tintColor:dark?'white':'#082859',width:23,height:23,resizeMode:'contain'}}/>}
               </Pressable>
               <TextInput
                 accessibilityLabel={t('teacher')}
@@ -654,7 +665,7 @@ function TeacherContent() {
                 onChangeText={setInput}
                 onFocus={() => {setOptions(false);requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));}}
                 placeholder={locale==='ar'?'اكتب سؤالك هنا ...':'Type your question here ...'}
-                placeholderTextColor={dark?'#D3D0CA':palette.muted}
+                placeholderTextColor={dark?'#B4DDFF':palette.muted}
                 editable={!thinking}
                 style={[styles.input, { textAlign }]}
                 testID="teacher-composer"
@@ -671,7 +682,7 @@ function TeacherContent() {
                 {thinking ? (
                   <ActivityIndicator color={palette.white} />
                 ) : (
-                  <><Material gold radius={22}/><Text style={styles.sendText}>➜</Text></>
+                  <><Material dark radius={22}/><Text style={styles.sendText}>➜</Text></>
                 )}
               </Pressable>
             </View>
@@ -703,33 +714,15 @@ function SubjectChip({
     </Pressable>
   );
 }
-function QuickButton({ label, onPress }: { label: string; onPress: () => void }) {
+const toolArt=[require('../../assets/crystal/tool0.webp'),require('../../assets/crystal/tool1.webp'),require('../../assets/crystal/tool2.webp'),require('../../assets/crystal/tool3.webp'),require('../../assets/crystal/tool4.webp'),require('../../assets/crystal/tool5.webp')];
+function QuickButton({ iconIndex,label, onPress }: { iconIndex:number;label: string; onPress: () => void }) {
  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
 
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.quickButton}>
+  const {height}=useWindowDimensions();
+  return <GlassPressable accessibilityRole="button" onPress={onPress} style={styles.quickButton}>
+      <Image source={toolArt[iconIndex]} style={{width:100,height:Math.max(34,Math.min(66,height*.073)),resizeMode:'contain'}}/>
       <Text style={styles.quickText}>{label}</Text>
-    </Pressable>
-  );
-}
-function TeacherIntro({ direction, locale }: { direction: 'rtl' | 'ltr'; locale: 'ar' | 'en' }) {
- const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
-
-  return (
-    <View style={styles.assistantMessage}>
-      <Image source={artwork.teacher} style={styles.avatar} />
-      <View style={styles.assistantBubble}><Material radius={16}/>
-        <Text style={[styles.messageName, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
-          {locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}
-        </Text>
-        <Text style={[styles.messageText, { textAlign: direction === 'rtl' ? 'right' : 'left' }]}>
-          {locale === 'ar'
-            ? 'أهلًا بك! اسأل عن درس، اطلب شرحًا أو اختبارًا، وحدد المادة إن أردت.'
-            : 'Welcome! Ask about a lesson, request an explanation or a quiz, and select a subject if you want.'}
-        </Text>
-      </View>
-    </View>
-  );
+    </GlassPressable>;
 }
 function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'|'ltr';locale:'ar'|'en';message:ChatMessage;studentAvatar?:string}){
  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
@@ -743,15 +736,15 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
 
 const baseAppearanceStyles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
-  examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#383E48',borderWidth:1,borderColor:'#737769',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#737769',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#F1F2EC',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#737769'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#171A20',fontWeight:'900'},choiceInk:{color:'#383E48',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#383E48',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
-  teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:160,height:114,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:12,textAlign:'center'},
+  examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#383E48',borderWidth:1,borderColor:'#355F8D',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#355F8D',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#EAF6FF',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#355F8D'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#171A20',fontWeight:'900'},choiceInk:{color:'#383E48',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#383E48',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
+  teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:160,height:114,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:20,textAlign:'center'},
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
   head: { flexDirection:'row',gap:8,alignItems:'center',flexShrink:0,padding:8,borderRadius:20,...sapphire },
   headButton:{minWidth:44,minHeight:42,borderRadius:15,paddingHorizontal:8,backgroundColor:'#FFFFFF24',alignItems:'center',justifyContent:'center'},headButtonText:{color:palette.white,fontWeight:'800',fontSize:13},
   icon: { width: 44, height: 44,borderRadius:22 },
   headCopy: { flex: 1,minWidth:0 },
   title: { color: palette.white, fontSize: 19, fontWeight: '800' },
-  hint: { color: '#DADCD3', marginTop: 3, fontSize: 13, lineHeight: 18 },
+  hint: { color: '#B4DDFF', marginTop: 3, fontSize: 13, lineHeight: 18 },
   status: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -761,8 +754,8 @@ const baseAppearanceStyles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
-  statusDot: { color: '#515749', fontSize: 10 },
-  statusText: { color: '#515749', fontWeight: '700', fontSize: 12 },
+  statusDot: { color: '#355F8D', fontSize: 10 },
+  statusText: { color: '#355F8D', fontWeight: '700', fontSize: 12 },
   context: { borderWidth: 1, borderColor: palette.border, borderRadius: 18, padding: 12, gap: 9 },
   contextLabel: { color: palette.ink, fontWeight: '800' },
   subjects: { gap: 7 },
@@ -816,10 +809,10 @@ const baseAppearanceStyles = StyleSheet.create({
     paddingHorizontal:14,
     paddingVertical:10,
     ...pearlGlass,
-    backgroundColor:'#F1F2EC',
+    backgroundColor:'#EAF6FF',
   },
   messageName: { color: palette.blue, fontSize: 12, fontWeight: '800', marginBottom: 4 },
-  studentName: { color: '#DADCD3' },
+  studentName: { color: '#B4DDFF' },
   messageText: { color: palette.ink, fontSize: 15,lineHeight:24 },
   studentText: { color: palette.ink },
   sources: {
@@ -843,22 +836,15 @@ const baseAppearanceStyles = StyleSheet.create({
   thinkingText: { flex: 1, color: palette.ink, fontSize: 13, lineHeight: 18 },
   error: {
     color: '#A34242',
-    backgroundColor: '#FFF3F3',
+    backgroundColor: '#EAF6FF',
     borderRadius: 12,
     padding: 10,
     lineHeight: 20,
   },
-  toolToggle:{alignSelf:'center',paddingHorizontal:15,minHeight:40,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#737769'},
-  quick: { flexDirection:'row',gap:6,paddingHorizontal:3,paddingTop:6 },
-  quickButton: {
-    flex: 1,
-    borderRadius: 999,
-    paddingVertical: 8,
-    paddingHorizontal: 9,
-    ...pearlGlass,
-    alignItems: 'center',
-  },
-  quickText: { color: palette.navy, fontSize: 11, fontWeight: '800' },
+  toolToggle:{alignSelf:'center',paddingHorizontal:15,minHeight:40,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#355F8D'},
+  quick: { flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:8 },
+  quickButton: {width:'48.8%',borderRadius:22,paddingVertical:6,alignItems:'center',gap:2},
+  quickText: {color:palette.navy,fontSize:15,fontWeight:'800'},
   composer: {
     flexDirection: 'row',
     gap: 8,

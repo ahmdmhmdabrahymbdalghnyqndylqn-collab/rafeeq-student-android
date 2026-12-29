@@ -21,9 +21,15 @@ export function nightStyle<T extends ViewStyle|TextStyle|ImageStyle>(style:T):T{
  for(const key of Object.keys(result)){
   const value=result[key];if(!isHex(value))continue;const light=luminance(value);
   if(key==='color'||key==='placeholderTextColor'||key==='tintColor'){
-   if(light<175){const [r,g,b]=[parseInt(value.slice(1,3),16),parseInt(value.slice(3,5),16),parseInt(value.slice(5,7),16)];result[key]=g>r*1.4&&b>r*1.4?'#BCE9FF':r>g*1.4?'#FF9696':g>r*1.4?'#79E8AA':light<85?'#FAF9F6':'#E8E5DE';}
+   if(light<175){const [r,g,b]=[parseInt(value.slice(1,3),16),parseInt(value.slice(3,5),16),parseInt(value.slice(5,7),16)];result[key]=g>r*1.4&&b>r*1.4?'#EFF8FF':r>g*1.4?'#FF9696':g>r*1.4?'#79E8AA':light<85?'#EAF6FF':'#EAF6FF';}
   }else if(key==='backgroundColor'&&light>200){const r=parseInt(value.slice(1,3),16),g=parseInt(value.slice(3,5),16),b=parseInt(value.slice(5,7),16);result[key]=r>g+15?'#43262B':g>r+15&&g>b+10?'#21483A':'#123960';}
   else if(key.startsWith('border')&&key.endsWith('Color')&&light>175)result[key]=key==='borderTopColor'?'#99DFFF':key==='borderBottomColor'?'#337AB9':'#528CC2';
+ }
+ if(result.experimental_backgroundImage){
+   result.experimental_backgroundImage='linear-gradient(152deg, #1F578999, #03274BD9, #012043DA, #104A7D99)';
+   result.backgroundColor='#031D40CB';
+   result.borderColor='#8BCEFF';
+   result.borderTopColor='#E4FAFF';
  }
  return result as T;
 }

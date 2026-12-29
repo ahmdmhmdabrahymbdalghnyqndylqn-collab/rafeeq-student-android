@@ -69,7 +69,7 @@ export default function StudentTabsLayout() {
         tabBarActiveTintColor: '#F6F6F6',
         tabBarInactiveTintColor: '#F2F3F5',
         tabBarHideOnKeyboard: true,
-        animation: 'shift',
+        animation: 'fade',
         freezeOnBlur: true,
       }}
     >

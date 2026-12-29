@@ -94,3 +94,14 @@ it('answers a spoken daily request locally, once the transcript is final',async(
   expect(fetchMock).not.toHaveBeenCalled();
  }finally{fetchMock.mockRestore();}
 });
+
+it('answers a casual greeting without textbook retrieval',async()=>{
+ const fetchMock=jest.spyOn(globalThis,'fetch');
+ try{
+   const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+   const result=[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name==='result')![1];
+   await act(async()=>result({results:[{transcript:'هاي كيفك؟'}],isFinal:true}));
+   expect(await screen.findByText(/الحمد لله أنا بخير/)).toBeTruthy();
+   expect(fetchMock).not.toHaveBeenCalled();
+ }finally{fetchMock.mockRestore();}
+});

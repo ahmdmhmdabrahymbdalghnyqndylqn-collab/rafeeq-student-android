@@ -3,13 +3,13 @@
     "name": "Rafeeq",
     "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.31",
+    "version": "1.2.32",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/crystal/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 35,
+      "versionCode": 36,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/crystal/adaptive.png",
@@ -32,7 +32,7 @@
           "defaultChannel": "competition-messages-v2"
         }
       ],
-      "expo-speech-recognition",
+      ["expo-speech-recognition", {"androidSpeechServicePackages":["com.google.android.googlequicksearchbox","com.google.android.tts","com.samsung.android.bixby.agent","com.samsung.android.svoiceime"]}],
       [
         "expo-audio",
         {

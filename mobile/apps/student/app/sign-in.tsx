@@ -1,3 +1,4 @@
+import {nightStyles,useAppearance} from '../lib/appearance';
 import {Text, TextInput} from '../components/Typography';
 import { useCallback, useMemo, useState, type ComponentProps } from 'react';
 import {ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View} from 'react-native';
@@ -27,7 +28,9 @@ const trackCopy: Record<Track, { ar: string; en: string }> = {
   math: { ar: 'رياضي', en: 'Mathematics' },
 };
 
+function useFormStyles(){return useAppearance().dark?nightStyles(formBase):formBase;}
 export default function SignInScreen() {
+  const styles=useFormStyles();
   const { direction, locale,setLocale } = useLocale();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [name, setName] = useState('');
@@ -153,7 +156,7 @@ export default function SignInScreen() {
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-          <View style={styles.newAuthHero}><Image source={require('../assets/onyx/logo.png')} style={styles.newLogo}/><Text style={styles.newBrand}>{locale==='ar'?'رفيق':'Rafeeq'}</Text>{locale==='ar'&&<Text style={styles.newEnglish}>Rafeeq</Text>}<Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View><View style={{flexDirection:'row',gap:8}}><Pill label="العربية" active={locale==='ar'} onPress={()=>void setLocale('ar')}/><Pill label="English" active={locale==='en'} onPress={()=>void setLocale('en')}/></View>
+          <View style={styles.newAuthHero}><Image source={require('../assets/crystal/0.webp')} style={styles.newLogo}/><Text style={styles.newBrand}>{locale==='ar'?'رفيق':'Rafeeq'}</Text>{locale==='ar'&&<Text style={styles.newEnglish}>Rafeeq</Text>}<Text style={styles.newGreeting}>{locale==='ar'?'مرحبًا بك في رفيق':'Welcome to Rafeeq'}</Text><Text style={styles.newSubtitle}>{locale==='ar'?'مساعدك الذكي في الدراسة':'Your smart study companion'}</Text></View><View style={{flexDirection:'row',gap:8}}><Pill label="العربية" active={locale==='ar'} onPress={()=>void setLocale('ar')}/><Pill label="English" active={locale==='en'} onPress={()=>void setLocale('en')}/></View>
 
           <GlassPanel style={styles.formCard}>
             <View style={styles.heading}>
@@ -231,7 +234,7 @@ export default function SignInScreen() {
               onPress={() => void submitPhone()}
               style={[styles.primary, busy && styles.disabled]}
             >
-              <Material gold radius={17}/>{busy ? (
+              <Material dark radius={17}/>{busy ? (
                 <ActivityIndicator color={palette.white} />
               ) : (
                 <Text style={styles.primaryText}>{copy.continue}</Text>
@@ -270,6 +273,7 @@ function Field({
   textAlign,
   ...props
 }: { label: string; textAlign: 'left' | 'right' } & ComponentProps<typeof TextInput>) {
+  const styles=useFormStyles();
   return (
     <View style={styles.field}>
       <Text style={[styles.label, { textAlign }]}>{label}</Text>
@@ -292,6 +296,7 @@ function Choice({
   label: string;
   onPress: () => void;
 }) {
+  const styles=useFormStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -304,8 +309,8 @@ function Choice({
   );
 }
 
-const styles = StyleSheet.create({
- newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain'},newBrand:{fontSize:38,fontWeight:'900',color:'#121212',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#737769'},newGreeting:{fontSize:23,fontWeight:'900',color:'#121212',marginTop:8},newSubtitle:{fontSize:14,color:'#666666',textAlign:'center'},
+const formBase = StyleSheet.create({
+ newAuthHero:{alignItems:'center',gap:4,paddingVertical:16},newLogo:{width:105,height:80,resizeMode:'contain'},newBrand:{fontSize:38,fontWeight:'900',color:'#121212',textShadowColor:'#FFFFFF',textShadowRadius:8},newEnglish:{fontSize:15,fontWeight:'900',letterSpacing:3,color:'#355F8D'},newGreeting:{fontSize:23,fontWeight:'900',color:'#121212',marginTop:8},newSubtitle:{fontSize:14,color:'#666666',textAlign:'center'},
   flex: { flex: 1 },
   page: { padding: 18, paddingBottom: 40, gap: 18 },
   authHero: {
@@ -331,7 +336,7 @@ const styles = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   logo: { width: 49, height: 49, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.94)' },
   wordmark: { fontSize: 25, color: palette.white, fontWeight: '900', letterSpacing: -0.4 },
-  brandTagline: { color: '#F1F2EC', fontSize: 11, fontWeight: '700', marginTop: -2 },
+  brandTagline: { color: '#EAF6FF', fontSize: 11, fontWeight: '700', marginTop: -2 },
   heroTitle: {
     color: palette.white,
     fontSize: 27,
@@ -339,12 +344,12 @@ const styles = StyleSheet.create({
     lineHeight: 35,
     maxWidth: '78%',
   },
-  heroSubtitle: { color: '#F1F2EC', fontSize: 13, lineHeight: 20, maxWidth: '75%' },
+  heroSubtitle: { color: '#EAF6FF', fontSize: 13, lineHeight: 20, maxWidth: '75%' },
   formCard: {
     ...pearlGlass,
     borderRadius: 28,
     borderWidth: 1,
-    borderColor: '#DADCD3',
+    borderColor: '#B4DDFF',
     padding: 18,
     gap: 13,
     shadowColor: palette.forest,
@@ -392,11 +397,11 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 3,
   },
-  primaryText: { color: palette.ink, fontWeight: '900', fontSize: 16 },
+  primaryText: { color: palette.white, fontWeight: '900', fontSize: 16 },
   disabled: { opacity: 0.55 },
   message: {
     color: '#8E3434',
-    backgroundColor: '#FFF3F3',
+    backgroundColor: '#EAF6FF',
     padding: 12,
     borderRadius: 13,
     lineHeight: 20,
