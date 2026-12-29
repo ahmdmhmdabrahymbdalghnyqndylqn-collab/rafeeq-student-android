@@ -349,13 +349,13 @@ export default function SignInScreen() {
                   accessibilityRole="button"
                   disabled={busy}
                   onPress={() => void submitPhone()}
-                  style={[styles.primary, busy && styles.disabled]}
+                  style={[styles.primary, {backgroundColor:'#F6DCAB',borderWidth:1,borderColor:'#A16A25'}, busy && styles.disabled]}
                 >
-                  <Material dark radius={17} />
+                  <Material gold radius={17} />
                   {busy ? (
-                    <ActivityIndicator color={palette.white} />
+                    <ActivityIndicator color='#382309' />
                   ) : (
-                    <Text style={styles.primaryText}>{copy.continue}</Text>
+                    <Text style={[styles.primaryText,{color:'#382309'}]}>{copy.continue}</Text>
                   )}
                 </Pressable>
               </Animated.View>

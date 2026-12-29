@@ -72,8 +72,13 @@ function Dashboard() {
     borderWidth: 1.4,
   };
   const button = {
-    width: 43,
-    height: 43,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    marginHorizontal: 1,
+    borderColor: dark?'#CBA36B':'#C49964',
+    borderWidth: 1,
+    backgroundColor: dark?'#322319DE':'#FFF9EACC',
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   };
@@ -144,7 +149,7 @@ function Dashboard() {
           paddingTop: 7,
           paddingBottom: 9,
           flexGrow: 1,
-          justifyContent: 'center',
+          justifyContent: 'flex-start',
         }}
         showsVerticalScrollIndicator={false}
       >
@@ -176,7 +181,7 @@ function Dashboard() {
               position: 'absolute',
               left: -7,
               right: -7,
-              top: 11,
+              top: 0,
               flexDirection: 'row',
               direction: 'ltr',
               justifyContent: 'space-between',
@@ -189,10 +194,7 @@ function Dashboard() {
                 onPress={() => router.push('/preferences')}
                 style={button}
               >
-                <Image
-                  source={require('../../assets/luxury-icons/bell.png')}
-                  style={{ width: 42, height: 42, resizeMode: 'contain' }}
-                />
+                <Image source={require('../../assets/luxury-icons/bell.png')} style={{width:48,height:48,resizeMode:'contain',tintColor:headInk}} />
               </Pressable>
               <Pressable
                 testID="home-theme-toggle"
@@ -202,7 +204,7 @@ function Dashboard() {
                 onPress={toggle}
                 style={button}
               >
-                <Text style={{ color: headInk, fontSize: 24 }}>{dark ? '☼' : '☾'}</Text>
+                <Text style={{color:headInk,fontSize:24,fontWeight:'900'}}>{dark?'☼':'☾'}</Text>
               </Pressable>
             </View>
             <View style={{ flexDirection: 'row' }}>
@@ -226,22 +228,12 @@ function Dashboard() {
                 onPress={() => setMenu(true)}
                 style={button}
               >
-                <Text style={{ fontSize: 26, color: headInk }}>⋮</Text>
+                <Text style={{fontSize:26,color:headInk,fontWeight:'900'}}>⋮</Text>
               </Pressable>
             </View>
           </View>
         </View>
-        <Text
-          style={{
-            color: headInk,
-            fontWeight: '800',
-            fontSize: 22 * size,
-            marginBottom: 9 * size,
-            textAlign: ar ? 'right' : 'left',
-          }}
-        >
-          {ar ? 'اختصاراتي' : 'My shortcuts'}
-        </Text>
+        <View style={{height:20*size}} />
         <View style={[s.grid, { rowGap: 10 * scale }]}>
           {[
             {

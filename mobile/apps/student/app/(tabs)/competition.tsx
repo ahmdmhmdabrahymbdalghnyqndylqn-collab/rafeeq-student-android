@@ -480,8 +480,8 @@ export default function CompetitionScreen() {
     <AppSurface tabbed>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <TitleBar title={room?t('competition'):section==='setup'?(locale==='ar'?'إعداد المنافسة':'Competition setup'):section==='available'?(locale==='ar'?'المتنافسون المتاحون':'Available competitors'):t('competition')} icon={artwork.competition} onBack={!room&&section!=='menu'?()=>setSection('menu'):undefined}/>
-        {!room&&section==='menu'&&<><View style={styles.landing}><Image source={artwork.competition} style={{width:90,height:68,resizeMode:'contain'}}/><Text style={{fontSize:22,fontWeight:'900',color:dark?'#F7F7F7':palette.ink}}>{locale==='ar'?'نافس وتعلّم':'Compete and learn'}</Text><Text style={{color:dark?'#C5C5C5':palette.muted,textAlign:'center'}}>{locale==='ar'?'تحدَّ نفسك وتنافس مع طلاب من مختلف الدول':'Challenge yourself with students from different countries'}</Text><CompetitionPoints userId={userId} refreshKey={String(historyOpen)} locale={locale}/><JewelButton label={locale==='ar'?'＋  بدء منافسة جديدة':'＋ New competition'} onPress={()=>setSection('setup')} style={{alignSelf:'stretch'}}/></View>{[{label:locale==='ar'?'المتنافسون المتاحون':'Available competitors',detail:String(waiting.length),action:()=>setSection('available')},{label:locale==='ar'?'سجل المنافسات':'Competition history',detail:'',action:()=>setHistoryOpen(true)},{label:locale==='ar'?'محادثات المنافسين':'Competitor chats',detail:'',action:()=>{setChatPeer(undefined);setContactsOpen(true);}},{label:locale==='ar'?'قواعد المنافسة':'Competition rules',detail:'',action:()=>Alert.alert(locale==='ar'?'قواعد المنافسة':'Competition rules',locale==='ar'?'اختر نفس إعدادات المنافس. لا تظهر الإجابات الصحيحة حتى انتهاء الجولة.':'Match the opponent settings. Correct answers are revealed after the round.')}].map(item=><Pressable key={item.label} onPress={item.action} style={styles.menuRow}><Text style={styles.waitingName}>{item.label}</Text><Text style={styles.chatEmpty}>{item.detail}  ‹</Text></Pressable>)}</>}
-        {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material gold radius={20}/><Text style={styles.startText}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
+        {!room&&section==='menu'&&<><View style={styles.landing}><Image source={artwork.competition} style={{width:90,height:68,resizeMode:'contain'}}/><Text style={{fontSize:22,fontWeight:'900',color:dark?'#F7F7F7':palette.ink}}>{locale==='ar'?'نافس وتعلّم':'Compete and learn'}</Text><Text style={{color:dark?'#C5C5C5':palette.muted,textAlign:'center'}}>{locale==='ar'?'تحدَّ نفسك وتنافس مع طلاب من مختلف الدول':'Challenge yourself with students from different countries'}</Text><CompetitionPoints userId={userId} refreshKey={String(historyOpen)} locale={locale}/><JewelButton label={locale==='ar'?'＋  بدء منافسة جديدة':'＋ New competition'} onPress={()=>setSection('setup')} style={{alignSelf:'stretch'}}/></View>{[{label:locale==='ar'?'المتنافسون المتاحون':'Available competitors',detail:String(waiting.length),action:()=>setSection('available')},{label:locale==='ar'?'سجل المنافسات':'Competition history',detail:'',action:()=>setHistoryOpen(true)},{label:locale==='ar'?'محادثات المنافسين':'Competitor chats',detail:'',action:()=>{setChatPeer(undefined);setContactsOpen(true);}},{label:locale==='ar'?'قواعد المنافسة':'Competition rules',detail:'',action:()=>Alert.alert(locale==='ar'?'قواعد المنافسة':'Competition rules',locale==='ar'?'اختر نفس إعدادات المنافس. لا تظهر الإجابات الصحيحة حتى انتهاء الجولة.':'Match the opponent settings. Correct answers are revealed after the round.')}].map(item=><Pressable key={item.label} onPress={item.action} style={[styles.menuRow,{borderColor:dark?'#BA9362':'#C49656',borderWidth:1.2,backgroundColor:dark?'#35291FF0':'#FFF9ECDD'}]}><Text style={styles.waitingName}>{item.label}</Text><Text style={styles.chatEmpty}>{item.detail}  ‹</Text></Pressable>)}</>}
+        {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material gold radius={20}/><Text style={[styles.startText,{color:"#392304"}]}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
         {!room ? (section==='setup'&&<MatchSetup
             direction={direction}
             locale={locale}
@@ -867,11 +867,11 @@ export function QuestionCard({
             }}
             disabled={disabled || answer !== undefined}
             onPress={() => setDraft(index)}
-            style={[styles.option, selected === index && styles.optionSelected,selected === index && correctOption===undefined && {backgroundColor:dark?'#8B6030':'#F4E3D0',borderColor:dark?'#EED5B8':'#CC9F6C'},correctOption!==undefined&&(index===correctOption?styles.reviewCorrect:selected===index?styles.reviewWrong:null)]}
+            style={[styles.option, {flexDirection:locale==='ar'?'row-reverse':'row',alignItems:'center',gap:10,backgroundColor:(dark?['#402E1B','#213B33','#372C43','#422725']:['#FFF1D4','#E2F4EB','#F3ECFF','#FFE8E2'])[index%4]}, selected === index && styles.optionSelected,selected === index && correctOption===undefined && {backgroundColor:dark?'#8B6030':'#F4E3D0',borderColor:dark?'#EED5B8':'#CC9F6C'},correctOption!==undefined&&(index===correctOption?styles.reviewCorrect:selected===index?styles.reviewWrong:null)]}
           >
-            {correctOption===undefined&&selected!==index&&<Material gold={false} radius={12}/>}<Text
+            <View style={{backgroundColor:['#83510C','#216455','#624689','#964136'][index%4],width:30,height:30,borderRadius:15,alignItems:'center',justifyContent:'center'}}><Text style={{fontWeight:'900',color:'#FFFFFF'}}>{(locale==='ar'?'١٢٣٤':'1234')[index]}</Text></View><Text
               style={[
-                styles.optionText,
+                styles.optionText,{flex:1},
                 selected === index && correctOption===undefined && styles.optionTextSelected,
                 selected === index && correctOption===undefined && {color:dark?'#FFFFFF':'#45321D'},
                 { textAlign },
@@ -882,7 +882,7 @@ export function QuestionCard({
           </Pressable>
         ))}
       </View>
-      {correctOption!==undefined?<Text style={{color:'#17603D',fontWeight:'800',textAlign}}>{locale==='ar'?'الإجابة الصحيحة: ':'Correct answer: '}{question.options[correctOption]}</Text>:null}
+      {correctOption!==undefined?<Text style={{color:dark?'#A2F0BE':'#17603D',fontWeight:'800',textAlign}}>{locale==='ar'?'الإجابة الصحيحة: ':'Correct answer: '}{question.options[correctOption]}</Text>:null}
       {submitting ? (
         <ActivityIndicator color={palette.blue} />
       ) : answer !== undefined ? (
@@ -947,7 +947,7 @@ function Choice({
       onPress={onPress}
       style={[styles.choice, active && styles.choiceActive]}
     >
-      {active&&<Material gold radius={999}/>}<Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
+      {active&&<Material gold radius={999}/>}<Text style={[styles.choiceText, active && {color:"#392304"}]}>{label}</Text>
     </Pressable>
   );
 }

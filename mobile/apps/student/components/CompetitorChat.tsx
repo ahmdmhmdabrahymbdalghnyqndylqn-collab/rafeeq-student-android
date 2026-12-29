@@ -747,10 +747,12 @@ function Bubble({
       style={[
         s.bubble,
         mine ? s.mine : s.theirs,
-        dark && !mine && { backgroundColor: '#45321D', borderColor: '#E6C299' },
+        mine ? {backgroundColor:dark?'#68421E':'#F5D18D',borderColor:dark?'#FFC876':'#A86A17'} :
+          {backgroundColor:dark?'#302C38':'#FFFCF5',borderColor:dark?'#C6B8D6':'#C7BAA8'},
       ]}
       testID={mine ? 'my-chat-message' : 'opponent-chat-message'}
     >
+      <Text style={{fontWeight:'800',fontSize:12,color:mine?(dark?'#FFE0A6':'#5E3303'):(dark?'#E3D7FE':'#574767')}}>{mine?(ar?'أنت':'You'):(ar?'المنافس':'Opponent')}</Text>
       {message.kind === 'image' && url ? (
         <Pressable onPress={() => void Linking.openURL(url)}>
           <Image source={{ uri: url }} style={s.image} resizeMode="contain" />
@@ -776,7 +778,7 @@ function Bubble({
         </Text>
       ) : null}
       <Text style={{ color, fontSize: 15, lineHeight: 22 }}>{message.content}</Text>
-      <Text style={{ fontSize: 12, color: dark ? '#F1E5D7' : palette.muted, textAlign: 'right' }}>
+      <Text style={{ fontSize: 12, color: dark ? '#F1E5D7' : '#593C25', textAlign: 'right' }}>
         {new Date(message.created_at).toLocaleTimeString(ar ? 'ar' : 'en', {
           hour: '2-digit',
           minute: '2-digit',

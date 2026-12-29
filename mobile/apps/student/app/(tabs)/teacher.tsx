@@ -27,7 +27,7 @@ import { keyboardInset } from '../../lib/keyboard-inset';
 import { requestedExamCount, examBatchPrompt, examPairs, uniquePairs, formatExam, type ExamPair } from '../../lib/long-exam';
 
 const REQUEST_TIMEOUT_MS = 90_000;
-const QUIZ_BATCH_SIZE = 8;
+const QUIZ_BATCH_SIZE = 3;
 const QUIZ_BATCH_TIMEOUT_MS = 60_000;
 
 type Source = { title: string; subject: string; page: number };
@@ -37,6 +37,7 @@ type ChatMessage = {
   content: string;
   sourcesVerified?:boolean;
   sources?: Source[];
+  general?:boolean;
   quiz?:QuizQuestion[];
   submitted?:Record<number,number>;
 };
@@ -61,6 +62,13 @@ function friendlyConnectionError(error: unknown, locale: 'ar' | 'en'): string {
     return locale === 'ar'
       ? 'استغرق الرد وقتًا أطول من المعتاد. حاول مجددًا.'
       : 'The reply took longer than usual. Please try again.';
+  const status=(error as {status?:number})?.status;
+  const ar=locale==='ar';
+  if(status===401)return ar?'انتهت الجلسة. سجّل الدخول مجددًا.':'Sign in again to refresh your session.';
+  if(status===429)return ar?'بلغت حد الطلبات المؤقت. احتفظنا بأسئلتك، حاول لاحقًا.':'Request limit reached. Please retry later.';
+  if(status===422)return ar?'لم أجد نصًا مطابقًا. حدّد المادة واسم الدرس بدقة أو أرفق الصفحة.':'No matching source. Specify the subject and lesson or attach the page.';
+  if(status===502)return ar?'تعذّر التحقق من خيارات الأسئلة. أعد المحاولة.':'Could not validate the questions. Retry.';
+  if(status===503)return ar?'خدمة معلمك مشغولة مؤقتًا. حاول بعد قليل.':'Your tutor is temporarily unavailable.';
   const message = error instanceof Error ? error.message : '';
   if (
     /unknownhost|unable to resolve host|network request failed|failed to fetch|network/i.test(
@@ -69,7 +77,7 @@ function friendlyConnectionError(error: unknown, locale: 'ar' | 'en'): string {
   )
     return locale === 'ar'
       ? 'تعذر الاتصال بمعلمك الآن. تأكد من اتصال الإنترنت ثم أعد المحاولة.'
-      : 'The Your tutor could not be reached. Check your connection and try again.';
+      : 'Your tutor could not be reached. Check your connection and try again.';
   return locale === 'ar'
     ? 'تعذر تجهيز إجابة المعلم الآن. أعد المحاولة بعد قليل.'
     : 'The teacher could not prepare an answer right now. Please try again shortly.';
@@ -233,6 +241,7 @@ function TeacherContent() {
     [messages],
   );
 
+  const [retryQuiz,setRetryQuiz]=useState<{key:string;question:string;groups:number;items:QuizQuestion[];id:string;general:boolean}|null>(null);
   const send = useCallback(
     async (preset?: string, groups = 1, lessonConfirmed=false,spoken=false) => {
       const file = preset === undefined||spoken ? attachment : null;
@@ -253,14 +262,17 @@ function TeacherContent() {
 
       void trackUsage('teacher_request');
       const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: file ? question + '\n' + (video?(locale==='ar'?'لقطات من المقطع':'Video frames'):file.name) : question };
-      setMessages((current) => [...current, studentMessage]);
+      const key=JSON.stringify([historyKey,locale,subject,unit.trim(),question,groups]);
+      const resume=!file&&retryQuiz?.key===key&&!messages.some(m=>m.id===retryQuiz?.id&&m.submitted)?retryQuiz:null;
+      setRetryQuiz(null);
+      if(!resume)setMessages((current) => [...current, studentMessage]);
       setInput('');
       setError('');
       const speak=(value:string)=>{
         if(spoken&&focused.current)voiceReply(value);
       };
       const previous=messages[messages.length-1];
-      const localAnswer = !file && await accountReply(question,locale==='ar',session?.user,previous?.role==='assistant'?previous.content:'');
+      const localAnswer = !file && !isQuizRequest(question) && await accountReply(question,locale==='ar',session?.user,previous?.role==='assistant'?previous.content:'').catch(()=>null);
       if (localAnswer) {
         speak(localAnswer);
         setMessages((current) => [
@@ -275,14 +287,15 @@ function TeacherContent() {
       Keyboard.dismiss();
       requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
 
-      const contextual=file?question:await resumeStudy(question,session?.user.id);
+      const contextual=file||isQuizRequest(question)?question:await resumeStudy(question,session?.user.id).catch(()=>question);
       const interactive=!file && isQuizRequest(question);
       const count = file ? 0 : requestedExamCount(question, groups > 1 ? groups * 3 : interactive?3:0);
-      const quizQuestions:QuizQuestion[]=[];const pastQuestions=messages.flatMap(m=>m.quiz??[]).slice(-100);
+      let general=resume?.general??false;
+      const quizQuestions:QuizQuestion[]=[...(resume?.items??[])];const pastQuestions=messages.flatMap(m=>m.quiz??[]).slice(-100);
       const longExam = count > 5;
       const pairs: ExamPair[] = [];
       const collectedSources: Source[] = [];
-      const examId = makeId();
+      const examId = resume?.id??makeId();
       if(interactive)setBuildingExam(examId);
       const attempts = interactive?Math.ceil(count/QUIZ_BATCH_SIZE)+(longExam?4:2):longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
       let lastBatchError:unknown=null;
@@ -296,10 +309,10 @@ function TeacherContent() {
           const timeout = setTimeout(() => controller.abort(), Math.min(remaining,interactive?QUIZ_BATCH_TIMEOUT_MS:REQUEST_TIMEOUT_MS));
           try {
             const wanted = Math.min(interactive?(group===0&&count>QUIZ_BATCH_SIZE?3:QUIZ_BATCH_SIZE):3, count - (interactive?quizQuestions.length:pairs.length));
-            const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450)+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة بحرف صحيح، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, correct answer letter and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):contextual;
+            const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450).replace(/[0-9٠-٩]+(?=\s*[- ]?\s*(?:سؤال|أسئلة|اسئلة|questions?))/giu,String(wanted))+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة صحيحة واحدة، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, one correct answer and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):contextual;
             const skillFocus=['فهم المفاهيم','التطبيق على موقف جديد','المقارنة والاستنتاج'];
             const lessonInstruction=locale==='ar'?'اختبر الطالب حصراً في هذا الدرس: ':'Test only this lesson: ';
-            const prompt=teacherPrompt(interactive?lessonInstruction+unit.trim()+'\n'+rawPrompt+'\n'+(locale==='ar'?skillFocus[group%3]:['Concepts','Application','Comparison and inference'][group%3]):rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
+            const prompt=interactive?lessonInstruction+unit.trim()+'\n'+rawPrompt+'\n'+(locale==='ar'?skillFocus[group%3]:['Concepts','Application','Comparison and inference'][group%3]):teacherPrompt(rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
             if(interactive||longExam) setExamProgress((interactive?quizQuestions.length:pairs.length) + ' / ' + count);
             let form: FormData | undefined;
             const frames=visual&&file?await visionFrames(file.uri,video):null;
@@ -318,7 +331,7 @@ function TeacherContent() {
                 ...(form ? {} : {'content-type': 'application/json'}),
                 Authorization: 'Bearer ' + (session?.access_token ?? ''),
               },
-              body: form ?? JSON.stringify({ frames,spoken,message: visual?question:prompt, subject, unit: unit.trim(), history: !interactive&&contextual===question&&isFollowUp(question)&&!previous?.quiz?history:[], locale, ...(interactive?{examCount:wanted,quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
+              body: form ?? JSON.stringify({ frames,spoken,message: visual?question:prompt, subject, unit: unit.trim(), history: !interactive&&contextual===question&&isFollowUp(question)&&!previous?.quiz?history:[], locale, ...(interactive?{examCount:wanted,allowTopicQuiz:!/(?:كتاب|منهج|المقرر|صفحة|مكتبة|book|page|curriculum)/iu.test(question+' '+unit),quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
@@ -359,9 +372,11 @@ function TeacherContent() {
                 : [],
             );
             if(interactive){const fresh=freshQuizQuestions([...pastQuestions,...quizQuestions],parseQuiz(answer),wanted);quizQuestions.push(...fresh);
+              if(!fresh.length)lastBatchError=Object.assign(Error('Invalid quiz'),{status:502});
               if(fresh.length){
+                general=general||(body as {basis?:string}).basis==='topic';
                 if(quizQuestions.length===fresh.length)void rememberStudy(session?.user.id,question,[subject,unit].filter(Boolean).join(" · "));
-                const item:ChatMessage={id:examId,role:'assistant',quiz:[...quizQuestions],content:locale==='ar'?'امتحان تفاعلي':'Interactive exam'};
+                const item:ChatMessage={id:examId,role:'assistant',general,quiz:[...quizQuestions],content:locale==='ar'?'امتحان تفاعلي':'Interactive exam'};
                 setMessages(current=>current.some(m=>m.id===examId)?current.map(m=>m.id===examId?{...m,...item}:m):[...current,item]);
               }
               setExamProgress(quizQuestions.length+' / '+count);} else if(longExam) {
@@ -381,7 +396,7 @@ function TeacherContent() {
             }
           } catch(batchError) {
             const status=(batchError as {status?:number}|null)?.status;
-            if(!interactive||(status!==undefined&&status>=400&&status<500&&status!==408))throw batchError;
+            if(!interactive||(status===503&&group>=1&&!quizQuestions.length)||(status!==undefined&&status>=400&&status<500&&status!==408))throw batchError;
             lastBatchError=batchError;
             // Retain previous batches and try the remaining questions with a fresh nonce.
           } finally {
@@ -405,7 +420,11 @@ function TeacherContent() {
           return;
         }
         void trackUsage('teacher_error');
-        // Preserve validated questions on a timeout, explicitly marked incomplete.
+        if(interactive)setRetryQuiz({key,question,groups,items:[...quizQuestions],id:examId,general});
+        if(!interactive&&!pairs.length){
+          setMessages(current=>current.filter(m=>m.id!==studentMessage.id));
+          setInput(value=>value||question);
+        }
 
         setError((interactive&&quizQuestions.length<count?(locale==='ar'?'لم يكتمل الامتحان ('+quizQuestions.length+' من '+count+'). أعد المحاولة. ':'Exam incomplete ('+quizQuestions.length+' of '+count+'). Please retry. '):'')+(longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
@@ -416,7 +435,7 @@ function TeacherContent() {
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
       }
     },
-    [attachment, historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session,cancel,voiceReply],
+    [retryQuiz,attachment, historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session,cancel,voiceReply],
   );
 
   const exportAnswer = useCallback(async () => {
@@ -555,7 +574,7 @@ function TeacherContent() {
                 }
               />
             </View>}
-              {messages.map((message) => message.quiz?<InteractiveExam key={message.id} generating={buildingExam===message.id} questions={message.quiz} submitted={message.submitted} locale={locale} onSubmit={(submitted,report)=>setMessages(current=>current.map(m=>m.id===message.id?{...m,submitted,content:report}:m))}/>: (
+              {messages.map((message) => message.quiz?<View key={message.id}>{message.general&&<Text style={{color:dark?'#FFE6B9':'#533412',textAlign}}>{locale==='ar'?'يتضمن أسئلة مبنية على موضوع الدرس دون مرجع من المكتبة.':'Includes topic questions without a library reference.'}</Text>}<InteractiveExam generating={buildingExam===message.id} questions={message.quiz} submitted={message.submitted} locale={locale} onSubmit={(submitted,report)=>setMessages(current=>current.map(m=>m.id===message.id?{...m,submitted,content:report}:m))}/></View>: (
                 <MessageBubble
                   key={message.id}
                   message={message}
@@ -580,6 +599,7 @@ function TeacherContent() {
               )}
               {listening&&<Pressable onPress={microphone}><Text style={{textAlign:'center',padding:7,color:dark?'#FFF3DC':'#432B16'}}>{phase==='recording'?(locale==='ar'?'جارٍ التسجيل · اضغط لإرسال الصوت':'Recording · tap to send'):phase==='listening'?(locale==='ar'?'سامعك · اضغط للإيقاف':'Listening · tap to stop'):(locale==='ar'?'إيقاف المحادثة الصوتية':'Stop voice session')}</Text></Pressable>}
               {blocked&&<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings()}><Text style={{color:dark?'#EACCAA':'#895821',padding:12}}>{locale==='ar'?'فتح إعدادات رفيق':'Open Rafeeq settings'}</Text></Pressable>}
+              {error&&retryQuiz&& !thinking ? <Pressable accessibilityRole="button" style={styles.subjectConfirm} onPress={()=>{const retry=retryQuiz;if(retry)void send(retry.question,retry.groups,true)}}><Text style={{color:'white',fontWeight:'800'}}>{locale==='ar'?'إعادة المحاولة':'Retry'}</Text></Pressable>:null}
               {error ? (
                 <Text accessibilityRole="alert" style={[styles.error, { textAlign }]}>
                   {error}

@@ -85,8 +85,9 @@ export function Material({
         StyleSheet.absoluteFill,
         {
           borderRadius: radius,
+          backgroundColor: gold ? "#F5DCB0" : "#583817",
           experimental_backgroundImage: gold
-            ? 'linear-gradient(145deg, #F0D9C0, #E5BE93, #F8EDE0)'
+            ? 'linear-gradient(155deg, #FFFDF5 0%, #F9EBD2 32%, #DFB777 61%, #FFEBC5 88%, #FFFDF7 100%)'
             : 'linear-gradient(165deg, #946735, #422B12, #704E29)',
         },
       ]}
