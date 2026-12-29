@@ -101,7 +101,7 @@ test('spoken greetings wrapped by the app skip retrieval and inference, mixed qu
   }
   assert.equal(searches,0);
   assert.equal(calls.length,0);
-  await ask('مرحبا، ما قانون نيوتن؟');
+  await ask('مرحبا، ما قانون نيوتن حسب الكتاب؟');
   assert.equal(calls.length,1);
   assert.equal(searches,1);
  }finally{globalThis.fetch=original;}
@@ -141,4 +141,22 @@ test('image OCR fallback uses uploaded text without unrelated books or exam hist
   assert.equal(data.answer,'النص المستخرج');
   assert.equal(calls,2);
  }finally{globalThis.fetch=original;}
+});
+
+test('no library guesses for general conversation, voice and pictures',async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>new Response('{}');
+ try{
+ const calls=[],env=makeEnv('جواب',calls);
+ const post=async(path,body)=>worker.fetch(request(path,body,{authorization:'Bearer test'}),env);
+ const casual=await post('/chat',{message:'ساعدني على حل سؤال خطوة بخطوة. اطلب مني السؤال إن لم أرسله.'});
+ assert.deepEqual((await casual.json()).sources,[]);
+ const photo=await post('/vision',{message:'شو هاد',frames:['/9j/AAAA','/9j/BBBB']});
+ assert.deepEqual((await photo.json()).sources,[]);
+ assert.equal(calls.at(-1).messages.at(-1).content.length,3);
+ assert.equal((await post('/vision',{frames:['https://example.com']})).status,400);
+ env.AI.run=async model=>{if(model.includes('whisper'))return {text:'كم نقطة عندي'};if(model.includes('llama'))return {response:'كتاب مفتوح'};throw Error('vision');};
+ assert.equal((await (await post('/vision',{message:'صفها',frames:['/9j/AAAA']})).json()).answer,'كتاب مفتوح');
+ assert.equal((await (await post('/transcribe',{audio:'QUJDREVG'})).json()).transcript,'كم نقطة عندي');
+ }finally{globalThis.fetch=original}
 });
