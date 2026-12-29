@@ -48,11 +48,18 @@ export function useCompetitionPush(userId?:string){
     if(!error&&active)registeredToken=token;
    }catch{/* Native Firebase configuration is required; do not block sign-in. */}finally{busy=false;}
   };
+  const acknowledge=(notification:Notifications.Notification)=>{
+    const data=notification.request.content.data;
+    if(active&&data?.type==='competition-chat'&&typeof data.peer==='string'&&typeof data.messageId==='string'){
+      void client.rpc('rafeeq_receipts',{peer:data.peer,ids:[data.messageId]}).then(()=>undefined,()=>undefined);
+    }
+  };
+  const received=Notifications.addNotificationReceivedListener(acknowledge);
   const open=(r:Notifications.NotificationResponse|null)=>{
    if(!active||!r)return;const data=r.notification.request.content.data;
    const key=r.notification.request.identifier;if(lastResponse===key)return;
    if(data?.type==='competition-chat'&&typeof data.peer==='string'&&/^[0-9a-f-]{36}$/i.test(data.peer)){
-    lastResponse=key;router.navigate({pathname:'/competition',params:{peer:data.peer}});return;
+    acknowledge(r.notification);lastResponse=key;router.navigate({pathname:'/competition',params:{peer:data.peer}});return;
    }
    if(data?.type==='competition-ready'&&typeof data.roomId==='string'&&/^[0-9a-f-]{36}$/i.test(data.roomId)){
     lastResponse=key;router.navigate({pathname:'/(tabs)/competition',params:{roomId:data.roomId}});
@@ -62,7 +69,7 @@ export function useCompetitionPush(userId?:string){
   void register();void Notifications.getLastNotificationResponseAsync().then(open).catch(()=>undefined);
   const response=Notifications.addNotificationResponseReceivedListener(open);
   const state=AppState.addEventListener('change',next=>{if(next==='active')void register();});
-  return()=>{active=false;state.remove();response.remove();tokenChange.remove();};
+  return()=>{active=false;received.remove();state.remove();response.remove();tokenChange.remove();};
  },[userId]);
 }
 

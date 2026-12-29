@@ -63,6 +63,15 @@ Deno.serve(async req=>{
   }
   const id=body?.messageId;
   if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return reply(400,{error:'Invalid message'});
+  // Derive notification contents from the authenticated sender's stored row only.
+  const [profile,message]=await Promise.all([
+    server.from('profiles').select('display_name').eq('id',user.id).maybeSingle(),
+    server.from('competition_messages').select('kind,content').eq('id',id).eq('sender_id',user.id).maybeSingle()
+  ]);
+  const title=profile.data?.display_name?.trim().slice(0,60)||'رفيق • المنافسة';
+  const preview=message.data?.kind==='text'
+    ? message.data.content?.replace(/\s+/g,' ').trim().slice(0,140)
+    : ({audio:'رسالة صوتية',image:'صورة',file:'ملف مرفق'} as Record<string,string>)[message.data?.kind];
   // Validate Firebase before claiming so a missing/expired service credential does not
   // leave the queue locked for a minute.
   const access=await firebaseAccess();
@@ -76,7 +85,7 @@ Deno.serve(async req=>{
    let sent=false;
    for(let attempt=0;attempt<3&&!sent;attempt++){
     try{
-     const response=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({message:{token:r.token,notification:{title:'رفيق • المنافسة',body:'لديك رسالة جديدة من أحد منافسيك'},data:{type:'competition-chat',peer:r.sender_id,messageId:id},android:{priority:'HIGH',ttl:'604800s',notification:{channel_id:'competition-messages-v2',sound:'default',tag:id,visibility:'PRIVATE'}}}}),signal:AbortSignal.timeout(12000)});
+     const response=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({message:{token:r.token,notification:{title,body:preview||'لديك رسالة جديدة من أحد منافسيك'},data:{type:'competition-chat',peer:r.sender_id,messageId:id},android:{priority:'HIGH',ttl:'604800s',notification:{channel_id:'competition-messages-v2',sound:'default',tag:id,visibility:'PRIVATE'}}}}),signal:AbortSignal.timeout(12000)});
      if(response.ok){accepted++;sent=true;continue;}
      const result=await response.json().catch(()=>null);
      if(result?.error?.details?.some((v:{errorCode?:string})=>v.errorCode==='UNREGISTERED')){

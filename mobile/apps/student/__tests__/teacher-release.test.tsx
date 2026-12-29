@@ -7,7 +7,7 @@ import {ExpoSpeechRecognitionModule as Mic} from 'expo-speech-recognition';
 jest.mock('../lib/auth',()=>({useAuth:()=>({session:{user:{id:'test-student'},access_token:'test-token'}})}));
 jest.mock('../lib/usage',()=>({trackUsage:jest.fn(async()=>undefined)}));
 jest.mock('../lib/library',()=>({fetchLibraryCatalog:async()=>[]}));
-jest.mock('expo-router',()=>({useFocusEffect:jest.fn(),router:{navigate:jest.fn()}}));
+jest.mock('expo-router',()=>({useLocalSearchParams:()=>({}),useFocusEffect:jest.fn(),router:{navigate:jest.fn()}}));
 jest.mock('expo-speech',()=>({stop:jest.fn(async()=>undefined),speak:jest.fn()}));
 jest.mock('expo-speech-recognition',()=>({useSpeechRecognitionEvent:jest.fn(),ExpoSpeechRecognitionModule:{abort:jest.fn(),start:jest.fn(),isRecognitionAvailable:()=>true,requestPermissionsAsync:async()=>({granted:true})}}));
 beforeEach(async()=>{await AsyncStorage.removeItem('rafeeq.chat.test-student');});

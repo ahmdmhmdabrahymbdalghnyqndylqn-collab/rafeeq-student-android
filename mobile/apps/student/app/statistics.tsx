@@ -34,11 +34,31 @@ export default function Statistics() {
     [ar?'دقائق الدراسة':'Study minutes',Math.floor(seconds/60)],
     [ar?'نسبة الإنجاز':'Completion',Math.round(100*completed/tasks.length)+'%'],
   ]:[];
-  const ink=dark?'#FFFFFF':'#161616';
+  const week=Array.from({length:7},(_,i)=>{
+    const day=new Date(asOf);
+    day.setDate(day.getDate()-6+i);
+    const scheduled=tasks?.filter(t=>new Date(t.startsAt).toDateString()===day.toDateString())??[];
+    return {label:day.toLocaleDateString(ar?'ar':'en',{weekday:'short'}),total:scheduled.length,done:scheduled.filter(t=>t.completed).length};
+  });
+  const peak=Math.max(1,...week.map(day=>day.total));
+  const ink=dark?'#FFFFFF':'#093671';
   return <AppSurface><TitleBar title={ar?'إحصائياتي':'My statistics'} icon={artwork.stats}/>
     <ScrollView contentContainerStyle={{padding:18,gap:12}}>
       {!tasks&&!failed&&<ActivityIndicator/>}
       {failed&&<Text style={{color:ink}}>{ar?'تعذّر تحميل الإحصائيات.':'Statistics could not be loaded.'}</Text>}
+      {tasks&&<GlassPanel style={{padding:16,gap:14}}>
+        <Text style={{color:ink,fontSize:19,fontWeight:'800'}}>{ar?'آخر سبعة أيام':'Last seven days'}</Text>
+        <Text style={{color:ink}}>{ar?'المكتمل من الجلسات المجدولة':'Completed / scheduled sessions'}</Text>
+        <View style={{flexDirection:'row',alignItems:'flex-end'}}>
+          {week.map(day=><View key={day.label} style={{flex:1,alignItems:'center',gap:6}}>
+            <Text style={{color:ink,fontSize:12}}>{day.done}/{day.total}</Text>
+            <View style={{height:Math.max(2,100*day.total/peak),width:20,backgroundColor:'#71B4FC66',borderRadius:6,justifyContent:'flex-end'}}>
+              <View style={{height:100*day.done/peak,backgroundColor:dark?'#52DCF9':'#075CD0',borderRadius:6}}/>
+            </View>
+            <Text adjustsFontSizeToFit numberOfLines={1} style={{color:ink,fontSize:11}}>{day.label}</Text>
+          </View>)}
+        </View>
+      </GlassPanel>}
       {rows.map(([label,value])=><GlassPanel key={label} style={{padding:16}}>
         <View style={{flexDirection:'row',justifyContent:'space-between'}}>
           <Text style={{color:ink}}>{label}</Text><Text style={{color:ink,fontWeight:'800'}}>{value}</Text>

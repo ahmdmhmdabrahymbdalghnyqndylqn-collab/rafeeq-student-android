@@ -15,12 +15,14 @@ jest.mock('../lib/study-plan',()=>({loadStudyTasks:async()=>[]}));
 it('opens the dedicated planner from the home schedule',async()=>{
  const home=await render(<LocaleProvider><AuthProvider><HomeScreen/></AuthProvider></LocaleProvider>);
  expect(palette.cream).toBe('#FFFFFF');
- expect(pearlGlass.backgroundColor).toBe('#FFFFFF');
+ expect(pearlGlass.backgroundColor).toBe('#DAF0FF77');
  expect(home.getByText('المعلّم الخاص')).toBeTruthy();
  expect(home.getByText('المنافسة')).toBeTruthy();
- expect(home.getByText('مهامي')).toBeTruthy();
+ expect(home.getAllByText('جدولي')).toBeTruthy();
  expect(home.getByText('المكتبة')).toBeTruthy();
  expect(home.getByText('إحصائياتي')).toBeTruthy();
+ await fireEvent.press(home.getByTestId('home-service-statistics'));
+ expect(router.navigate).toHaveBeenCalledWith('/statistics');
  await fireEvent.press(home.getByLabelText('فتح جدولي'));
  expect(router.navigate).toHaveBeenCalledWith('/planner');
  const planner=await render(<LocaleProvider><Planner/></LocaleProvider>);
@@ -29,15 +31,15 @@ it('opens the dedicated planner from the home schedule',async()=>{
  expect(planner.getByText('إضافة إلى جدولي')).toBeTruthy();
 });
 
-it('keeps all six study actions and the same artwork visible after switching to near-black mode',async()=>{
+it('keeps all four shortcuts and tutor and the same artwork visible after switching to sapphire mode',async()=>{
  await AsyncStorage.removeItem('rafeeq.appearance');
  const home=await render(<LocaleProvider><AuthProvider><AppearanceProvider><HomeScreen/></AppearanceProvider></AuthProvider></LocaleProvider>);
  expect(home.getByTestId('hero-artwork')).toBeTruthy();
- for(const id of ['teacher','competition','planner','library','schedule','statistics'])expect(home.getByTestId('home-service-'+id)).toBeTruthy();
+ for(const id of ['teacher','competition','planner','library','statistics'])expect(home.getByTestId('home-service-'+id)).toBeTruthy();
  const button=home.getByTestId('home-theme-toggle');
  await fireEvent.press(button);
  await waitFor(()=>expect(home.getByTestId('home-theme-toggle').props.accessibilityState.selected).toBe(true));
- for(const label of ['المعلّم الخاص','المنافسة','مهامي','المكتبة','جدولي','إحصائياتي'])expect(home.getAllByText(label).length).toBeGreaterThan(0);
+ for(const label of ['المعلّم الخاص','المنافسة','المكتبة','جدولي','إحصائياتي'])expect(home.getAllByText(label).length).toBeGreaterThan(0);
  expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBeLessThanOrEqual(158);
  expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBeGreaterThan(55);
  await fireEvent.press(home.getByTestId('home-theme-toggle'));

@@ -8,8 +8,8 @@ const makeEnv=(response,requests)=>({
  SUPABASE_URL:'https://test.invalid',
  SUPABASE_PUBLISHABLE_KEY:'test-key',
  COMPETITION_KEY:'test-secret',
- DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({}),all:async()=>({results:[]})})})},
- VECTOR_INDEX:{query:async()=>({matches:[]})},
+ DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({}),all:async()=>({results:[{id:'a',book_title:'الرياضيات',page:12,text:'مشتقة الدالة الثابتة صفر'}]})})})},
+ VECTOR_INDEX:{query:async()=>({matches:[{id:'a'}]})},
  AI:{run:async(model,params)=>{if(params.text)return {data:[Array(1024).fill(0)]};requests.push(params);return {response};}}
 });
 const request=(path,body,headers={})=>new Request('https://worker.invalid'+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});
@@ -73,4 +73,13 @@ test('structured exam format, user-level rate limit and detailed answers are sup
   assert.equal(res.status,200);assert.deepEqual(JSON.parse((await res.json()).answer),answer);assert.match(calls[0].messages[0].content,/answerIndex/);
   const detailCalls=[];const detailed=await worker.fetch(request('/chat',{message:'اشرح الدرس بالتفصيل'},{authorization:'Bearer test'}),makeEnv('شرح',detailCalls));assert.equal(detailed.status,200);assert.equal(detailCalls[0].max_completion_tokens,2200);
  }finally{globalThis.fetch=original;}
+});
+
+test('never invent a book exam when retrieval is empty',async()=>{
+ const calls=[];
+ const env=makeEnv('unused',calls);
+ env.VECTOR_INDEX.query=async()=>({matches:[]});
+ const response=await worker.fetch(request('/competition',{roomId,subject:'رياضيات',difficulty:'hard',questionCount:5},{'x-rafeeq-competition-key':'test-secret'}),env);
+ assert.equal(response.status,422);
+ assert.equal(calls.length,0);
 });
