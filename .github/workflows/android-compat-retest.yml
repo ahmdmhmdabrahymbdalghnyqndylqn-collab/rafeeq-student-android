@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   upgrade:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.api == 24 && 'macos-15-intel' || 'ubuntu-latest' }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -16,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Enable emulator acceleration
+        if: matrix.api != 24
         run: |
           test -c /dev/kvm
           sudo chgrp "$(id -gn)" /dev/kvm
@@ -31,7 +32,7 @@ jobs:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.api == 35 && 'google_apis' || 'default' }}
           arch: ${{ matrix.api == 24 && 'x86' || 'x86_64' }}
-          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 3072 -partition-size 4096 -no-snapshot
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu ${{ matrix.api == 24 && 'swiftshader_indirect' || 'off' }} -no-snapshot
           script: bash mobile/scripts/verify-android-upgrade.sh
       - uses: actions/upload-artifact@v4
         if: always()
