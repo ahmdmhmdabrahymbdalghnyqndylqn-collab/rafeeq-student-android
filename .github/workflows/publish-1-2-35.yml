@@ -1,0 +1,22 @@
+name: Publish verified Rafeeq 1.2.35 preview
+on:
+  push:
+    branches: [release/rafeeq-1.2.35]
+    paths: [.github/workflows/publish-1-2-35.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and publish tested APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run download 52508749338 -n rafeeq-student-apk
+          echo 'b934b84fb5ec66992db0bec5fc2d4104fd812e9e0e136f14fe1d9322f5aad03c  app-release.apk' | sha256sum -c -
+          mv app-release.apk Rafeeq-1.2.35.apk
+          gh release create rafeeq-1.2.35 Rafeeq-1.2.35.apk --target 9bf8151133f95ca8bca5c9b89777926395f8c535 --prerelease --latest=false --title 'Rafeeq Student 1.2.35' --notes 'نسخة معاينة رفيق للأندرويد. تم اختبار التثبيت والفتح على محاكي أندرويد.'
