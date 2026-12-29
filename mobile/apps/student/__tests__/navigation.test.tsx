@@ -10,7 +10,7 @@ import {AuthProvider} from '../lib/auth';
 import {LocaleProvider} from '../lib/locale';
 jest.mock('react-native-safe-area-context',()=>({...jest.requireActual('react-native-safe-area-context'),useSafeAreaInsets:()=>({top:24,bottom:16,left:0,right:0})}));
 jest.setTimeout(60000);
-jest.mock('expo-router',()=>({useFocusEffect:jest.fn(),router:{navigate:jest.fn()}}));
+jest.mock('expo-router',()=>({useFocusEffect:jest.fn(),useLocalSearchParams:()=>({}),router:{navigate:jest.fn()}}));
 jest.mock('../lib/library',()=>({fetchLibraryCatalog:async()=>[{subject:'رياضيات'}]}));
 jest.mock('../lib/study-plan',()=>({loadStudyTasks:async()=>[]}));
 it('opens the dedicated planner from the home schedule',async()=>{

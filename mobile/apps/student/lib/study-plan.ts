@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 
@@ -23,23 +24,34 @@ export type NewStudyTask = Omit<StudyTask, 'id' | 'completed' | 'reminderId'>;
 
 export async function loadStudyTasks(): Promise<StudyTask[]> {
   const { client, user } = await account();
-  const tasks:StudyTask[]=[];
-  const pageSize=250;
-  for(let offset=0;;offset+=pageSize){
-    const {data,error}=await client.from('study_tasks')
+  const tasks: StudyTask[] = [];
+  const pageSize = 250;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await client
+      .from('study_tasks')
       .select('id,title,starts_at,ends_at,status,subject_label,studied_seconds,timer_started_at')
-      .eq('user_id',user).order('starts_at').order('id').range(offset,offset+pageSize-1);
-    if(error)throw error;
-    if(!data?.length)break;
-    const keys=data.map(row=>'reminder.'+user+'.'+row.id);
-    const reminders=new Map(await AsyncStorage.multiGet(keys));
-    data.forEach((row,i)=>tasks.push({
-      id:row.id,title:row.title,startsAt:row.starts_at,endsAt:row.ends_at,
-      completed:row.status==='completed',studiedSeconds:row.studied_seconds,
-      timerStarted:row.timer_started_at,subject:row.subject_label??'',
-      reminderId:reminders.get(keys[i])??undefined
-    }));
-    if(data.length<pageSize)break;
+      .eq('user_id', user)
+      .order('starts_at')
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    if (!data?.length) break;
+    const keys = data.map((row) => 'reminder.' + user + '.' + row.id);
+    const reminders = new Map(await AsyncStorage.multiGet(keys));
+    data.forEach((row, i) =>
+      tasks.push({
+        id: row.id,
+        title: row.title,
+        startsAt: row.starts_at,
+        endsAt: row.ends_at,
+        completed: row.status === 'completed',
+        studiedSeconds: row.studied_seconds,
+        timerStarted: row.timer_started_at,
+        subject: row.subject_label ?? '',
+        reminderId: reminders.get(keys[i]) ?? undefined,
+      }),
+    );
+    if (data.length < pageSize) break;
   }
   return tasks;
 }
@@ -66,7 +78,9 @@ export async function updateTask(task: StudyTask, remove = false) {
     : client.from('study_tasks').update({ status: task.completed ? 'completed' : 'planned' });
   const { error } = await query.eq('id', task.id).eq('user_id', user).select('id').single();
   if (error) throw error;
+  const reminderId = remove ? undefined : await installReminder(task, user).catch(() => undefined);
   DeviceEventEmitter.emit('rafeeq.tasks.changed');
+  return reminderId;
 }
 
 export async function createStudyTask(
@@ -83,11 +97,7 @@ export async function createStudyTask(
     ends: task.endsAt,
   });
   if (error) throw error;
-  const enabled = await remindersEnabled(user);
-  const reminderId = enabled
-    ? await scheduleReminder(task, studentName).catch(() => undefined)
-    : undefined;
-  if (reminderId) await AsyncStorage.setItem('reminder.' + user + '.' + task.id, reminderId);
+  const reminderId = await installReminder(task, user, studentName).catch(() => undefined);
   DeviceEventEmitter.emit('rafeeq.tasks.changed');
   return reminderId ? { ...task, reminderId } : task;
 }
@@ -97,32 +107,51 @@ export async function removeReminder(task: StudyTask): Promise<void> {
     await Notifications.cancelScheduledNotificationAsync(task.reminderId).catch(() => undefined);
 }
 
+async function installReminder(task: StudyTask, user: string, studentName?: string) {
+  if (!(await remindersEnabled(user))) return;
+  const reminderId = await scheduleReminder(task, user, studentName);
+  if (reminderId) await AsyncStorage.setItem('reminder.' + user + '.' + task.id, reminderId);
+  return reminderId;
+}
+
 async function scheduleReminder(
   task: StudyTask,
+  user: string,
   studentName?: string,
 ): Promise<string | undefined> {
   const start = new Date(task.startsAt);
   if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now()) return undefined;
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+    const channel = await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
       name: 'Study reminders',
       importance: AndroidImportance.HIGH,
       vibrationPattern: [0, 200, 150, 200],
       lightColor: '#0B9F7A',
       sound: 'default',
     });
+    if (channel && channel.importance === AndroidImportance.NONE) return;
   }
   const existing = await Notifications.getPermissionsAsync();
   const permission = existing.granted ? existing : await Notifications.requestPermissionsAsync();
   if (!permission.granted) return undefined;
 
   const name = studentName?.trim();
+  const english = (await SecureStore.getItemAsync('rafeeq.locale').catch(() => null)) === 'en';
+  const greeting = english
+    ? name
+      ? `Time to study, ${name}`
+      : 'Time to study'
+    : name
+      ? `حان موعدك يا ${name}`
+      : 'حان موعد دراستك';
+  if (start.getTime() <= Date.now()) return;
   return Notifications.scheduleNotificationAsync({
+    identifier: 'study-' + task.id,
     content: {
       title: 'Rafeeq',
-      body: `${name ? `حان موعدك يا ${name}` : 'حان موعد دراستك'} — ${task.subject}`,
+      body: `${greeting} — ${task.subject} · ${task.title}`,
       sound: 'default',
-      data: { taskId: task.id },
+      data: { type: 'study-start', userId: user, taskId: task.id, startsAt: task.startsAt },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -154,7 +183,6 @@ export async function configureReminders(enabled: boolean) {
   for (const task of tasks.filter(
     (item) => !item.completed && Date.parse(item.startsAt) > Date.now(),
   )) {
-    const reminder = await scheduleReminder(task);
-    if (reminder) await AsyncStorage.setItem('reminder.' + user + '.' + task.id, reminder);
+    await installReminder(task, user);
   }
 }

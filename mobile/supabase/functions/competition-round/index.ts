@@ -88,17 +88,21 @@ Deno.serve(async (request) => {
   if (!claimed) return reply({ state: 'preparing' }, 202);
 
   try {
-    let subject = 'جميع المواد';
+    let subject = '';
+    let subjects: string[] = [];
     if (claimed.subject_id) {
-      const { data: subjectRow } = await admin
-        .from('subjects')
-        .select('name_ar')
-        .eq('id', claimed.subject_id)
-        .maybeSingle();
-      subject = subjectRow?.name_ar || subject;
-      if(claimed.unit_label)subject += ' — الوحدة: '+claimed.unit_label+' — '+(claimed.lesson_label==='*'?'جميع دروس الوحدة':'الدرس: '+claimed.lesson_label);
+      const { data, error } = await admin.from('subjects').select('name_ar')
+        .eq('id', claimed.subject_id).maybeSingle();
+      if (error || !data?.name_ar?.trim()) throw new Error('Subject unavailable');
+      subject = data.name_ar.trim();
+    } else {
+      const { data, error } = await admin.rpc('competition_shared_subject_names', {
+        requested_room_id: roomId,
+      });
+      if (error || !data?.length) throw new Error('Shared curriculum unavailable');
+      subjects = data.map((row: { name_ar: string }) => row.name_ar.trim()).filter(Boolean);
+      if (!subjects.length) throw new Error('Shared curriculum unavailable');
     }
-    if(!claimed.subject_id){const {data:shared,error:sharedError}=await admin.rpc('competition_shared_subject_names',{requested_room_id:roomId});if(sharedError||!shared?.length)throw new Error('Shared curriculum unavailable');subject='المواد المشتركة فقط: '+shared.map((s:{name_ar:string})=>s.name_ar).join('، ');}
     const {data:participants,error:participantError}=await admin.from('competition_players').select('user_id').eq('room_id',roomId);if(participantError)throw participantError;
     const ids=(participants??[]).map(p=>p.user_id);let avoidQuestions:string[]=[];
     if(ids.length){const {data:prior,error:priorError}=await admin.from('competition_players').select('room_id').in('user_id',ids).neq('room_id',roomId).order('joined_at',{ascending:false}).limit(100);if(priorError)throw priorError;const roomIds=[...new Set((prior??[]).map(p=>p.room_id))];if(roomIds.length){const {data:recent,error:recentError}=await admin.from('competition_rooms').select('id').in('id',roomIds).eq('difficulty',claimed.difficulty).order('finished_at',{ascending:false,nullsFirst:false}).limit(8);if(recentError)throw recentError;const recentIds=(recent??[]).map(r=>r.id);if(recentIds.length){const {data:past,error:pastError}=await admin.from('competition_questions').select('prompt').in('room_id',recentIds).limit(100);if(pastError)throw pastError;avoidQuestions=(past??[]).map(q=>q.prompt);}}}
@@ -110,11 +114,14 @@ Deno.serve(async (request) => {
         method:'POST',
         headers:{'content-type':'application/json',authorization,...(generatorKey?{'x-rafeeq-competition-key':generatorKey}:{})},
         signal:AbortSignal.timeout(45000),
-        body:JSON.stringify({roomId,subject,unit:claimed.unit_label,lesson:claimed.lesson_label,difficulty:claimed.difficulty,questionCount:claimed.max_questions,avoidQuestions:avoidQuestions.slice(0,40)}),
+        body:JSON.stringify({roomId,subject,subjects,unit:claimed.unit_label,lesson:claimed.lesson_label,difficulty:claimed.difficulty,questionCount:claimed.max_questions,avoidQuestions:avoidQuestions.slice(0,40)}),
       });
       const generated=await generator.json().catch(()=>null);
       const candidate:GeneratedQuestion[]=Array.isArray(generated?.questions)?generated.questions:[];
-      if(!generator.ok||candidate.length!==claimed.max_questions)throw new Error('Question generator returned an invalid result.');
+      if (!generator.ok || candidate.length !== claimed.max_questions) {
+        if (attempt === 0 && generator.status === 502) continue;
+        throw new Error('Competition generator failed, HTTP ' + generator.status);
+      }
       const keys=candidate.map(q=>normalize(typeof q?.prompt==='string'?q.prompt:''));
       for(const [i,key] of keys.entries()){
         if(!key||priorKeys.has(key))continue;

@@ -1,3 +1,5 @@
+import {AchievementBar} from '../../components/Pearl';
+import {rewardScore,rewardsChanged} from '../../lib/rewards';
 import { HomeVoice } from '../../components/HomeVoice';
 import { Ring } from '../../components/Achievements';
 import { summarize, fetchPoints } from '../../lib/assistant';
@@ -62,18 +64,18 @@ function Dashboard() {
   const scale = Math.max(0.64, Math.min(1, width / 390, height / 760));
   const s = dark ? nightStyles(baseStyles) : baseStyles;
   const { top, bottom } = useSafeAreaInsets();
-  const usable = height - top - bottom - 71;
-  const size = Math.min(width / 390, Math.max(0.71, usable / 740), 1.18);
-  const tileHeight = Math.floor(164 * size);
-  const tileArtHeight = tileHeight - 27 * size;
+  const usable = height - top - bottom - 86;
+  const size = Math.min(width / 390, Math.max(0.71, usable / 720), 1.18);
+  const tileHeight = Math.floor(133 * size);
+  const tileArtHeight = tileHeight - 42 * size;
   const homeGlass = {
     backgroundColor: dark ? '#422F224D' : '#FFF8ED4A',
     borderColor: dark ? '#E7C69AAB' : '#FFFEFA',
     borderWidth: 1.4,
   };
   const button = {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: 22,
     marginHorizontal: 1,
     borderColor: dark?'#CBA36B':'#C49964',
@@ -124,6 +126,19 @@ function Dashboard() {
     };
   }, []);
   const { today, done, minutes, percent, streak } = summarize(tasks, now);
+  const [score,setScore]=useState<number|null>(null);
+  const user=session?.user.id;
+  useEffect(()=>{
+    if(!user)return;
+    let seq=0;
+    const refresh=()=>{
+      const token=++seq;
+      void rewardScore(user,tasks.filter(t=>t.completed).map(t=>t.id)).then(total=>{if(token===seq)setScore(total)}).catch(()=>{if(token===seq)setScore(null)});
+    };
+    refresh();
+    const sub=DeviceEventEmitter.addListener(rewardsChanged,refresh);
+    return ()=>{seq++;sub.remove()};
+  },[tasks,user]);
   const nextTask =
     today.find((t) => !t.completed && Date.parse(t.endsAt) > now.getTime()) ??
     today.find((t) => !t.completed);
@@ -153,15 +168,15 @@ function Dashboard() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ height: 172 * size, alignItems: 'center' }}>
+        <View style={{ height: 183 * size, alignItems: 'center' }}>
           <Image
             testID="hero-artwork"
             source={artwork.logo}
             resizeMode="contain"
             style={{
-              width: 202 * size,
-              height: Math.min(158, 141 * size),
-              transform: [{ scale: 1.35 }],
+              marginTop: 23 * size, width: 190 * size,
+              height: Math.min(158, 124 * size),
+              transform: [{ scale: 1.22 }],
             }}
           />
           <Text
@@ -233,8 +248,8 @@ function Dashboard() {
             </View>
           </View>
         </View>
-        <View style={{height:20*size}} />
-        <View style={[s.grid, { rowGap: 10 * scale }]}>
+        <AchievementBar score={score} size={size} ar={ar} open={()=>setDetails(true)}/>
+        <View style={[s.grid, { flexGrow:1,alignContent:"stretch",rowGap: 10 * scale }]}>
           {[
             {
               id: 'statistics',
@@ -281,7 +296,7 @@ function Dashboard() {
                 style={[
                   s.tileTitle,
                   {
-                    fontSize: Math.max(10, 20 * size),
+                    fontSize: Math.max(10, 17 * size),
                     lineHeight: Math.max(15, 30 * size),
                     includeFontPadding: false,
                   },
@@ -296,8 +311,8 @@ function Dashboard() {
           testID="home-service-teacher"
           style={{
             ...homeGlass,
-            marginTop: 21 * size,
-            height: 88 * size,
+            marginTop: 11 * size,
+            height: 76 * size,
             flexDirection: 'row',
             borderRadius: 45 * size,
             paddingHorizontal: 14 * size,
@@ -312,7 +327,7 @@ function Dashboard() {
           >
             <Image
               source={artwork.teacher}
-              style={{ width: 99 * size, height: 91 * size, resizeMode: 'contain' }}
+              style={{ width: 67 * size, height: 66 * size, resizeMode: 'contain' }}
             />
             <Text
               style={{
@@ -332,7 +347,7 @@ function Dashboard() {
             onPress={() => setVoice(true)}
             style={{
               ...button,
-              width: 64 * size,
+              width: 44,backgroundColor:dark?"#7D4A20":"#F8D99A",
               borderRightWidth: ar ? 1 : 0,
               borderLeftWidth: ar ? 0 : 1,
               borderColor: headInk,
@@ -364,6 +379,7 @@ function Dashboard() {
             <Text style={{ color: headInk }}>
               {greeting} {studentName}
             </Text>
+            <Text style={{color:headInk}}>{ar?'١٠ نقاط لكل مهمة و١٥ لكل امتحان مكتمل على هذا الجهاز. كل ١٠٠ نقطة ترفع مستواك.':'10 per task, 15 per exam completed on this device. Every 100 points earns a level.'}</Text>
             <Ring value={percent} />
             <Text style={{ color: headInk }}>
               {failed

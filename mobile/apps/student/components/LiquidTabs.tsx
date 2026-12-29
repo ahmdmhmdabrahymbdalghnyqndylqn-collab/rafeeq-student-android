@@ -1,7 +1,8 @@
+import {Text} from './Typography';
 import { GlassSheen } from './AppSurface';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
-  Animated,
+  Animated, AccessibilityInfo, Vibration, Platform,
   Image,
   Keyboard,
   PanResponder,
@@ -27,6 +28,12 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
     0,
     entries.findIndex((e) => e[0] === state.routes[state.index]?.name),
   );
+  const reduce=useRef(false);
+  useEffect(()=>{
+    void AccessibilityInfo.isReduceMotionEnabled().then(v=>{reduce.current=v});
+    const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',v=>{reduce.current=v});
+    return ()=>sub.remove();
+  },[]);
   const cell = width / entries.length;
   const [position] = useState(() => new Animated.Value(0));
   const [stretch] = useState(() => new Animated.Value(1));
@@ -47,6 +54,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
   }, []);
   const settle = useCallback(
     (x: number) => {
+      if(reduce.current){position.setValue(x);stretch.setValue(1);squash.setValue(1);return;}
       Animated.parallel([
         Animated.spring(position, {
           toValue: x,
@@ -63,7 +71,8 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
   useEffect(() => {
     if (dragging.current) return;
     if (cell > 0 && lastSelected.current !== selected) {
-      stretch.setValue(1.07);
+      if(!reduce.current&&Platform.OS==="android")Vibration.vibrate(9);
+      stretch.setValue(1.33);
       squash.setValue(0.89);
     }
     lastSelected.current = selected;
@@ -92,7 +101,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
       onPanResponderMove: (_, g) => {
         const d = current.current;
         position.setValue(Math.max(0, Math.min((d.entries.length - 1) * d.cell, origin.current + g.dx)));
-        const deformation = Math.min(
+        const deformation = reduce.current?0:Math.min(
           0.72,
           Math.abs(g.dx) / (Math.max(d.cell, 1) * 1.65) + Math.abs(g.vx) * 0.12,
         );
@@ -122,7 +131,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
       testID="liquid-tab-bar"
       style={[
         s.safe,
-        { backgroundColor: dark ? '#211B16' : '#F2E2D4', paddingBottom: Math.max(3, bottom) },
+        { backgroundColor: dark ? '#211913' : '#F3E1D2',paddingHorizontal:9, paddingBottom: Math.max(6, bottom) },
       ]}
     >
       <View
@@ -130,7 +139,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
           s.bar,
           {
             height: Math.max(windowWidth < 300 ? 53 : 57, 68 * densityScale),
-            backgroundColor: 'transparent',
+            borderRadius:36,borderWidth:1,backgroundColor:dark?'#412E2288':'#FFFAF380',experimental_backgroundImage:dark?'linear-gradient(160deg,#D4AB753D,#281D1566,#BA88542E)':'linear-gradient(165deg,#FFFFFF88,#FFF6ED3D,#F6DBB944,#FFFFFF8F)',
             borderColor: dark ? '#DFB17D' : '#FFFFFF',
           },
         ]}
@@ -144,15 +153,15 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
             style={[
               s.drop,
               {
-                width: 50,
-                left: (cell - 50) / 2,
-                top: (Math.max(windowWidth < 300 ? 53 : 57, 68 * densityScale) - 50) / 2,
-                height: 50,
+                width: 42,
+                left: (cell - 42) / 2,
+                top: 3,
+                height: 38*densityScale,
                 bottom: undefined,
                 borderRadius: 25,
                 borderWidth: 1,
                 borderColor: dark ? '#FFDEAB' : '#FFF9F5',
-                backgroundColor: dark ? '#FFF5DA21' : '#FFFDF84D',
+                backgroundColor: dark ? '#FFF5DA27' : '#FFFEF994',experimental_backgroundImage:'linear-gradient(135deg,#FFFFFFAB,#F7D18D28,#C287354F,#FFFFFF85)',
                 transform: [{ translateX: position }, { scaleX: stretch }, { scaleY: squash }],
               },
             ]}
@@ -172,14 +181,15 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
           >
             <Image
               accessible={false}
-              source={symbols[name] ?? icon}
+              source={name==='index'?symbols.index:icon}
               style={{
-                width: 27,
-                height: 27,
+                width: 33*densityScale,
+                height: 33*densityScale,
                 resizeMode: 'contain',
-                tintColor: dark ? '#FFF5DD' : '#211509',
+                ...(name==='index'?{width:23,height:33*densityScale,tintColor: dark ? '#FFF5DD' : '#663508'}:{}),
               }}
             />
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.76} style={[s.label,{fontSize:Math.max(10,12*densityScale),fontWeight:i===selected?'900':'600',color:dark?'#FFF4DC':i===selected?'#864608':'#332217'}]}>{label}</Text>
           </Pressable>
         ))}
       </View>
@@ -220,7 +230,7 @@ const s = StyleSheet.create({
     top: 1,
     bottom: 1,
     borderRadius: 23,
-    backgroundColor: 'transparent',
+    backgroundColor:'transparent',
     overflow: 'visible',
     shadowColor: '#FBF5EE',
     shadowOffset: { width: 0, height: 0 },

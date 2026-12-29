@@ -123,7 +123,7 @@ it('resumes listening after speaking and stops on explicit tap',async()=>{
  expect(Mic.start).toHaveBeenCalledTimes(1);
  await act(async()=>{jest.mocked(Speech.speak).mock.calls[0][1]?.onDone?.()});
  await waitFor(()=>expect(Mic.start).toHaveBeenCalledTimes(2),{timeout:2500});
- await fireEvent.press(mic);
+ await fireEvent.press(screen.getByLabelText("الميكروفون"));
  expect(screen.queryByText(/سامعك/)).toBeNull();
  await act(async()=>result({results:[{transcript:'مرحبا'}],isFinal:true}));
  expect(Speech.speak).toHaveBeenCalledTimes(1);
@@ -150,3 +150,37 @@ it('retries the same history exam once without duplicating the student message',
   expect(screen.getByText(/دون مرجع من المكتبة/)).toBeTruthy();
  }finally{mock.mockRestore();}
 },30000);
+
+it('keeps a partial exam private, then retries only the missing questions with at most two requests in flight',async()=>{
+ let good=false,ordinal=0,active=0,peak=0;
+ const mock=jest.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
+   const body=JSON.parse(String(init?.body));
+   peak=Math.max(peak,++active);
+   await new Promise(resolve=>setTimeout(resolve,5));
+   active--;
+   const questions=Array.from({length:body.examCount},()=>({
+     prompt:'اختبار رقم '+(good||ordinal<6?++ordinal:1),options:['أ','ب','ج','د'],answerIndex:0,
+   }));
+   return {ok:true,json:async()=>({answer:JSON.stringify({questions})})} as Response;
+ });
+ try {
+   const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+   expect(screen.queryByTestId('teacher-composer')).toBeNull();
+   await fireEvent.press(screen.getByText('امتحان طويل'));
+   await fireEvent.changeText(screen.getByLabelText('اسم الدرس'),'الكسور');
+   await fireEvent.press(screen.getByText('أنشئ امتحان الدرس'));
+   const retry=await screen.findByText('إعادة المحاولة',{}, {timeout:8000});
+   expect(screen.getByText(/6 من 15/)).toBeTruthy();
+   expect(screen.queryByText('ابدأ الامتحان')).toBeNull();
+   expect(peak).toBe(2);
+   good=true;
+   mock.mockClear();
+   await fireEvent.press(retry);
+   await screen.findByText('ابدأ الامتحان');
+   expect(mock).toHaveBeenCalledTimes(3);
+   expect(ordinal).toBe(15);
+   await fireEvent.press(screen.getByLabelText('Back'));
+   expect(screen.getByText('شو حابّ ندرس اليوم؟')).toBeTruthy();
+   expect(screen.queryByTestId('teacher-composer')).toBeNull();
+ } finally {mock.mockRestore();}
+});

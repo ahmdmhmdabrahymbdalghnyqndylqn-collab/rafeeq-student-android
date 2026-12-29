@@ -8,9 +8,15 @@ const makeEnv=(response,requests)=>({
  SUPABASE_URL:'https://test.invalid',
  SUPABASE_PUBLISHABLE_KEY:'test-key',
  COMPETITION_KEY:'test-secret',
- DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({}),all:async()=>({results:[{id:'a',book_title:'الرياضيات',page:12,text:'مشتقة الدالة الثابتة صفر'}]})})})},
+ DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({}),all:async()=>({results:[{id:'a',subject:'الرياضيات',book_title:'الرياضيات',page:12,text:'مشتقة الدالة الثابتة صفر'}]})})})},
  VECTOR_INDEX:{query:async()=>({matches:[{id:'a'}]})},
- AI:{run:async(model,params)=>{if(params.text)return {data:[Array(1024).fill(0)]};requests.push(params);return {response};}}
+ AI:{run:async(model,params)=>{if(params.text)return {data:[Array(1024).fill(0)]};requests.push(params);
+ if(params.temperature===0){
+  const questions=JSON.parse(params.messages[1].content).questions;
+  const items=(typeof response==='string'?JSON.parse(response):response).questions;
+  return {response:{answers:questions.map(q=>items.find(item=>item.prompt===q.prompt)?.answerIndex)}};
+ }
+ return {response};}}
 });
 const request=(path,body,headers={})=>new Request('https://worker.invalid'+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});
 test('teacher exam budget and exclusion history are respected',async()=>{
@@ -38,7 +44,7 @@ test('competition uses a room-specific prompt and rejects duplicates',async()=>{
  assert.match(calls[0].messages[1].content,new RegExp(roomId));
  assert.match(calls[0].messages[1].content,/سؤال سابق/);
  const invalid=await worker.fetch(request('/competition',body,headers),makeEnv(JSON.stringify({questions:Array(5).fill(question(1))}),[]));
- assert.equal(invalid.status,503);
+ assert.equal(invalid.status,502);
 });
 test('unauthenticated teacher request is rejected',async()=>{
  const response=await worker.fetch(request('/chat',{message:'hello'}),makeEnv('unused',[]));
@@ -166,7 +172,7 @@ test('history topic exam without an indexed book survives a malformed primary an
  try{
   const env=makeEnv(null,[]);env.VECTOR_INDEX.query=async()=>({matches:[]});
   const item={prompt:'أي دليل أقوى على أثر الإصلاح؟',options:['أ','ب','ج','د'],answerIndex:2,explanation:'ترابط الأدلة'};
-  env.AI.run=async(model,p)=>p.text?{data:[Array(1024).fill(0)]}:model.includes('llama')?{response:JSON.stringify({questions:[item]})}:{response:'broken'};
+  env.AI.run=async(model,p)=>p.temperature===0?{response:{answers:[2]}}:p.text?{data:[Array(1024).fill(0)]}:model.includes('llama')?{response:JSON.stringify({questions:[item]})}:{response:'broken'};
   const ask=allowTopicQuiz=>worker.fetch(request('/chat',{message:'اعمل امتحان طويل',subject:'التاريخ',unit:'الإصلاحات',allowTopicQuiz,examCount:1,quizFormat:'json'},{authorization:'Bearer test'}),env);
   assert.equal((await ask(false)).status,422);
   const response=await ask(true);
@@ -183,5 +189,81 @@ test('ordinary question falls back when the primary model throws', async()=>{
   env.AI.run=async model=>{if(model.includes('llama'))return {response:'٤'};throw Error('unavailable')};
   const res=await worker.fetch(request('/chat',{message:'كم يساوي اثنان زائد اثنين؟'},{authorization:'Bearer test'}),env);
   assert.equal((await res.json()).answer,'٤');
+ }finally{globalThis.fetch=original;}
+});
+
+const competitionHeaders = {'x-rafeeq-competition-key':'test-secret'};
+const competitionBody = {roomId, difficulty:'hard', questionCount:5};
+const sampleItems = Array.from({length:5}, (_,i)=>({
+ prompt:'تطبيق '+i, options:['1','2','3','4'], answerIndex:2
+}));
+
+test('lesson must match the returned passage, while wildcard searches the unit', async()=>{
+ const calls=[], env=makeEnv({questions:sampleItems},calls);
+ env.VECTOR_INDEX.query=async(_,params)=>{
+  assert.deepEqual(params.filter,{subject:'الرياضيات'});
+  return {matches:[{id:'a'}]};
+ };
+ const ask=lesson=>worker.fetch(request('/competition',{
+  ...competitionBody, subject:'الرياضيات',unit:'مُشتَقّة الدالة',lesson
+ },competitionHeaders),env);
+ assert.equal((await ask('التكامل المحدد')).status,422);
+ assert.equal(calls.length,0);
+ assert.equal((await ask('*')).status,200);
+ assert.doesNotMatch(calls[0].messages[0].content,/\*/);
+});
+
+test('mixed competition checks each shared subject and preserves shuffled keys', async()=>{
+ const calls=[], env=makeEnv({questions:sampleItems},calls);
+ const filters=[];
+ env.VECTOR_INDEX.query=async(_,params)=>{
+  filters.push(params.filter.subject);
+  return {matches:[{id:'a'}]};
+ };
+ const res=await worker.fetch(request('/competition',{
+  ...competitionBody,subjects:['التاريخ','الرياضيات']
+ },competitionHeaders),env);
+ assert.equal(res.status,200);
+ assert.deepEqual(filters.sort(),['التاريخ','الرياضيات'].sort());
+ assert.doesNotMatch(calls[0].messages[0].content,/التاريخ/);
+ const review=JSON.parse(calls[1].messages[1].content);
+ assert.ok(review.questions.every(q=>!('answerIndex' in q)));
+ for(const item of (await res.json()).questions) assert.equal(item.options[item.answerIndex],'3');
+});
+
+test('a disputed answer is replaced without rebuilding accepted questions', async()=>{
+ const env=makeEnv(null,[]);
+ const sizes=[];
+ env.AI.run=async(_,params)=>{
+  if(params.text)return {data:[Array(1024).fill(0)]};
+  if(params.temperature===0){
+   const items=JSON.parse(params.messages[1].content).questions;
+   sizes.push(items.length);
+   return {response:{answers:items.map(q=>q.prompt==='تطبيق 2'?-1:2)}};
+  }
+  return {response:{questions:sizes.length?[{...sampleItems[0],prompt:'بديل'}]:sampleItems}};
+ };
+ const res=await worker.fetch(request('/competition',competitionBody,competitionHeaders),env);
+ assert.deepEqual(sizes,[5,1]);
+ assert.equal(res.status,200);
+ const items=(await res.json()).questions;
+ assert.ok(items.some(q=>q.prompt==='بديل'));
+ assert.ok(items.every(q=>q.prompt!=='تطبيق 2'));
+});
+
+test('structured quiz discards disputed keys and keeps verified progress',async()=>{
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:'student'});
+ try{
+  const env=makeEnv(null,[]);
+  env.AI.run=async(_,params)=>{
+   if(params.text)return {data:[Array(1024).fill(0)]};
+   if(params.temperature===0){
+    assert.doesNotMatch(params.messages[1].content,/answerIndex|explanation/);
+    return {response:{answers:[2,1]}};
+   }
+   return {response:{questions:sampleItems.slice(0,2).map(q=>({...q,explanation:'تعليل'}))}};
+  };
+  const res=await worker.fetch(request('/chat',{message:'امتحان',examCount:2,quizFormat:'json'},{authorization:'Bearer test'}),env);
+  assert.deepEqual(JSON.parse((await res.json()).answer).questions.map(q=>q.prompt),['تطبيق 0']);
  }finally{globalThis.fetch=original;}
 });

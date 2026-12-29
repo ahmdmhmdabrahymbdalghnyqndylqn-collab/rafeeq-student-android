@@ -4,17 +4,19 @@ import { useAppearance, nightStyles } from '../lib/appearance';
 import { useState } from 'react';
 import { Pressable, View, ScrollView, Modal, StyleSheet, Image } from 'react-native';
 import { AppSurface, GlassPanel, Material, palette, pearlGlass } from './AppSurface';
-import { JewelButton, TitleBar, artwork } from './Premium';
-import { quizReport, type QuizQuestion } from '../lib/interactive-exam';
+import { JewelButton, TitleBar } from './Premium';
+import { freshQuizQuestions, quizReport, type QuizQuestion } from '../lib/interactive-exam';
 export function InteractiveExam({
   questions,
   locale,
   submitted,
   generating = false,
+  target = questions.length,
   onSubmit,
 }: {
   questions: QuizQuestion[];
   generating?: boolean;
+  target?: number;
   locale: 'ar' | 'en';
   submitted?: Record<number, number>;
   onSubmit: (answers: Record<number, number>, report: string) => void;
@@ -32,6 +34,11 @@ export function InteractiveExam({
   const missing=questions.findIndex((_,i)=>draft[i]===undefined);
   const q = questions[index];
   if (!count || !q) return null;
+  if (generating || count !== target || freshQuizQuestions([],questions,target).length !== target) {
+    return <GlassPanel style={s.card}><Text style={s.copy}>
+      {ar ? 'الامتحان غير مكتمل' : 'Exam incomplete'} · {count} / {target}
+    </Text></GlassPanel>;
+  }
   return (
     <GlassPanel style={s.card}>
       <Text style={s.title}>
@@ -85,7 +92,7 @@ export function InteractiveExam({
               {!review && (
                 <View style={s.hero}>
                   <Image
-                    source={artwork.teacher}
+                    source={require('../assets/pearl/bot.png')}
                     style={{ width: 105, height: 82, resizeMode: 'contain' }}
                   />
                   <Text style={s.heroText}>{ar ? 'اختبار تفاعلي' : 'Interactive exam'}</Text>

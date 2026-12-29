@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { File } from 'expo-file-system';
 import {
@@ -175,7 +176,9 @@ export function CompetitorChat({
                 {contacts.length === 0 ? (
                   <GlassPanel style={s.contact}>
                     <Text style={s.label}>
-                      {ar ? 'تظهر هنا محادثات الطلاب الذين تنافست معهم.' : 'Past opponents appear here.'}
+                      {ar
+                        ? 'تظهر هنا محادثات الطلاب الذين تنافست معهم.'
+                        : 'Past opponents appear here.'}
                     </Text>
                   </GlassPanel>
                 ) : (
@@ -241,10 +244,43 @@ function Conversation({
   const [rows, setRows] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const sending = useRef(false);
+  const pending = useRef<{ id: string; room: string; input: string; uri?: string } | null>(null);
+  const draftKey = 'rafeeq.competition.draft.' + userId + '.' + contact.peer_id;
+  useEffect(() => {
+    let live = true;
+    void AsyncStorage.getItem(draftKey)
+      .then((value) => {
+        if (!live || !value) return;
+        const draft = JSON.parse(value);
+        if (typeof draft.input === 'string') setInput(draft.input);
+        if (draft.pending?.id && draft.pending?.room) pending.current = draft.pending;
+        if (draft.attachment?.uri) setAttachment(draft.attachment);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (live) setReady(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [draftKey]);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState<'none' | 'emoji' | 'attach'>('none');
   const [more, setMore] = useState(false);
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  useEffect(() => {
+    if (!ready || sending.current) return;
+    const save =
+      input || attachment
+        ? AsyncStorage.setItem(
+            draftKey,
+            JSON.stringify({ input, attachment, pending: pending.current }),
+          )
+        : AsyncStorage.removeItem(draftKey);
+    void save.catch(() => undefined);
+  }, [ready, input, attachment, draftKey]);
   const nearEnd = useRef(true);
   const [pushNote, setPushNote] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -321,12 +357,16 @@ function Conversation({
       }
       const newest = fresh.find((m) => m.sender_id === contact.peer_id);
       void signal(nearEnd.current && newest && newest.id !== lastRead.current ? newest.id : null);
-      setRows((old) => sort(Array.from(new Map([...old, ...fresh].map((m) => [m.id, m])).values())));
+      setRows((old) =>
+        sort(Array.from(new Map([...old, ...fresh].map((m) => [m.id, m])).values())),
+      );
       if (first.current) {
         setMore(fresh.length === 100);
         first.current = false;
         requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
       }
+    } catch {
+      setError(ar ? 'تعذر تحديث الرسائل' : 'Could not refresh messages');
     } finally {
       refreshing.current = false;
     }
@@ -433,7 +473,8 @@ function Conversation({
         if (recorder.uri)
           setAttachment({ uri: recorder.uri, name: 'voice.m4a', mime: 'audio/mp4', kind: 'audio' });
       } else {
-        if (!(await requestRecordingPermissionsAsync()).granted) throw Error('Microphone permission');
+        if (!(await requestRecordingPermissionsAsync()).granted)
+          throw Error('Microphone permission');
         await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
         await recorder.prepareToRecordAsync();
         recorder.record();
@@ -447,56 +488,93 @@ function Conversation({
     }
   }
   async function send() {
-    if (!supabase || busy || recording.isRecording || (!input.trim() && !attachment)) return;
+    if (
+      !supabase ||
+      !ready ||
+      sending.current ||
+      busy ||
+      recording.isRecording ||
+      (!input.trim() && !attachment)
+    )
+      return;
     const client = supabase;
+    sending.current = true;
+    setPanel('none');
     setBusy(true);
     setError('');
     let path: string | undefined;
     try {
       const content = input.trim();
-      let extra = {};
-      if (attachment) {
-        const file = new File(attachment.uri);
-        if (!allowed.includes(attachment.mime) || !file.exists || file.size < 1 || file.size > 10485760)
-          throw Error('Invalid attachment');
-        const ext =
-          attachment.kind === 'audio'
-            ? 'm4a'
-            : attachment.mime === 'image/png'
-              ? 'png'
-              : attachment.mime === 'image/webp'
-                ? 'webp'
-                : attachment.kind === 'image'
-                  ? 'jpg'
-                  : attachment.mime === 'application/pdf'
-                    ? 'pdf'
-                    : attachment.mime === 'text/plain'
-                      ? 'txt'
-                      : 'docx';
-        path = contact.room_id + '/' + userId + '/' + Crypto.randomUUID() + '.' + ext;
-        const bytes = await file.arrayBuffer();
-        const { error } = await client.storage
-          .from(bucket)
-          .upload(path, bytes, { contentType: attachment.mime, upsert: false });
+      const previous = pending.current;
+      const retry = previous && previous.input === input && previous.uri === attachment?.uri;
+      const attempt = retry
+        ? previous
+        : { id: Crypto.randomUUID(), room: contact.room_id, input, uri: attachment?.uri };
+      pending.current = attempt;
+      const messageId = attempt.id;
+      await AsyncStorage.setItem(draftKey, JSON.stringify({ input, attachment, pending: attempt }));
+      // A timeout may follow a successful insert. Reuse the same primary key on every retry.
+      const saved = retry
+        ? await client
+            .from('competition_messages')
+            .select('id')
+            .eq('id', messageId)
+            .eq('sender_id', userId)
+            .eq('room_id', attempt.room)
+            .maybeSingle()
+        : null;
+      if (saved?.error) throw saved.error;
+      if (!saved?.data) {
+        let extra = {};
+        if (attachment) {
+          const file = new File(attachment.uri);
+          if (
+            !allowed.includes(attachment.mime) ||
+            !file.exists ||
+            file.size < 1 ||
+            file.size > 10485760
+          )
+            throw Error('Invalid attachment');
+          const ext =
+            attachment.kind === 'audio'
+              ? 'm4a'
+              : attachment.mime === 'image/png'
+                ? 'png'
+                : attachment.mime === 'image/webp'
+                  ? 'webp'
+                  : attachment.kind === 'image'
+                    ? 'jpg'
+                    : attachment.mime === 'application/pdf'
+                      ? 'pdf'
+                      : attachment.mime === 'text/plain'
+                        ? 'txt'
+                        : 'docx';
+          path = attempt.room + '/' + userId + '/' + Crypto.randomUUID() + '.' + ext;
+          const bytes = await file.arrayBuffer();
+          const { error } = await client.storage
+            .from(bucket)
+            .upload(path, bytes, { contentType: attachment.mime, upsert: false });
+          if (error) throw error;
+          extra = {
+            kind: attachment.kind,
+            attachment_path: path,
+            attachment_name: attachment.name.slice(0, 180),
+            attachment_mime: attachment.mime,
+            attachment_size: file.size,
+          };
+        }
+        const { error } = await client.from('competition_messages').insert({
+          id: messageId,
+          room_id: attempt.room,
+          sender_id: userId,
+          content: content || (ar ? 'مرفق' : 'Attachment'),
+          ...extra,
+        });
         if (error) throw error;
-        extra = {
-          kind: attachment.kind,
-          attachment_path: path,
-          attachment_name: attachment.name.slice(0, 180),
-          attachment_mime: attachment.mime,
-          attachment_size: file.size,
-        };
       }
-      const messageId = Crypto.randomUUID();
-      const { error } = await client.from('competition_messages').insert({
-        id: messageId,
-        room_id: contact.room_id,
-        sender_id: userId,
-        content: content || (ar ? 'مرفق' : 'Attachment'),
-        ...extra,
-      });
-      if (error) throw error;
       path = undefined;
+      pending.current = null;
+      await AsyncStorage.removeItem(draftKey).catch(() => undefined);
       changeInput('');
       setAttachment(null);
       nearEnd.current = true;
@@ -511,10 +589,11 @@ function Conversation({
           .catch(() => undefined);
       setError(
         ar
-          ? 'تعذر الإرسال. الملفات المدعومة حتى 10 ميجابايت.'
-          : 'Send failed. Supported files up to 10 MB.',
+          ? 'تعذّر تأكيد الإرسال. اضغط إرسال للمحاولة مجددًا. الحد الأقصى للمرفق 10 ميجابايت.'
+          : 'Send unconfirmed. Tap Send to retry. Attachments up to 10 MB.',
       );
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -559,7 +638,8 @@ function Conversation({
           ref={scroll}
           scrollEventThrottle={100}
           onScroll={({ nativeEvent: e }) => {
-            nearEnd.current = e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 70;
+            nearEnd.current =
+              e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 70;
           }}
           style={{ flex: 1, minHeight: 0 }}
           contentContainerStyle={s.thread}
@@ -597,7 +677,9 @@ function Conversation({
         {pushNote && (
           <Pressable onPress={() => setPushNote(false)}>
             <Text style={{ color: dark ? '#F8EDE1' : '#493722', textAlign: 'center', padding: 6 }}>
-              {ar ? 'حُفظت الرسالة. تعذّر تأكيد إرسال الإشعار.  ×' : 'Message saved. Push unconfirmed.  ×'}
+              {ar
+                ? 'حُفظت الرسالة. تعذّر تأكيد إرسال الإشعار.  ×'
+                : 'Message saved. Push unconfirmed.  ×'}
             </Text>
           </Pressable>
         )}
@@ -608,6 +690,7 @@ function Conversation({
             </Text>
             <Pressable
               accessibilityLabel={ar ? 'حذف المرفق' : 'Remove attachment'}
+              disabled={busy}
               onPress={() => setAttachment(null)}
             >
               <Text style={s.heading}>×</Text>
@@ -621,6 +704,7 @@ function Conversation({
         )}
         <GlassPanel style={s.composer}>
           <Pressable
+            disabled={!ready || busy || recording.isRecording}
             accessibilityLabel={ar ? 'إرفاق' : 'Attach'}
             onPress={() => {
               Keyboard.dismiss();
@@ -631,6 +715,7 @@ function Conversation({
             <Text style={s.symbol}>+</Text>
           </Pressable>
           <Pressable
+            disabled={!ready || busy || recording.isRecording}
             accessibilityLabel={ar ? 'إيموجي' : 'Emoji'}
             onPress={() => {
               Keyboard.dismiss();
@@ -644,7 +729,7 @@ function Conversation({
             value={input}
             onChangeText={changeInput}
             onFocus={() => setPanel('none')}
-            editable={!busy && !recording.isRecording}
+            editable={ready && !busy && !recording.isRecording}
             placeholder={ar ? 'اكتب رسالة...' : 'Write a message...'}
             placeholderTextColor={palette.muted}
             style={s.input}
@@ -664,7 +749,7 @@ function Conversation({
           ) : (
             <Pressable
               accessibilityLabel={ar ? 'تسجيل صوت' : 'Record voice'}
-              disabled={busy}
+              disabled={!ready || busy}
               onPress={() => void voice()}
               style={s.send}
             >
@@ -677,7 +762,9 @@ function Conversation({
           <View style={s.attachmentBar}>
             {(['file', 'image', 'camera'] as const).map((k) => (
               <Pressable key={k} onPress={() => void choose(k)} style={s.attachButton}>
-                <Text style={{ fontSize: 23 }}>{k === 'file' ? '📄' : k === 'image' ? '▧' : '📷'}</Text>
+                <Text style={{ fontSize: 23 }}>
+                  {k === 'file' ? '📄' : k === 'image' ? '▧' : '📷'}
+                </Text>
                 <Text style={s.label}>
                   {ar ? { file: 'ملف', image: 'صورة', camera: 'كاميرا' }[k] : k}
                 </Text>
@@ -694,7 +781,9 @@ function Conversation({
             {emoji.map((e) => (
               <Pressable
                 key={e}
-                onPress={() => setInput((v) => (v + e).slice(0, 500))}
+                accessibilityRole="button"
+                disabled={input.length + e.length > 500 || busy}
+                onPress={() => changeInput(input + e)}
                 style={{ padding: 7 }}
               >
                 <Text style={{ fontSize: 25 }}>{e}</Text>
@@ -741,18 +830,44 @@ function Bubble({
       clearInterval(timer);
     };
   }, [message.attachment_path]);
-  const color = dark ? '#F7F7F7' : '#1E1C19';
+  const color = dark ? '#FFF9F0' : '#281C10';
+  const status = read
+    ? ar
+      ? 'تمت القراءة'
+      : 'Read'
+    : message.delivered
+      ? ar
+        ? 'تم التسليم'
+        : 'Delivered'
+      : ar
+        ? 'قبِلها الخادم'
+        : 'Saved on server';
   return (
     <View
       style={[
         s.bubble,
         mine ? s.mine : s.theirs,
-        mine ? {backgroundColor:dark?'#68421E':'#F5D18D',borderColor:dark?'#FFC876':'#A86A17'} :
-          {backgroundColor:dark?'#302C38':'#FFFCF5',borderColor:dark?'#C6B8D6':'#C7BAA8'},
+        mine
+          ? {
+              backgroundColor: dark ? '#88551DE6' : '#F5C36DCC',
+              borderColor: dark ? '#FFC876' : '#A86A17',
+            }
+          : {
+              backgroundColor: dark ? '#34291DED' : '#FFFCF5CC',
+              borderColor: dark ? '#C6B8D6' : '#C7BAA8',
+            },
       ]}
       testID={mine ? 'my-chat-message' : 'opponent-chat-message'}
     >
-      <Text style={{fontWeight:'800',fontSize:12,color:mine?(dark?'#FFE0A6':'#5E3303'):(dark?'#E3D7FE':'#574767')}}>{mine?(ar?'أنت':'You'):(ar?'المنافس':'Opponent')}</Text>
+      <Text
+        style={{
+          fontWeight: '800',
+          fontSize: 12,
+          color: mine ? (dark ? '#FFE0A6' : '#5E3303') : dark ? '#E3D7FE' : '#574767',
+        }}
+      >
+        {mine ? (ar ? 'أنت' : 'You') : ar ? 'المنافس' : 'Opponent'}
+      </Text>
       {message.kind === 'image' && url ? (
         <Pressable onPress={() => void Linking.openURL(url)}>
           <Image source={{ uri: url }} style={s.image} resizeMode="contain" />
@@ -785,11 +900,11 @@ function Bubble({
         })}
         {mine ? (
           <Text
-            accessibilityLabel={read ? (ar ? 'تمت القراءة' : 'Read') : ar ? 'أُرسلت' : 'Sent'}
-            style={{ color: read ? '#BD7A2E' : '#A09282', fontWeight: '800' }}
+            accessibilityLabel={status}
+            style={{ color: read ? (dark ? '#A6FFD3' : '#124D35') : color, fontWeight: '800' }}
           >
-            {' '}
-            {read || message.delivered ? '✓✓' : '✓'}
+            {' · '}
+            {read || message.delivered ? '✓✓' : '✓'} {status}
           </Text>
         ) : null}
       </Text>
@@ -818,7 +933,8 @@ function VoicePlayer({ url, ar }: { url: string; ar: boolean }) {
         <View
           style={{
             width:
-              (status.duration ? Math.min(100, (status.currentTime / status.duration) * 100) : 0) + '%',
+              (status.duration ? Math.min(100, (status.currentTime / status.duration) * 100) : 0) +
+              '%',
             height: 4,
             backgroundColor: '#BA9C7A',
             borderRadius: 3,
@@ -858,7 +974,7 @@ const baseStyles = StyleSheet.create({
     gap: 9,
     padding: 8,
     direction: 'ltr',
-    backgroundColor: '#FFFFFF',
+    ...pearlGlass,
     borderRadius: 17,
   },
   bubble: { ...pearlGlass, maxWidth: '84%', padding: 11, borderRadius: 17, gap: 5, minWidth: 75 },

@@ -90,8 +90,8 @@ export default function CompetitionScreen() {
   const [section,setSection]=useState<'menu'|'setup'|'available'>('menu');
   const [chatPeer,setChatPeer]=useState<string|undefined>();
   const [userId, setUserId] = useState('');
-  const {peer,roomId:requestedRoomId}=useLocalSearchParams<{peer?:string;roomId?:string}>();
-  useEffect(()=>{if(typeof peer!=='string'||!/^[0-9a-f-]{36}$/i.test(peer))return;const timer=setTimeout(()=>{setChatPeer(peer);setContactsOpen(true);},0);return()=>clearTimeout(timer);},[peer]);
+  const {peer,notification,roomId:requestedRoomId}=useLocalSearchParams<{peer?:string;notification?:string;roomId?:string}>();
+  useEffect(()=>{if(typeof peer!=='string'||!/^[0-9a-f-]{36}$/i.test(peer))return;const timer=setTimeout(()=>{setChatPeer(peer);setContactsOpen(true);},0);return()=>clearTimeout(timer);},[peer,notification]);
   useEffect(()=>{
     const client=supabase;
     if(!client||typeof requestedRoomId!=='string'||!/^[0-9a-f-]{36}$/i.test(requestedRoomId)||!userId)return;

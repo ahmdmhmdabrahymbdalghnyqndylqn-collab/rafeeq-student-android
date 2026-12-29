@@ -121,13 +121,29 @@ export function useCompetitionPush(userId?: string) {
       const key = r.notification.request.identifier;
       if (lastResponse === key) return;
       if (
+        data?.type === 'study-start' &&
+        data.userId === userId &&
+        typeof data.startsAt === 'string' &&
+        Number.isFinite(Date.parse(data.startsAt))
+      ) {
+        lastResponse = key;
+        router.navigate({
+          pathname: '/(tabs)/planner',
+          params: { sessionStart: data.startsAt, notification: key },
+        });
+        return;
+      }
+      if (
         data?.type === 'competition-chat' &&
         typeof data.peer === 'string' &&
         /^[0-9a-f-]{36}$/i.test(data.peer)
       ) {
         acknowledge(r.notification);
         lastResponse = key;
-        router.navigate({ pathname: '/competition', params: { peer: data.peer } });
+        router.navigate({
+          pathname: '/(tabs)/competition',
+          params: { peer: data.peer, notification: key },
+        });
         return;
       }
       if (

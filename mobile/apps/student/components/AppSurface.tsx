@@ -213,7 +213,7 @@ export function AppSurface({
         progress.setValue(0);
         Animated.timing(progress, {
           toValue: 1,
-          duration: 320,
+          duration: 380,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }).start();
@@ -253,12 +253,15 @@ export function AppSurface({
               minHeight: 0,
               opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
               transform: [
-                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.83, 1] }) },
+                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.91, 1] }) },
               ],
             }}
           >
             {children}
           </Animated.View>
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill,{overflow:'hidden'}]}>
+            <Animated.View style={{height:'150%',width:'32%',position:'absolute',top:'-25%',left:'34%',experimental_backgroundImage:'linear-gradient(90deg,#FFFFFF00,#FFEBC4AA,#FFFFFF00)',opacity:progress.interpolate({inputRange:[0,.45,1],outputRange:[0,.22,0]}),transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[-420,420]})},{rotate:'21deg'}]}}/>
+          </View>
         </View>
       </SafeAreaView>
     </View>

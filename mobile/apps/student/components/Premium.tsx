@@ -9,7 +9,7 @@ export const artwork={
  headerCap:brandImage,
  nightBooks:require('../assets/champagne/0.webp'),
  books:require('../assets/luxury-icons/teacher.png'),
- teacher:require('../assets/champagne/5.webp'),
+ teacher:require('../assets/pearl/bot.png'),
  competition:require('../assets/champagne/1.webp'),
  library:require('../assets/champagne/4.webp'),
  planner:require('../assets/champagne/3.webp'),

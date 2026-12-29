@@ -8,6 +8,7 @@ import { KeyboardFrame } from '../../components/KeyboardFrame';
 import { artwork,TitleBar,JewelButton,Pill,ProgressRing } from '../../components/Premium';
 import { fetchLibraryCatalog } from '../../lib/library';
 import { createStudyTask, loadStudyTasks, removeReminder, updateTask, timeTask, type StudyTask } from '../../lib/study-plan';
+import { useLocalSearchParams } from 'expo-router';
 import { useLocale } from '../../lib/locale';
 
 function localDate(): string { const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
@@ -36,6 +37,16 @@ export default function PlannerScreen() {
   const closeForm=()=>{Keyboard.dismiss();setFormOpen(false);};
   const [view,setView]=useState<'day'|'week'|'review'|'stats'>('day');
   const [selectedDay,setSelectedDay]=useState(localDate);
+  const { sessionStart, notification } = useLocalSearchParams<{sessionStart?:string;notification?:string}>();
+  useEffect(() => {
+    if (!sessionStart || !Number.isFinite(Date.parse(sessionStart))) return;
+    const timer=setTimeout(()=>{
+      const start=new Date(sessionStart);
+      setSelectedDay([start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-'));
+      setView('day');
+    },0);
+    return ()=>clearTimeout(timer);
+  },[sessionStart,notification]);
   const shiftDay=(delta:number)=>{const next=new Date(selectedDay+'T12:00:00');next.setDate(next.getDate()+delta);setSelectedDay([next.getFullYear(),String(next.getMonth()+1).padStart(2,'0'),String(next.getDate()).padStart(2,'0')].join('-'));};
   const textAlign = direction === 'rtl' ? 'right' : 'left';
 
@@ -75,7 +86,7 @@ export default function PlannerScreen() {
 
   const toggleTask = useCallback(async (task: StudyTask) => {
     const changed = { ...task, completed: !task.completed };
-    try { await updateTask(changed); } catch { setNotice(locale==='ar'?'تعذر تحديث الجلسة':'Could not update session'); return; }
+    try { const reminderId = await updateTask(changed); if (!changed.completed) changed.reminderId = reminderId || undefined; } catch { setNotice(locale==='ar'?'تعذر تحديث الجلسة':'Could not update session'); return; }
     if (changed.completed) await removeReminder(task);
     const next = tasks.map((current) => current.id === task.id ? changed : current);
 
