@@ -1,7 +1,7 @@
 name: Android upgrade replay
 on:
   push:
-    branches: [compatibility/retest37]
+    branches: [compatibility/retest38]
 permissions:
   actions: read
   contents: read
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33]
+        api: [24, 35]
     steps:
       - uses: actions/checkout@v4
       - name: Enable emulator acceleration
@@ -23,15 +23,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: verified-apks
-          run-id: 52566364120
+          run-id: 52587033518
           github-token: ${{ github.token }}
-      - run: curl -fsSL --retry 3 https://github.com/ahmdmhmdabrahymbdalghnyqndylqn-collab/rafeeq-student-android/releases/download/rafeeq-1.2.35/Rafeeq-1.2.35.apk -o previous.apk
+      - run: curl -fsSL --retry 3 https://github.com/ahmdmhmdabrahymbdalghnyqndylqn-collab/rafeeq-student-android/releases/download/rafeeq-1.2.37/Rafeeq-1.2.37.apk -o previous.apk
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}
-          target: default
+          target: ${{ matrix.api == 35 && 'google_apis' || 'default' }}
           arch: ${{ matrix.api == 24 && 'x86' || 'x86_64' }}
-          emulator-options: -no-window -noaudio -no-boot-anim -gpu off -no-snapshot
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 3072 -partition-size 4096 -no-snapshot
           script: bash mobile/scripts/verify-android-upgrade.sh
       - uses: actions/upload-artifact@v4
         if: always()
