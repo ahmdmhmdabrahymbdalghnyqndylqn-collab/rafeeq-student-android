@@ -49,9 +49,16 @@ function useFormStyles() {
 export default function SignInScreen() {
   const scroll = useRef<import('react-native').ScrollViewInstance>(null);
   const passwordActive = useRef(false);
+  const [keyboardTop, setKeyboardTop] = useState<number>();
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scrollPassword = useCallback(() => {
-    if (passwordActive.current)
-      requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
+    if (!passwordActive.current) return;
+    clearTimeout(settle.current);
+    // Android scrolls the focused EditText during the IME transition.
+    // Reposition after that pass so the submit action stays visible too.
+    settle.current = setTimeout(() => {
+      if (passwordActive.current) scroll.current?.scrollToEnd({ animated: false });
+    }, 350);
   }, []);
   const [drop] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -61,10 +68,17 @@ export default function SignInScreen() {
       if (reduce) drop.setValue(1);
       else Animated.timing(drop, { toValue: 1, duration: 1050, useNativeDriver: true }).start();
     });
-    const sub = Keyboard.addListener('keyboardDidShow', () => {
+    const sub = Keyboard.addListener('keyboardDidShow', (event) => {
+      if (Platform.OS === 'android') setKeyboardTop(event.endCoordinates.screenY);
       scrollPassword();
     });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      clearTimeout(settle.current);
+      setKeyboardTop(undefined);
+    });
     return () => {
+      clearTimeout(settle.current);
+      hide.remove();
       active = false;
       drop.stopAnimation();
       sub.remove();
@@ -210,11 +224,13 @@ export default function SignInScreen() {
       <KeyboardAvoidingView behavior={Platform.select({ ios: 'padding' })} style={styles.flex}>
         <ScrollView
           ref={scroll}
+          style={keyboardTop ? { maxHeight: Math.max(120, keyboardTop - 48) } : undefined}
+          onContentSizeChange={scrollPassword}
           onLayout={scrollPassword}
           contentContainerStyle={styles.page}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.newAuthHero}>
+          <View style={[styles.newAuthHero, keyboardTop ? { display: 'none' } : undefined]}>
             <Image source={require('../assets/champagne/0.webp')} style={styles.newLogo} />
             <Text style={styles.newBrand}>{locale === 'ar' ? 'رفيق' : 'Rafeeq'}</Text>
             {locale === 'ar' && <Text style={styles.newEnglish}>Rafeeq</Text>}
@@ -285,7 +301,7 @@ export default function SignInScreen() {
                 <Field
                   onFocus={() => {
                     passwordActive.current = true;
-                    requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
+                    scrollPassword();
                   }}
                   onBlur={() => {
                     passwordActive.current = false;
