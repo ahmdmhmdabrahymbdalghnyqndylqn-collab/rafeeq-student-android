@@ -24,7 +24,7 @@ test('teacher exam budget and exclusion history are respected',async()=>{
   assert.ok(calls[0].max_completion_tokens>=1800);
   assert.match(calls[0].messages[0].content,/سؤال سابق/);
   assert.match(calls[0].messages[0].content,/unique-batch/);
-  assert.match(calls[0].messages[0].content,/ثلاث خطوات مترابطة/);
+  assert.match(calls[0].messages[0].content,/أربع خطوات مترابطة/);
  }finally{globalThis.fetch=original;}
 });
 test('competition uses a room-specific prompt and rejects duplicates',async()=>{
@@ -93,7 +93,7 @@ test('spoken greetings wrapped by the app skip retrieval and inference, mixed qu
   let searches=0;
   env.VECTOR_INDEX.query=async()=>{ searches++;return {matches:[]}; };
   const ask=message=>worker.fetch(request('/chat',{message:'أجب باللغة العربية.\n'+message},{authorization:'Bearer test'}),env);
-  for(const greeting of ['هاي كيفك؟','صباح الخير','شُكراً','مين انت؟']){
+  for(const greeting of ['طيب أنت كويس؟','هاي كيفك؟','صباح الخير','شُكراً','مين انت؟']){
    const data=await (await ask(greeting)).json();
    assert.ok(data.answer);
    assert.doesNotMatch(data.answer,/اختر المادة|دراستك/);
@@ -118,4 +118,27 @@ test('all competition tiers use only textbook evidence with distinct reasoning r
   assert.match(prompt,/حصراً من المراجع/);
   assert.match(prompt,/مشتقة الدالة الثابتة صفر/);
  }
+});
+
+test('image OCR fallback uses uploaded text without unrelated books or exam history',async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>new Response('{}');
+ try{
+  const env=makeEnv('جواب',[]);
+  env.AI.toMarkdown=async()=>[{format:'markdown',data:'قانون الحركة'}];
+  let calls=0;
+  env.AI.run=async(_,params)=>{
+   if(++calls===1)throw Error('vision unavailable');
+   assert.match(params.messages.at(-1).content,/قانون الحركة/);
+   return {response:'النص المستخرج'};
+  };
+  const form=new FormData();
+  form.set('message','اشرح');
+  form.set('file',new Blob(['photo'],{type:'image/jpeg'}),'book.jpg');
+  const req=new Request('https://worker.invalid/chat-attachment',{method:'POST',headers:{authorization:'Bearer test'},body:form});
+  const data=await (await worker.fetch(req,env)).json();
+  assert.deepEqual(data.sources,[]);
+  assert.equal(data.answer,'النص المستخرج');
+  assert.equal(calls,2);
+ }finally{globalThis.fetch=original;}
 });
