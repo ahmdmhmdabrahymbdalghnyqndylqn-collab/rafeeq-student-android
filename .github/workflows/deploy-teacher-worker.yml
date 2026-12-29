@@ -40,6 +40,16 @@ jobs:
           WRANGLER_SEND_METRICS: 'false'
           CI: 'true'
         run: |
+          account=$(node -e '
+            const input=process.env.CLOUDFLARE_ACCOUNT_ID.trim();
+            const id=input.replace(/^https:\/\/dash\.cloudflare\.com\/([a-f0-9]{32})(?:[/?#].*)?$/i,"$1");
+            if(!/^[a-f0-9]{32}$/i.test(id)){
+              console.error("Expected a 32-character Cloudflare account ID or dashboard URL.");
+              process.exit(1);
+            }
+            process.stdout.write(id);')
+          echo "::add-mask::$account"
+          export CLOUDFLARE_ACCOUNT_ID="$account"
           npx --yes wrangler@4.136.3 deploy --config wrangler.jsonc --keep-vars
       - name: Verify deployed worker revision
         run: |
