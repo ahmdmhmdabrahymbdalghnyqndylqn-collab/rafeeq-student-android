@@ -19,7 +19,7 @@ grep -F 'firstInstallTime=' evidence/after.txt > evidence/updated.txt
 cmp evidence/first.txt evidence/updated.txt
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 sleep 12
-adb exec-out screencap -p > evidence/upgrade.png
 adb shell pidof "$pkg"
 adb shell dumpsys activity activities > evidence/activity.txt
 grep -Ei 'ResumedActivity.*com.rafeeq.student|topResumedActivity.*com.rafeeq.student' evidence/activity.txt
+adb exec-out screencap -p > evidence/upgrade.png
