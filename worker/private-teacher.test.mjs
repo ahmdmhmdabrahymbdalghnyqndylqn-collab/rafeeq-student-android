@@ -8,7 +8,7 @@ const makeEnv=(response,requests)=>({
  SUPABASE_URL:'https://test.invalid',
  SUPABASE_PUBLISHABLE_KEY:'test-key',
  COMPETITION_KEY:'test-secret',
- DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({}),all:async()=>({results:[{id:'a',subject:'الرياضيات',book_title:'الرياضيات',page:12,text:'مشتقة الدالة الثابتة صفر'}]})})})},
+ DB:{prepare:()=>({bind:()=>({first:async()=>({count:1}),run:async()=>({}),all:async()=>({results:[{id:'a',subject:'الرياضيات',book_title:'الرياضيات',page:12,text:'مشتقة الدالة الثابتة صفر'}]})})})},
  VECTOR_INDEX:{query:async()=>({matches:[{id:'a'}]})},
  AI:{run:async(model,params)=>{if(params.text)return {data:[Array(1024).fill(0)]};requests.push(params);
  if(params.temperature===0){
@@ -21,7 +21,7 @@ const makeEnv=(response,requests)=>({
 const request=(path,body,headers={})=>new Request('https://worker.invalid'+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});
 test('teacher exam budget and exclusion history are respected',async()=>{
  const original=globalThis.fetch;
- globalThis.fetch=async()=>new Response('{}',{status:200});
+ globalThis.fetch=async()=>Response.json({id:roomId});
  try{
   const calls=[];
   const res=await worker.fetch(request('/chat',{message:'امتحان طويل',examCount:5,avoidQuestions:['سؤال سابق'],examNonce:'unique-batch'},{authorization:'Bearer test'}),makeEnv('جواب',calls));
@@ -68,12 +68,12 @@ test('authenticated competition participant can receive an exclusion list withou
 });
 
 test('eight-question teacher reply is not truncated at the old 7000 character cap',async()=>{
- const original=globalThis.fetch;globalThis.fetch=async()=>new Response('{}',{status:200});
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:roomId});
  try{const calls=[];const answer='س'.repeat(8500);const res=await worker.fetch(request('/chat',{message:'امتحان طويل',examCount:8},{authorization:'Bearer test'}),makeEnv(answer,calls));assert.equal(res.status,200);assert.equal((await res.json()).answer.length,8500);assert.ok(calls[0].max_completion_tokens>=3200);}finally{globalThis.fetch=original;}
 });
 
 test('structured exam format, user-level rate limit and detailed answers are supported',async()=>{
- const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:'student-test'});
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:roomId});
  try{
   const calls=[];const answer={questions:[{prompt:'سؤال',options:['1','2','3','4'],answerIndex:0,explanation:'شرح'}]};
   const res=await worker.fetch(request('/chat',{message:'امتحان',examCount:1,quizFormat:'json'},{authorization:'Bearer test'}),makeEnv(answer,calls));
@@ -93,7 +93,7 @@ test('never invent a book exam when retrieval is empty',async()=>{
 
 test('spoken greetings wrapped by the app skip retrieval and inference, mixed questions do not',async()=>{
  const original=globalThis.fetch;
- globalThis.fetch=async()=>new Response('{}');
+ globalThis.fetch=async()=>Response.json({id:roomId});
  try{
   const calls=[],env=makeEnv('جواب',calls);
   let searches=0;
@@ -128,7 +128,7 @@ test('all competition tiers use only textbook evidence with distinct reasoning r
 
 test('image OCR fallback uses uploaded text without unrelated books or exam history',async()=>{
  const original=globalThis.fetch;
- globalThis.fetch=async()=>new Response('{}');
+ globalThis.fetch=async()=>Response.json({id:roomId});
  try{
   const env=makeEnv('جواب',[]);
   env.AI.toMarkdown=async()=>[{format:'markdown',data:'قانون الحركة'}];
@@ -151,7 +151,7 @@ test('image OCR fallback uses uploaded text without unrelated books or exam hist
 
 test('no library guesses for general conversation, voice and pictures',async()=>{
  const original=globalThis.fetch;
- globalThis.fetch=async()=>new Response('{}');
+ globalThis.fetch=async()=>Response.json({id:roomId});
  try{
  const calls=[],env=makeEnv('جواب',calls);
  const post=async(path,body)=>worker.fetch(request(path,body,{authorization:'Bearer test'}),env);
@@ -168,7 +168,7 @@ test('no library guesses for general conversation, voice and pictures',async()=>
 });
 test('history topic exam without an indexed book survives a malformed primary answer',async()=>{
  const original=globalThis.fetch;
- globalThis.fetch=async()=>Response.json({id:'student'});
+ globalThis.fetch=async()=>Response.json({id:roomId});
  try{
   const env=makeEnv(null,[]);env.VECTOR_INDEX.query=async()=>({matches:[]});
   const item={prompt:'أي دليل أقوى على أثر الإصلاح؟',options:['أ','ب','ج','د'],answerIndex:2,explanation:'ترابط الأدلة'};
@@ -183,7 +183,7 @@ test('history topic exam without an indexed book survives a malformed primary an
  }finally{globalThis.fetch=original;}
 });
 test('ordinary question falls back when the primary model throws', async()=>{
- const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:'student'});
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:roomId});
  try{
   const env=makeEnv(null,[]);
   env.AI.run=async model=>{if(model.includes('llama'))return {response:'٤'};throw Error('unavailable')};
@@ -252,7 +252,7 @@ test('a disputed answer is replaced without rebuilding accepted questions', asyn
 });
 
 test('structured quiz discards disputed keys and keeps verified progress',async()=>{
- const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:'student'});
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:roomId});
  try{
   const env=makeEnv(null,[]);
   env.AI.run=async(_,params)=>{
@@ -266,4 +266,66 @@ test('structured quiz discards disputed keys and keeps verified progress',async(
   const res=await worker.fetch(request('/chat',{message:'امتحان',examCount:2,quizFormat:'json'},{authorization:'Bearer test'}),env);
   assert.deepEqual(JSON.parse((await res.json()).answer).questions.map(q=>q.prompt),['تطبيق 0']);
  }finally{globalThis.fetch=original;}
+});
+
+test('advanced exams use the same constraints for generation and blind review without extra calls', async t => {
+ t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
+ const calls=[];
+ const env=makeEnv({questions:[{...sampleItems[0],explanation:'تعليل'}]},calls);
+ const response=await worker.fetch(request('/chat',{
+  message:'اختبار قصير',examCount:1,quizFormat:'json',avoidQuestions:['سؤال سابق']
+ },{authorization:'Bearer test'}),env);
+ assert.equal(response.status,200);
+ assert.equal(calls.length,2);
+ const prompt=calls[0].messages[0].content;
+ assert.equal(prompt.split('سؤال سابق').length,2);
+ const {scope,questions}=JSON.parse(calls[1].messages[1].content);
+ assert.match(scope.level,/قيداً حاسماً/);
+ assert.match(scope.level,/قرينة واحدة/);
+ assert.ok(prompt.includes(scope.level));
+ assert.deepEqual(Object.keys(questions[0]),['prompt','options']);
+});
+
+test('malformed identity and invalid privileged credentials stop before model or storage',async t=>{
+ const auth=t.mock.method(globalThis,'fetch',async()=>Response.json({}));
+ const env=makeEnv(null,[]);
+ delete env.DB;
+ const headers={authorization:'Bearer test'};
+ assert.equal((await worker.fetch(request('/chat',{message:'hello'},headers),env)).status,401);
+ assert.equal(auth.mock.calls[0].arguments[1].redirect,'error');
+ assert.equal((await worker.fetch(request('/competition',competitionBody,{
+  ...headers,'x-rafeeq-competition-key':'invalid'
+ }),env)).status,401);
+ assert.equal((await worker.fetch(request('/ingest',{},{
+  'x-rafeeq-ingest-key':'invalid'
+ }),env)).status,401);
+ assert.equal(auth.mock.callCount(),1);
+ const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
+ assert.equal(health.headers.get('cache-control'),'no-store');
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v8'});
+});
+
+test('upstream failure details never reach logs or the client',async t=>{
+ const marker='private-synthetic-test-value';
+ t.mock.method(globalThis,'fetch',async()=>{throw Error(marker)});
+ const log=t.mock.method(console,'error',()=>{});
+ const result=await worker.fetch(request('/chat',{message:'hi'},{authorization:'Bearer '+marker}),makeEnv(null,[]));
+ assert.equal(result.status,503);
+ assert.ok(!(await result.text()).includes(marker));
+ assert.ok(log.mock.calls.every(c=>c.arguments.every(arg=>!String(arg).includes(marker))));
+});
+
+test('quota cap prevents concurrent requests from reaching inference',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
+ const env=makeEnv(null,[]);
+ let writes=0;
+ env.DB.prepare=()=>({bind:(key,start,limit)=>({first:async()=>{
+   assert.equal(key,'teacher:'+roomId);
+   assert.equal(limit,30);
+   writes++;
+   return null;
+ }})});
+ const responses=await Promise.all([1,2].map(()=>worker.fetch(request('/chat',{message:'hello'},{authorization:'Bearer test'}),env)));
+ assert.deepEqual(responses.map(r=>r.status),[429,429]);
+ assert.equal(writes,2);
 });
