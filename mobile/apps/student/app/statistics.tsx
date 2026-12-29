@@ -76,7 +76,7 @@ export default function Statistics() {
     };
   });
   const peak = Math.max(1, ...week.map((day) => day.total));
-  const ink = dark ? '#FFFFFF' : '#093671';
+  const ink = dark ? '#FFFFFF' : '#5D3F1D';
   return (
     <AppSurface>
       <TitleBar title={ar ? 'إحصائياتي' : 'My statistics'} icon={artwork.stats} />
@@ -105,7 +105,7 @@ export default function Statistics() {
                     style={{
                       height: Math.max(2, (100 * day.total) / peak),
                       width: 20,
-                      backgroundColor: '#71B4FC66',
+                      backgroundColor: '#E1B98C66',
                       borderRadius: 6,
                       justifyContent: 'flex-end',
                     }}
@@ -113,7 +113,7 @@ export default function Statistics() {
                     <View
                       style={{
                         height: (100 * day.done) / peak,
-                        backgroundColor: dark ? '#52DCF9' : '#075CD0',
+                        backgroundColor: dark ? '#D8A873' : '#A96F2E',
                         borderRadius: 6,
                       }}
                     />

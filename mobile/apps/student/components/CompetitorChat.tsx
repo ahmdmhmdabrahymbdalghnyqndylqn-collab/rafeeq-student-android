@@ -596,7 +596,7 @@ function Conversation({
         ) : null}
         {pushNote && (
           <Pressable onPress={() => setPushNote(false)}>
-            <Text style={{ color: dark ? '#DAEDFF' : '#153956', textAlign: 'center', padding: 6 }}>
+            <Text style={{ color: dark ? '#F8EDE1' : '#493722', textAlign: 'center', padding: 6 }}>
               {ar ? 'حُفظت الرسالة. تعذّر تأكيد إرسال الإشعار.  ×' : 'Message saved. Push unconfirmed.  ×'}
             </Text>
           </Pressable>
@@ -741,13 +741,13 @@ function Bubble({
       clearInterval(timer);
     };
   }, [message.attachment_path]);
-  const color = dark ? '#F7F7F7' : '#171A20';
+  const color = dark ? '#F7F7F7' : '#1E1C19';
   return (
     <View
       style={[
         s.bubble,
         mine ? s.mine : s.theirs,
-        dark && !mine && { backgroundColor: '#112E51', borderColor: '#80C9FF' },
+        dark && !mine && { backgroundColor: '#45321D', borderColor: '#E6C299' },
       ]}
       testID={mine ? 'my-chat-message' : 'opponent-chat-message'}
     >
@@ -776,7 +776,7 @@ function Bubble({
         </Text>
       ) : null}
       <Text style={{ color, fontSize: 15, lineHeight: 22 }}>{message.content}</Text>
-      <Text style={{ fontSize: 12, color: dark ? '#CEE5FA' : palette.muted, textAlign: 'right' }}>
+      <Text style={{ fontSize: 12, color: dark ? '#F1E5D7' : palette.muted, textAlign: 'right' }}>
         {new Date(message.created_at).toLocaleTimeString(ar ? 'ar' : 'en', {
           hour: '2-digit',
           minute: '2-digit',
@@ -784,7 +784,7 @@ function Bubble({
         {mine ? (
           <Text
             accessibilityLabel={read ? (ar ? 'تمت القراءة' : 'Read') : ar ? 'أُرسلت' : 'Sent'}
-            style={{ color: read ? '#008CEB' : '#7894AA', fontWeight: '800' }}
+            style={{ color: read ? '#BD7A2E' : '#A09282', fontWeight: '800' }}
           >
             {' '}
             {read || message.delivered ? '✓✓' : '✓'}
@@ -812,13 +812,13 @@ function VoicePlayer({ url, ar }: { url: string; ar: boolean }) {
       }}
     >
       <Text style={s.symbol}>{status.playing ? 'Ⅱ' : '▶'}</Text>
-      <View style={{ flex: 1, height: 4, backgroundColor: '#D2D3D6', borderRadius: 3 }}>
+      <View style={{ flex: 1, height: 4, backgroundColor: '#D5D4D3', borderRadius: 3 }}>
         <View
           style={{
             width:
               (status.duration ? Math.min(100, (status.currentTime / status.duration) * 100) : 0) + '%',
             height: 4,
-            backgroundColor: '#6598CF',
+            backgroundColor: '#BA9C7A',
             borderRadius: 3,
           }}
         />
@@ -841,13 +841,13 @@ const baseStyles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#EAF6FF',
-    borderColor: '#B4DDFF',
+    backgroundColor: '#FBF5EE',
+    borderColor: '#F0DBC3',
     borderWidth: 2,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarText: { color: '#355F8D', fontSize: 19, fontWeight: '800' },
+  avatarText: { color: '#7C6346', fontSize: 19, fontWeight: '800' },
   heading: { fontSize: 16, fontWeight: '800', color: palette.ink },
   label: { fontSize: 13, color: palette.ink, fontWeight: '600' },
   error: { backgroundColor: '#FCE4E4', color: '#9A2929', padding: 8, borderRadius: 10 },
@@ -860,8 +860,8 @@ const baseStyles = StyleSheet.create({
     borderRadius: 17,
   },
   bubble: { ...pearlGlass, maxWidth: '84%', padding: 11, borderRadius: 17, gap: 5, minWidth: 75 },
-  mine: { alignSelf: 'flex-start', backgroundColor: '#B4DDFF', borderBottomLeftRadius: 4 },
-  theirs: { alignSelf: 'flex-end', backgroundColor: '#E4F4FF', borderBottomRightRadius: 4 },
+  mine: { alignSelf: 'flex-start', backgroundColor: '#F0DBC3', borderBottomLeftRadius: 4 },
+  theirs: { alignSelf: 'flex-end', backgroundColor: '#FAF2E9', borderBottomRightRadius: 4 },
   image: { width: 200, height: 160, borderRadius: 12, backgroundColor: '#FFFFFF' },
   preview: { flexDirection: 'row', alignItems: 'center', padding: 8, gap: 9, borderRadius: 12 },
   composer: {
@@ -878,11 +878,11 @@ const baseStyles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#B4DDFF',
+    backgroundColor: '#F0DBC3',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  symbol: { fontSize: 21, color: '#171A20', fontWeight: '800' },
+  symbol: { fontSize: 21, color: '#1E1C19', fontWeight: '800' },
   input: { flex: 1, minHeight: 42, maxHeight: 90, padding: 8, color: palette.ink, fontSize: 14 },
   attachmentBar: { flexDirection: 'row', gap: 8 },
   attachButton: {
@@ -906,7 +906,7 @@ const baseStyles = StyleSheet.create({
     gap: 8,
     padding: 7,
     borderRadius: 12,
-    backgroundColor: '#EAF6FF',
+    backgroundColor: '#FBF5EE',
     minWidth: 170,
   },
 });

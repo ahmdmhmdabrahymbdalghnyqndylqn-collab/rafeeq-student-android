@@ -8,10 +8,8 @@ import { useAuth } from '../../lib/auth';
 import { useAvatar } from '../../lib/avatar';
 import { router,useFocusEffect } from 'expo-router';
 import * as Speech from 'expo-speech';
-import {
-  ExpoSpeechRecognitionModule as Mic,
-  useSpeechRecognitionEvent,
-} from 'expo-speech-recognition';
+import {useVoiceSession} from '../../lib/voice-session';
+import {visionFrames} from '../../lib/vision';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Print from 'expo-print';
@@ -37,6 +35,7 @@ type ChatMessage = {
   id: string;
   role: 'student' | 'assistant';
   content: string;
+  sourcesVerified?:boolean;
   sources?: Source[];
   quiz?:QuizQuestion[];
   submitted?:Record<number,number>;
@@ -69,8 +68,8 @@ function friendlyConnectionError(error: unknown, locale: 'ar' | 'en'): string {
     )
   )
     return locale === 'ar'
-      ? 'تعذر الاتصال بالمعلم الخاص الآن. تأكد من اتصال الإنترنت ثم أعد المحاولة.'
-      : 'The private teacher could not be reached. Check your connection and try again.';
+      ? 'تعذر الاتصال بمعلمك الآن. تأكد من اتصال الإنترنت ثم أعد المحاولة.'
+      : 'The Your tutor could not be reached. Check your connection and try again.';
   return locale === 'ar'
     ? 'تعذر تجهيز إجابة المعلم الآن. أعد المحاولة بعد قليل.'
     : 'The teacher could not prepare an answer right now. Please try again shortly.';
@@ -79,7 +78,7 @@ function friendlyConnectionError(error: unknown, locale: 'ar' | 'en'): string {
 class TeacherBoundary extends Component<{children:ReactNode;locale:'ar'|'en'},{failed:boolean}>{
  state={failed:false};
  static getDerivedStateFromError(){return {failed:true};}
- render(){if(!this.state.failed)return this.props.children;const ar=this.props.locale==='ar';return <AppSurface><View style={{flex:1,padding:20,justifyContent:'center',gap:12}}><GlassPanel style={{padding:18,borderRadius:18,gap:12}}><Text style={{color:palette.ink,fontWeight:'800',fontSize:18}}>{ar?'تعذر عرض المعلم الخاص':'Teacher display unavailable'}</Text><Text style={{color:palette.muted}}>{ar?'يمكنك الرجوع إلى رئيسية رفيق وإعادة فتح المعلم.':'Return to Rafeeq home and reopen the teacher.'}</Text><Pressable accessibilityRole="button" onPress={()=>{this.setState({failed:false});router.navigate('/(tabs)');}} style={{...sapphire,borderRadius:15,padding:14}}><Text style={{color:'white',textAlign:'center',fontWeight:'800'}}>{ar?'العودة للرئيسية':'Return home'}</Text></Pressable></GlassPanel></View></AppSurface>;}
+ render(){if(!this.state.failed)return this.props.children;const ar=this.props.locale==='ar';return <AppSurface><View style={{flex:1,padding:20,justifyContent:'center',gap:12}}><GlassPanel style={{padding:18,borderRadius:18,gap:12}}><Text style={{color:palette.ink,fontWeight:'800',fontSize:18}}>{ar?'تعذر عرض معلمك':'Teacher display unavailable'}</Text><Text style={{color:palette.muted}}>{ar?'يمكنك الرجوع إلى رئيسية رفيق وإعادة فتح المعلم.':'Return to Rafeeq home and reopen the teacher.'}</Text><Pressable accessibilityRole="button" onPress={()=>{this.setState({failed:false});router.navigate('/(tabs)');}} style={{...sapphire,borderRadius:15,padding:14}}><Text style={{color:'white',textAlign:'center',fontWeight:'800'}}>{ar?'العودة للرئيسية':'Return home'}</Text></Pressable></GlassPanel></View></AppSurface>;}
 }
 export default function TeacherScreen(){const {locale}=useLocale();return <TeacherBoundary locale={locale}><TeacherContent/></TeacherBoundary>;}
 function TeacherContent() {
@@ -93,12 +92,12 @@ function TeacherContent() {
   async function pickAttachment() {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['image/jpeg', 'image/png', 'application/pdf'], copyToCacheDirectory: true,
+        type: ['image/*', 'video/mp4','video/quicktime','application/pdf'], copyToCacheDirectory: true,
       });
       if (result.canceled) return;
       const file = result.assets[0];
       if ((file.size ?? 0) > 8 * 1024 * 1024) {
-        setError(locale === 'ar' ? 'اختر ملفًا بحجم ٨ ميغابايت أو أقل.' : 'Choose a file up to 8 MB.');
+        setError(locale === 'ar' ? 'اختر صورة أو مقطعًا أو مستندًا حتى ٨ ميغابايت.' : 'Choose a file up to 8 MB.');
         return;
       }
       setError('');
@@ -145,7 +144,7 @@ function TeacherContent() {
           if (active) {
             const parsed:unknown=raw?JSON.parse(raw):[];
             if(!Array.isArray(parsed))throw Error('Invalid history');
-            setMessages(parsed.filter((m):m is ChatMessage=>!!m&&typeof m.id==='string'&&['student','assistant'].includes(m.role)&&typeof m.content==='string').map(m=>({...m,sources:Array.isArray(m.sources)?m.sources.filter(source=>source&&typeof source.title==='string'&&typeof source.page==='number'):undefined})));
+            setMessages(parsed.filter((m):m is ChatMessage=>!!m&&typeof m.id==='string'&&['student','assistant'].includes(m.role)&&typeof m.content==='string').map(m=>({...m,sources:Array.isArray(m.sources)&&m.role==="assistant"&&m.sourcesVerified?m.sources.filter(source=>source&&typeof source.title==='string'&&typeof source.page==='number'):undefined})));
             setLoaded(historyKey);
           }
         })
@@ -207,57 +206,19 @@ function TeacherContent() {
   });const hide=Keyboard.addListener(Platform.OS==='ios'?'keyboardWillHide':'keyboardDidHide',()=>{keyboardY.current=null;setKeyboardOpen(false);setKeyboardOverlap(0);});
   return()=>{show.remove();hide.remove();};},[measureKeyboard]);
   useEffect(()=>{const id=requestAnimationFrame(measureKeyboard);return()=>cancelAnimationFrame(id);},[windowHeight,measureKeyboard]);
-  const [listening, setListening] = useState(false);
-  const prefix = useRef('');
-  const microphone=useCallback(async()=>{
-    if (listening) {
-      Mic.stop();
-      return;
-    }
-    try {
-      void Speech.stop();
-      setBlocked(false);const permission=await Mic.requestPermissionsAsync();if(!permission.granted){
-        setBlocked(permission.canAskAgain===false);
-        setError(locale==='ar'?'اسمح باستخدام الميكروفون لتسجيل سؤالك.':'Allow microphone access to ask by voice.');
-        return;
-      }
-      if(!Mic.isRecognitionAvailable()){
-        setError(locale==='ar'?'فعّل خدمة التعرّف على الكلام في إعدادات الهاتف، أو استخدم ميكروفون لوحة المفاتيح.':'Enable a speech recognition service or use keyboard dictation.');
-        return;
-      }
-      setError('');
-      prefix.current = input;
-      Mic.start({
-        lang: locale === 'ar' ? 'ar-JO' : 'en-US',
-        interimResults: true,
-        continuous: false,
-      });
-    } catch {
-      setError(
-        locale === 'ar' ? 'الميكروفون غير متاح. تحقق من إذن الصوت.' : 'Microphone unavailable.',
-      );
-    }
-  } ,[listening,locale,input]);
   const focused=useRef(true);
-  useFocusEffect(useCallback(()=>{
-    focused.current=true;
-    return ()=>{focused.current=false;Mic.abort();void Speech.stop();setListening(false)};
-  },[]));
-  useSpeechRecognitionEvent('start', () => {if(focused.current)setListening(true)});
-  useSpeechRecognitionEvent('end', () => setListening(false));
-  useSpeechRecognitionEvent('error', (event) => {
-    if(!focused.current)return;
-    setListening(false);
-    if (event.error !== 'aborted')
-      setError(
-        locale === 'ar'
-          ? 'تعذر سماع الصوت. تحقق من إذن الميكروفون وخدمة التعرف على الكلام.'
-          : 'Voice input unavailable. Check microphone permissions.',
-      );
+  const prefix=useRef('');
+  const {phase,toggle,cancel,speak:voiceReply}=useVoiceSession({ar:locale==='ar',token:session?.access_token,
+    partial:q=>setInput((prefix.current+' '+q).trim()),
+    final:q=>{const text=(prefix.current+' '+q).trim().slice(0,1100);prefix.current='';void send(text,1,false,true)},
+    error:(message,denied)=>{setBlocked(denied);setError(message)}
   });
+  const listening=phase!=='idle';
+  const microphone=()=>{if(!listening){prefix.current=input;Keyboard.dismiss()}toggle()};
+  useFocusEffect(useCallback(()=>{focused.current=true;return ()=>{focused.current=false;cancel();void Speech.stop()}},[cancel]));
   useFocusEffect(
     useCallback(
-      () => {const back=BackHandler.addEventListener('hardwareBackPress',()=>{if(Keyboard.isVisible()){Keyboard.dismiss();return true;}router.navigate('/(tabs)');return true;});return()=>{back.remove();try{Mic.abort();}catch{/* native recognition may already be stopped */}void Speech.stop().catch(()=>undefined);};},
+      () => {const back=BackHandler.addEventListener('hardwareBackPress',()=>{if(Keyboard.isVisible()){Keyboard.dismiss();return true;}router.navigate('/(tabs)');return true;});return()=>{back.remove();void Speech.stop().catch(()=>undefined);};},
       [],
     ),
   );
@@ -274,10 +235,14 @@ function TeacherContent() {
 
   const send = useCallback(
     async (preset?: string, groups = 1, lessonConfirmed=false,spoken=false) => {
-      const file = preset === undefined ? attachment : null;
-      const question = (preset ?? input).trim() || (file ? (locale === 'ar' ? 'حل السؤال في المرفق خطوة بخطوة.' : 'Solve the attached question step by step.') : '');
-      if (!historyKey || loaded !== historyKey || !question || thinking || sendingRef.current) return;
+      const file = preset === undefined||spoken ? attachment : null;
+      const video=!!file?.mimeType?.startsWith('video/');
+      const visual=!!file&&file.mimeType!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')&&Platform.OS!=='web';
+      const question = (preset ?? input).trim() || (visual?(locale==='ar'?'صف ما يظهر، وإن كان سؤالًا فحلّه خطوة بخطوة.':'Describe what is visible and solve any exercise shown.'):file ? (locale === 'ar' ? 'حل السؤال في المرفق خطوة بخطوة.' : 'Solve the attached question step by step.') : '');
+      if (!historyKey || loaded !== historyKey || !question || thinking || sendingRef.current){if(spoken)cancel();return}
+      if(!spoken)cancel();
       if(!file&&isQuizRequest(question)&&!lessonConfirmed){
+        if(spoken)cancel();
         setPendingExam({question,groups});
         setOptions(true);
         Keyboard.dismiss();
@@ -287,12 +252,12 @@ function TeacherContent() {
       sendingRef.current=true;
 
       void trackUsage('teacher_request');
-      const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: file ? question + '\n' + file.name : question };
+      const studentMessage: ChatMessage = { id: makeId(), role: 'student', content: file ? question + '\n' + (video?(locale==='ar'?'لقطات من المقطع':'Video frames'):file.name) : question };
       setMessages((current) => [...current, studentMessage]);
       setInput('');
       setError('');
       const speak=(value:string)=>{
-        if(spoken&&focused.current)Speech.speak(value,{language:locale==='ar'?'ar-JO':'en-US'});
+        if(spoken&&focused.current)voiceReply(value);
       };
       const previous=messages[messages.length-1];
       const localAnswer = !file && await accountReply(question,locale==='ar',session?.user,previous?.role==='assistant'?previous.content:'');
@@ -337,7 +302,8 @@ function TeacherContent() {
             const prompt=teacherPrompt(interactive?lessonInstruction+unit.trim()+'\n'+rawPrompt+'\n'+(locale==='ar'?skillFocus[group%3]:['Concepts','Application','Comparison and inference'][group%3]):rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
             if(interactive||longExam) setExamProgress((interactive?quizQuestions.length:pairs.length) + ' / ' + count);
             let form: FormData | undefined;
-            if (file) {
+            const frames=visual&&file?await visionFrames(file.uri,video):null;
+            if (file&&!visual) {
               form = new FormData();
               if (Platform.OS === 'web' && file.file) form.append('file', file.file, file.name);
               else form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' } as unknown as Blob);
@@ -346,13 +312,13 @@ function TeacherContent() {
               form.append('subject', subject);
               form.append('unit', unit.trim());
             }
-            const response = await fetch(`${TEACHER_API_URL}/${file ? 'chat-attachment' : 'chat'}`, {
+            const response = await fetch(`${TEACHER_API_URL}/${visual?'vision':file ? 'chat-attachment' : 'chat'}`, {
               method: 'POST',
               headers: {
                 ...(form ? {} : {'content-type': 'application/json'}),
                 Authorization: 'Bearer ' + (session?.access_token ?? ''),
               },
-              body: form ?? JSON.stringify({ message: prompt, subject, unit: unit.trim(), history: !interactive&&contextual===question&&isFollowUp(question)&&!previous?.quiz?history:[], locale, ...(interactive?{examCount:wanted,quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
+              body: form ?? JSON.stringify({ frames,spoken,message: visual?question:prompt, subject, unit: unit.trim(), history: !interactive&&contextual===question&&isFollowUp(question)&&!previous?.quiz?history:[], locale, ...(interactive?{examCount:wanted,quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
@@ -377,7 +343,7 @@ function TeacherContent() {
               Array.isArray((body as { sources?: unknown }).sources)
                 ? (body as { sources: unknown[] }).sources
                 : [];
-            const sources: Source[] = rawSources.flatMap((value) =>
+            const sources: Source[] = (file?[]:rawSources).flatMap((value) =>
               value &&
               typeof value === 'object' &&
               typeof (value as Source).title === 'string' &&
@@ -403,7 +369,7 @@ function TeacherContent() {
               pairs.push(...fresh);
               collectedSources.push(...sources);
               if(pairs.length) {
-                const item:ChatMessage={id:examId,role:'assistant',content:formatExam(pairs,locale),sources:[...new Map(collectedSources.map(source=>[source.title+':'+source.page,source])).values()]};
+                const item:ChatMessage={id:examId,role:'assistant',content:formatExam(pairs,locale),sourcesVerified:true,sources:[...new Map(collectedSources.map(source=>[source.title+':'+source.page,source])).values()]};
                 setMessages(current=>current.some(m=>m.id===examId)?current.map(m=>m.id===examId?item:m):[...current,item]);
               }
               setExamProgress(pairs.length+' / '+count);
@@ -411,7 +377,7 @@ function TeacherContent() {
             } else {
               if(!file)void rememberStudy(session?.user.id,question,subject);
               speak(answer);
-              setMessages((current) => [...current,{ id: makeId(), role: 'assistant', content: answer, sources }]);
+              setMessages((current) => [...current,{ id: makeId(), role: 'assistant', content: answer, sourcesVerified:true,sources }]);
             }
           } catch(batchError) {
             const status=(batchError as {status?:number}|null)?.status;
@@ -425,11 +391,15 @@ function TeacherContent() {
         if(interactive&&quizQuestions.length!==count)throw lastBatchError??Error('Incomplete validated quiz');
         if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
+        if(spoken)cancel();
         if (file) {
           setInput(question);
           setMessages(current => current.filter(item => item.id !== studentMessage.id));
           const status=(requestError as {status?:number})?.status;
-          if(status===413||status===415)setError(locale==='ar'?'اختر صورة JPG أو PNG أو ملف PDF بحجم أقصاه ٨ ميغابايت.':'Choose a JPG, PNG or PDF up to 8 MB.');
+          if(status===413||status===415)setError(locale==='ar'?'جرّب صورة أصغر أو مقطعًا قصيرًا أو ملف PDF حتى ٨ ميغابايت.':'Try a smaller photo, short clip or PDF up to 8 MB.');
+          else if(status===401)setError(locale==='ar'?'سجّل الدخول من جديد لإرسال المرفق.':'Sign in again to send an attachment.');
+          else if(status===429)setError(locale==='ar'?'اكتمل حد الطلبات المؤقت، حاول لاحقًا.':'Temporary request limit reached.');
+          else if(!status&&visual&&requestError instanceof Error&&/video|image conversion/i.test(requestError.message))setError(locale==='ar'?'تعذّرت قراءة الملف. أرسل صورة أو لقطة واضحة من المقطع.':'Unable to read the file. Try a photo or screenshot.');
           else if(status===503||!status)setError(locale==='ar'?'تعذر الاتصال بخدمة تحليل المرفقات. المرفق موجود، أعد الإرسال.':'Attachment service unavailable. Tap send to retry.');
           else setError(locale === 'ar' ? 'تعذر حل المرفق. جرّب صورة واضحة أو ملف PDF نصيًا قصيرًا ثم أعد الإرسال.' : 'Could not read the attachment. Try a clear image or short text PDF and resend.');
           return;
@@ -446,18 +416,9 @@ function TeacherContent() {
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
       }
     },
-    [attachment, historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session],
+    [attachment, historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session,cancel,voiceReply],
   );
 
-  useSpeechRecognitionEvent('result', (event) => {
-    if(!focused.current)return;
-    const phrase = event.results[0]?.transcript;
-    if (phrase && event.isFinal && !attachment) {
-      void send((prefix.current+' '+phrase).trim().slice(0,1100),1,false,true);
-      return;
-    }
-    if (phrase) setInput((prefix.current + ' ' + phrase).trim().slice(0, 1100));
-  });
   const exportAnswer = useCallback(async () => {
     const answer = [...messages].reverse().find((message) => message.role === 'assistant'&&(!message.quiz||message.submitted));
     if (!answer) return;
@@ -477,7 +438,7 @@ function TeacherContent() {
             `• ${escapeHtml(source.title)}, ${locale === 'ar' ? 'صفحة' : 'page'} ${source.page}`,
         )
         .join('<br/>') ?? '';
-    const html = `<!doctype html><html dir="${direction}" lang="${locale}"><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;color:#112E51;line-height:1.8;padding:28px}h1{color:#355F8D;font-size:24px}article{white-space:pre-wrap;font-size:16px}.sources{border-top:1px solid #B4DDFF;margin-top:24px;padding-top:14px;color:#355F8D}</style><h1>Rafeeq, ${locale === 'ar' ? 'المعلم الخاص' : 'Private Teacher'}</h1><article>${escapeHtml(answer.content)}</article>${sourceLines ? `<section class="sources"><strong>${locale === 'ar' ? 'المراجع من المكتبة' : 'Library references'}</strong><br/>${sourceLines}</section>` : ''}</html>`;
+    const html = `<!doctype html><html dir="${direction}" lang="${locale}"><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;color:#45321D;line-height:1.8;padding:28px}h1{color:#7C6346;font-size:24px}article{white-space:pre-wrap;font-size:16px}.sources{border-top:1px solid #F0DBC3;margin-top:24px;padding-top:14px;color:#7C6346}</style><h1>Rafeeq, ${locale === 'ar' ? 'معلمك' : 'Your tutor'}</h1><article>${escapeHtml(answer.content)}</article>${sourceLines ? `<section class="sources"><strong>${locale === 'ar' ? 'المراجع من المكتبة' : 'Library references'}</strong><br/>${sourceLines}</section>` : ''}</html>`;
     try {
       const file = await Print.printToFileAsync({ html, base64: false });
       await Sharing.shareAsync(file.uri, {
@@ -501,9 +462,9 @@ function TeacherContent() {
         <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
           <TitleBar title={t('teacher')} onBack={()=>{Keyboard.dismiss();router.navigate('/(tabs)');}} />
           {!keyboardOpen&&!messages.length&&!pendingExam&&<View style={styles.teacherHero}><View style={{flexDirection:'row',alignItems:'center',gap:12}}>
-  <Text style={{fontSize:30,color:dark?'#98E4FF':'#1855A4'}}>π</Text>
+  <Text style={{fontSize:30,color:dark?'#EBCDAC':'#896033'}}>π</Text>
   <Image source={artwork.teacher} style={[styles.heroRobot,{height:Math.max(58,Math.min(148,windowHeight*.17,(windowHeight-600)*.48))}]}/>
-  <Text style={{fontSize:30,color:dark?'#98E4FF':'#1855A4'}}>√</Text>
+  <Text style={{fontSize:30,color:dark?'#EBCDAC':'#896033'}}>√</Text>
 </View><Text style={styles.heroCaption}>{locale==='ar'?'كيف أساعدك اليوم؟':'How can I help today?'}</Text></View>}
           {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':'Choose subject ▾')}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant'&&(!m.quiz||m.submitted))} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0,minWidth:56},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
           {options && (
@@ -539,7 +500,7 @@ function TeacherContent() {
                 placeholder={
                   locale === 'ar' ? 'اسم الدرس، مثل قوانين الحركة' : 'Lesson title, e.g. Laws of motion'
                 }
-                placeholderTextColor={dark?'#B4DDFF':palette.muted}
+                placeholderTextColor={dark?'#F0DBC3':palette.muted}
                 style={[styles.unit, { textAlign }]}
               />
               {pendingExam&&<Text style={{color:dark?'white':palette.ink}}>{locale==='ar'?'حدّد الدرس الذي تريد أن تختبر نفسك فيه.':'Choose the lesson for your exam.'}</Text>}
@@ -617,7 +578,8 @@ function TeacherContent() {
                   </Text>
                 </View>
               )}
-              {blocked&&<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings()}><Text style={{color:dark?'#95DEFF':'#0054AA',padding:12}}>{locale==='ar'?'فتح إعدادات رفيق':'Open Rafeeq settings'}</Text></Pressable>}
+              {listening&&<Pressable onPress={microphone}><Text style={{textAlign:'center',padding:7,color:dark?'#FFF3DC':'#432B16'}}>{phase==='recording'?(locale==='ar'?'جارٍ التسجيل · اضغط لإرسال الصوت':'Recording · tap to send'):phase==='listening'?(locale==='ar'?'سامعك · اضغط للإيقاف':'Listening · tap to stop'):(locale==='ar'?'إيقاف المحادثة الصوتية':'Stop voice session')}</Text></Pressable>}
+              {blocked&&<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings()}><Text style={{color:dark?'#EACCAA':'#895821',padding:12}}>{locale==='ar'?'فتح إعدادات رفيق':'Open Rafeeq settings'}</Text></Pressable>}
               {error ? (
                 <Text accessibilityRole="alert" style={[styles.error, { textAlign }]}>
                   {error}
@@ -628,30 +590,30 @@ function TeacherContent() {
 
           </View>
             {attachment && <Pressable disabled={thinking} accessibilityRole="button" onPress={() => setAttachment(null)} style={{padding:8}}>
-              {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#BCE9FF':palette.ink}}>{attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
+              {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#F2DFC9':palette.ink}}>{attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
             </Pressable>}
             <View style={styles.composer} testID="teacher-composer-bar"><Material radius={26}/>
-              <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'اختيار صورة أو PDF':'Choose image or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
-                <Image source={artwork.pdf} tintColor={dark?'#FFFFFF':'#092C57'} style={{width:24,height:24,resizeMode:'contain'}}/>
+              <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'اختيار صورة أو مقطع أو PDF':'Choose image, clip or PDF'} onPress={() => void pickAttachment()} style={styles.micButton}>
+                <Image source={artwork.pdf} tintColor={dark?'#FFFFFF':'#483118'} style={{width:24,height:24,resizeMode:'contain'}}/>
               </Pressable>
               <Pressable disabled={thinking} accessibilityRole="button" accessibilityLabel={locale==='ar'?'تصوير سؤال بالكاميرا':'Capture a question with the camera'} onPress={() => void captureQuestion()} style={styles.micButton}>
-                <Image source={artwork.camera} tintColor={dark?'#FFFFFF':'#092C57'} style={{width:24,height:24,resizeMode:'contain'}}/>
+                <Image source={artwork.camera} tintColor={dark?'#FFFFFF':'#483118'} style={{width:24,height:24,resizeMode:'contain'}}/>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={locale==='ar'?'الميكروفون':'Microphone'}
-                onPress={() => void microphone()}
+                disabled={thinking&&!listening} onPress={microphone}
                 style={styles.micButton}
               ><Material radius={22}/>
-                {listening?<Text style={styles.micText}>■</Text>:<Image source={require('../../assets/crystal/mic.png')} style={{tintColor:dark?'white':'#082859',width:23,height:23,resizeMode:'contain'}}/>}
+                {listening?<Text style={styles.micText}>■</Text>:<Image source={require('../../assets/crystal/mic.png')} style={{tintColor:dark?'white':'#493218',width:23,height:23,resizeMode:'contain'}}/>}
               </Pressable>
               <TextInput
                 accessibilityLabel={t('teacher')}
                 value={input}
-                onChangeText={setInput}
+                onChangeText={value=>{if(listening)cancel();setInput(value)}}
                 onFocus={() => {setOptions(false);requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));}}
                 placeholder={locale==='ar'?'اكتب سؤالك هنا ...':'Type your question here ...'}
-                placeholderTextColor={dark?'#B4DDFF':palette.muted}
+                placeholderTextColor={dark?'#F0DBC3':palette.muted}
                 editable={!thinking}
                 style={[styles.input, { textAlign }]}
                 testID="teacher-composer"
@@ -700,7 +662,7 @@ function SubjectChip({
     </Pressable>
   );
 }
-const toolArt=[require('../../assets/crystal/tool0.webp'),require('../../assets/crystal/tool1.webp'),require('../../assets/crystal/tool2.webp'),require('../../assets/crystal/tool3.webp'),require('../../assets/crystal/tool4.webp'),require('../../assets/crystal/tool5.webp')];
+const toolArt=[require('../../assets/luxury-icons/teacher.png'),require('../../assets/luxury-icons/classroom.png'),require('../../assets/luxury-icons/library.png'),require('../../assets/luxury-icons/clock.png'),require('../../assets/luxury-icons/tasks.png'),require('../../assets/luxury-icons/pdf.png')];
 function QuickButton({ iconIndex,label, onPress }: { iconIndex:number;label: string; onPress: () => void }) {
  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
 
@@ -722,7 +684,7 @@ function MessageBubble({direction,locale,message,studentAvatar}:{direction:'rtl'
 
 const baseAppearanceStyles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
-  examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#383E48',borderWidth:1,borderColor:'#355F8D',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#355F8D',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#EAF6FF',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#355F8D'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#171A20',fontWeight:'900'},choiceInk:{color:'#383E48',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#383E48',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
+  examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#45403B',borderWidth:1,borderColor:'#7C6346',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#7C6346',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#FBF5EE',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#7C6346'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#1E1C19',fontWeight:'900'},choiceInk:{color:'#45403B',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#45403B',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
   teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:160,height:114,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:20,textAlign:'center'},
   page: { flex: 1, minHeight: 0, padding: 8, gap: 6 },
   head: { flexDirection:'row',gap:8,alignItems:'center',flexShrink:0,padding:8,borderRadius:20,...sapphire },
@@ -730,7 +692,7 @@ const baseAppearanceStyles = StyleSheet.create({
   icon: { width: 44, height: 44,borderRadius:22 },
   headCopy: { flex: 1,minWidth:0 },
   title: { color: palette.white, fontSize: 19, fontWeight: '800' },
-  hint: { color: '#B4DDFF', marginTop: 3, fontSize: 13, lineHeight: 18 },
+  hint: { color: '#F0DBC3', marginTop: 3, fontSize: 13, lineHeight: 18 },
   status: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -740,8 +702,8 @@ const baseAppearanceStyles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
-  statusDot: { color: '#355F8D', fontSize: 10 },
-  statusText: { color: '#355F8D', fontWeight: '700', fontSize: 12 },
+  statusDot: { color: '#7C6346', fontSize: 10 },
+  statusText: { color: '#7C6346', fontWeight: '700', fontSize: 12 },
   context: { borderWidth: 1, borderColor: palette.border, borderRadius: 18, padding: 12, gap: 9 },
   contextLabel: { color: palette.ink, fontWeight: '800' },
   subjects: { gap: 7 },
@@ -795,10 +757,10 @@ const baseAppearanceStyles = StyleSheet.create({
     paddingHorizontal:14,
     paddingVertical:10,
     ...pearlGlass,
-    backgroundColor:'#EAF6FF',
+    backgroundColor:'#FBF5EE',
   },
   messageName: { color: palette.blue, fontSize: 12, fontWeight: '800', marginBottom: 4 },
-  studentName: { color: '#B4DDFF' },
+  studentName: { color: '#F0DBC3' },
   messageText: { color: palette.ink, fontSize: 15,lineHeight:24 },
   studentText: { color: palette.ink },
   sources: {
@@ -822,12 +784,12 @@ const baseAppearanceStyles = StyleSheet.create({
   thinkingText: { flex: 1, color: palette.ink, fontSize: 13, lineHeight: 18 },
   error: {
     color: '#A34242',
-    backgroundColor: '#EAF6FF',
+    backgroundColor: '#FBF5EE',
     borderRadius: 12,
     padding: 10,
     lineHeight: 20,
   },
-  toolToggle:{alignSelf:'center',paddingHorizontal:15,minHeight:40,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#355F8D'},
+  toolToggle:{alignSelf:'center',paddingHorizontal:15,minHeight:40,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#7C6346'},
   quick: { flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:8 },
   quickButton: {width:'48.8%',borderRadius:22,paddingVertical:6,alignItems:'center',gap:2},
   quickText: {color:palette.navy,fontSize:15,fontWeight:'800'},

@@ -129,12 +129,12 @@ export function InteractiveExam({
                           : wrong
                             ? { backgroundColor:dark?'#5A253F':'#FCE1E0', borderColor: '#BC4C4C' }
                             : selected
-                              ? { backgroundColor: '#66C2FF', borderColor: '#2376BC' }
+                              ? { backgroundColor: '#E1B584', borderColor: '#9E7241' }
                               : null,
                       ]}
                     >
                       {!review && selected && <Material gold radius={14} />}
-                      <Text style={[s.copy, good?{color:dark?'#A6FFE0':'#075333'}:wrong?{color:dark?'#FFD2D7':'#922039'}:!review && selected ? { color: '#071C46' } : null]}>
+                      <Text style={[s.copy, good?{color:dark?'#A6FFE0':'#075333'}:wrong?{color:dark?'#FFD2D7':'#922039'}:!review && selected ? { color: '#3A2813' } : null]}>
                         {good ? '✓ ' : wrong ? '✗ ' : selected ? '◉ ' : '○ '}
                         {option}
                       </Text>
@@ -202,7 +202,7 @@ const baseStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   score: { fontSize: 25, fontWeight: '900', color: '#FFFFFF', textAlign: 'center' },
-  track: { height: 9, backgroundColor: '#E0E2E6', borderRadius: 5, overflow: 'hidden' },
+  track: { height: 9, backgroundColor: '#E5E3E1', borderRadius: 5, overflow: 'hidden' },
   fill: { height: 9, backgroundColor: palette.gold, borderRadius: 5 },
   option: { ...pearlGlass, padding: 13, borderRadius: 14 },
   row: { flexDirection: 'row', gap: 8 },

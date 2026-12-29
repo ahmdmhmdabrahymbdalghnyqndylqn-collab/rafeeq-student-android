@@ -1,8 +1,11 @@
-import {useFocusEffect} from 'expo-router';
-import {useCallback,useState,type ReactNode} from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState, type ReactNode } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Animated,AccessibilityInfo,Easing,Image,
+  Animated,
+  AccessibilityInfo,
+  Easing,
+  Image,
   Pressable,
   StyleSheet,
   View,
@@ -13,41 +16,41 @@ import {
 import { useAppearance, nightStyle } from '../lib/appearance';
 import { useLocale } from '../lib/locale';
 export const palette = {
-  navy: '#071C46',
-  blue: '#175DA8',
-  ice: '#E3F3FF',
-  ink: '#081F42',
+  navy: '#3A2813',
+  blue: '#8C6233',
+  ice: '#FAF1E8',
+  ink: '#372613',
   white: '#FFFFFF',
-  muted: '#36557A',
-  border: '#B6DFFF',
-  forest: '#154681',
-  mint: '#EAF6FF',
+  muted: '#6D5943',
+  border: '#F1DCC4',
+  forest: '#6C4D2A',
+  mint: '#FBF5EE',
   cream: '#FFFFFF',
-  cyan: '#B4DDFF',
-  gold: '#316394',
-  champagne: '#EAF6FF',
+  cyan: '#F0DBC3',
+  gold: '#816444',
+  champagne: '#FBF5EE',
 };
 export const pearlGlass: ViewStyle = {
-  experimental_backgroundImage:
-    'linear-gradient(152deg, #FFFFFFB0, #DAF3FF55, #82BCFF26, #FFFFFF80)',
-  backgroundColor: '#DAF0FF77',
+  borderRadius: 22,
+  experimental_backgroundImage: 'linear-gradient(152deg, #FFFFFFB0, #F8EDE155, #E7C39A26, #FFFFFF80)',
+  backgroundColor: '#F8EDE177',
   borderWidth: 1,
   borderColor: '#FFFFFF',
   borderTopColor: '#FFFFFF',
-  borderBottomColor: '#84CAFF',
-  shadowColor: '#1469BC',
+  borderBottomColor: '#E7C49C',
+  shadowColor: '#9B6B35',
   shadowOffset: { width: 0, height: 4 },
   shadowOpacity: 0.08,
   shadowRadius: 10,
   elevation: 0,
 };
 export const sapphire: ViewStyle = {
-  backgroundColor: '#093671',
+  backgroundColor: '#5D3F1D',
   borderWidth: 1,
-  borderTopColor: '#88DDFF',
-  borderLeftColor: '#3385DB',
-  borderRightColor: '#27599B',
-  borderBottomColor: '#357BDC',
+  borderTopColor: '#E8C69F',
+  borderLeftColor: '#BA8A54',
+  borderRightColor: '#84633E',
+  borderBottomColor: '#BB8B56',
   shadowColor: '#000000',
   shadowOffset: { width: 0, height: 3 },
   shadowOpacity: 0.18,
@@ -56,12 +59,12 @@ export const sapphire: ViewStyle = {
 };
 const darkPearlGlass: ViewStyle = {
   ...pearlGlass,
-  experimental_backgroundImage: 'linear-gradient(165deg, #448DD988, #001D4388, #1583DA66)',
-  backgroundColor: '#05265588',
-  borderColor: '#498BC2',
-  borderTopColor: '#6598CF',
-  borderBottomColor: '#355F8D',
-  shadowColor: '#B4DDFF',
+  experimental_backgroundImage: 'linear-gradient(165deg, #BC916188, #36230D88, #B47B3B66)',
+  backgroundColor: '#452E1588',
+  borderColor: '#AA8861',
+  borderTopColor: '#BA9C7A',
+  borderBottomColor: '#7C6346',
+  shadowColor: '#F0DBC3',
   shadowOpacity: 0.12,
   shadowRadius: 8,
 };
@@ -83,8 +86,8 @@ export function Material({
         {
           borderRadius: radius,
           experimental_backgroundImage: gold
-            ? 'linear-gradient(145deg, #B1E5FF, #79BFFF, #D9F3FF)'
-            : 'linear-gradient(165deg, #166CB3, #032451, #125687)',
+            ? 'linear-gradient(145deg, #F0D9C0, #E5BE93, #F8EDE0)'
+            : 'linear-gradient(165deg, #946735, #422B12, #704E29)',
         },
       ]}
     />
@@ -104,28 +107,43 @@ export function GlassSheen({
       accessible={false}
       style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}
     >
-      <View style={{position:'absolute',inset:0,backgroundColor:dark?'#1767AD12':'#F3FBFF25',experimental_backgroundImage:'linear-gradient(132deg,#FFFFFF36,transparent 28%,#FFFFFF0D 55%,#8BCEFF24)'}}/>
       <View
         style={{
           position: 'absolute',
-          inset: 2,
-          borderRadius: Math.max(0, radius - 2),
+          inset: 1,
+          borderRadius: radius,
+          borderWidth: 2,
+          borderTopColor: '#FFF9E9BB',
+          borderLeftColor: '#FFF5DA85',
+          borderRightColor: '#C3996C55',
+          borderBottomColor: dark ? '#D4A97180' : '#FFFFFFB8',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          inset: 4,
+          borderRadius: Math.max(0, radius - 4),
           borderWidth: 1,
-          borderColor: dark ? '#59BEFF60' : '#FFFFFFA6',
-          borderTopColor: '#FFFFFFCC',
-          borderBottomColor: '#59BEFF99',
+          borderColor: dark ? '#FFE0B457' : '#FFFFFFCC',
+          borderBottomColor: '#D5A46288',
+          experimental_backgroundImage:
+            'linear-gradient(145deg,#FFFFFF21,transparent 34%,#D8A35909 74%,#FFF5DC30)',
         }}
       />
-      <View
-        style={{
-          position: 'absolute',
-          left: '14%',
-          top: 1,
-          width: '40%',
-          height: 2,
-          experimental_backgroundImage: 'linear-gradient(90deg,transparent,#FFFFFF,transparent)',
-        }}
-      />
+      {[true, false].map((top) => (
+        <View
+          key={String(top)}
+          style={{
+            position: 'absolute',
+            ...(top ? { left: '18%', top: 1 } : { right: '15%', bottom: 1 }),
+            width: '19%',
+            height: 2,
+            borderRadius: 4,
+            experimental_backgroundImage: 'linear-gradient(90deg,transparent,#FFFDF6,transparent)',
+          }}
+        />
+      ))}
     </View>
   );
 }
@@ -185,41 +203,61 @@ export function AppSurface({
   light?: boolean;
 }) {
   const { direction } = useLocale();
-  const [progress]=useState(()=>new Animated.Value(1));
-  useFocusEffect(useCallback(()=>{
-    let active=true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduce=>{
-      if(!active||reduce)return;
-      progress.setValue(0);
-      Animated.timing(progress,{toValue:1,duration:245,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start();
-    });
-    return ()=>{active=false;progress.stopAnimation();progress.setValue(1)};
-  },[progress]));
+  const [progress] = useState(() => new Animated.Value(1));
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+        if (!active || reduce) return;
+        progress.setValue(0);
+        Animated.timing(progress, {
+          toValue: 1,
+          duration: 320,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start();
+      });
+      return () => {
+        active = false;
+        progress.stopAnimation();
+        progress.setValue(1);
+      };
+    }, [progress]),
+  );
 
   const { dark } = useAppearance();
   return (
     <View
       style={[
         styles.outer,
-        { backgroundColor: dark ? '#041833' : home || light ? '#FFFFFF' : '#071C46' },
+        { backgroundColor: dark ? '#2A1C0D' : home || light ? '#FFFFFF' : '#3A2813' },
       ]}
     >
       <SafeAreaView
         edges={tabbed ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}
-        style={[styles.safe, { direction, backgroundColor: dark ? '#041833' : '#C6E6FF' }, style]}
+        style={[styles.safe, { direction, backgroundColor: dark ? '#2A1C0D' : '#F4E3D1' }, style]}
       >
-        <View style={[styles.page, { backgroundColor: dark ? '#041833' : '#C6E6FF' }]}>
+        <View style={[styles.page, { backgroundColor: dark ? '#2A1C0D' : '#F4E3D1' }]}>
           <Image
             accessible={false}
             resizeMode="stretch"
             source={
-              dark
-                ? require('../assets/crystal/silk0.webp')
-                : require('../assets/crystal/silk1.webp')
+              dark ? require('../assets/champagne/bg0.webp') : require('../assets/champagne/bg1.webp')
             }
             style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
           />
-          <Animated.View style={{flex:1,minHeight:0,opacity:progress.interpolate({inputRange:[0,1],outputRange:[.55,1]}),transform:[{scale:progress.interpolate({inputRange:[0,1],outputRange:[.89,1]})}]}}>{children}</Animated.View>
+          <Animated.View
+            style={{
+              flex: 1,
+              minHeight: 0,
+              opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
+              transform: [
+                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.83, 1] }) },
+              ],
+            }}
+          >
+            {children}
+          </Animated.View>
         </View>
       </SafeAreaView>
     </View>
@@ -227,6 +265,6 @@ export function AppSurface({
 }
 const styles = StyleSheet.create({
   outer: { flex: 1, backgroundColor: '#FFFFFF' },
-  safe: { flex: 1, backgroundColor: '#071C46' },
+  safe: { flex: 1, backgroundColor: '#3A2813' },
   page: { flex: 1, minHeight: 0, backgroundColor: 'transparent' },
 });

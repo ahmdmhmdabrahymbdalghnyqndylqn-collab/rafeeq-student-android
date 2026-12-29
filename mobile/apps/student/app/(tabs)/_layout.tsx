@@ -41,9 +41,9 @@ export default function StudentTabsLayout() {
   const routes = [
     ['teacher', t('teacher'), artwork.teacher],
     ['competition', t('competition'), artwork.competition],
-    ['index', t('home'), artwork.homeFilled],
-    ['library', t('library'), artwork.library],
     ['planner', t('planner'), artwork.planner],
+    ['library', t('library'), artwork.library],
+    ['index', t('home'), artwork.homeFilled],
   ] as const;
   const bar = {
     height: 65 + insets.bottom,
@@ -62,12 +62,12 @@ export default function StudentTabsLayout() {
       tabBar={props=><LiquidTabs {...props} entries={routes}/>}
       screenOptions={{
         headerShown: false,
-        sceneStyle:{backgroundColor:dark?'#041833':'#FFFFFF'},
+        sceneStyle:{backgroundColor:dark?'#2A1C0D':'#FFFFFF'},
         tabBarStyle: bar,
         tabBarBackground: () => <Material dark radius={27} />,
         tabBarLabelStyle: {fontSize: 10,fontWeight:'700',marginTop:1},
         tabBarActiveTintColor: '#F6F6F6',
-        tabBarInactiveTintColor: '#F2F3F5',
+        tabBarInactiveTintColor: '#F4F4F3',
         tabBarHideOnKeyboard: true,
         animation: 'fade',
         freezeOnBlur: true,

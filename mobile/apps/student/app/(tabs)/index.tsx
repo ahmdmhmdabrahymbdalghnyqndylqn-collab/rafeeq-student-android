@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { GlassPanel, GlassPressable, sapphire, AppSurface } from '../../components/AppSurface';
-import { AquaHeader } from '../../components/AquaHeader';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { artwork } from '../../components/Premium';
 import { useAppearance, nightStyles } from '../../lib/appearance';
 import { clearCompetitionPush } from '../../lib/competition-push';
@@ -29,8 +29,8 @@ import { loadStudyTasks, type StudyTask } from '../../lib/study-plan';
 const pages = [
   {
     path: '/teacher',
-    ar: 'المعلّم الخاص',
-    en: 'Private teacher',
+    ar: 'معلمك',
+    en: 'Your tutor',
     icon: artwork.teacher,
   },
   {
@@ -61,36 +61,23 @@ function Dashboard() {
   const { width, height } = useWindowDimensions();
   const scale = Math.max(0.64, Math.min(1, width / 390, height / 760));
   const s = dark ? nightStyles(baseStyles) : baseStyles;
-  const headerButton = {
-    width: Math.max(36, Math.round(42 * scale)),
-    height: Math.max(36, Math.round(42 * scale)),
-    borderRadius: 25,
-  };
-  const narrow = width < 300;
-  const room = Math.max(0, Math.min(1, (height - 760) / 160));
-  // Fill taller phones without hiding services on short screens.
-
-  const pageGap = (narrow ? 3 : 7 + 6 * room) * scale;
-  const tileHeight = Math.max(88, (110 + 20 * room) * scale),
-    tileArtHeight = tileHeight - 42;
-
+  const { top, bottom } = useSafeAreaInsets();
+  const usable = height - top - bottom - 71;
+  const size = Math.min(width / 390, Math.max(0.71, usable / 740), 1.18);
+  const tileHeight = Math.floor(164 * size);
+  const tileArtHeight = tileHeight - 27 * size;
   const homeGlass = {
-    backgroundColor: dark ? '#12346580' : '#F9FDFF55',
-    borderTopColor: '#FFFFFFCC',
-    borderColor: dark ? '#79C4FF' : '#FFFFFF',
-    borderWidth: 1.5,
-    shadowColor: '#066AD1',
-    shadowOpacity: 0.17,
-    shadowRadius: 9,
-    elevation: 0,
+    backgroundColor: dark ? '#422F224D' : '#FFF8ED4A',
+    borderColor: dark ? '#E7C69AAB' : '#FFFEFA',
+    borderWidth: 1.4,
   };
-  const scheduleGlass = dark
-    ? { ...homeGlass, backgroundColor: '#093561', borderTopColor: '#355F8D', shadowOpacity: 0.1 }
-    : homeGlass;
-  const controls = dark
-    ? { backgroundColor: '#093561', borderColor: '#355F8D' }
-    : { backgroundColor: '#FFFFFF60', borderColor: '#FFFFFF' };
-  const headInk = dark ? '#EAF6FF' : '#141414';
+  const button = {
+    width: 43,
+    height: 43,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  };
+  const headInk = dark ? '#FBF5EE' : '#141414';
   const avatar = useAvatar();
   const { session } = useAuth();
   const studentName = String(session?.user.user_metadata?.display_name || '');
@@ -142,7 +129,7 @@ function Dashboard() {
     : now.getHours() < 12
       ? 'Good morning'
       : 'Good evening';
-  const subInk = dark ? '#CEE8FF' : '#275077';
+  const subInk = dark ? '#F5E7D8' : '#675037';
   const links = [
     { path: '/(tabs)', ar: 'الرئيسية', en: 'Home' },
     ...pages,
@@ -152,160 +139,109 @@ function Dashboard() {
   return (
     <AppSurface tabbed home>
       <ScrollView
-        contentContainerStyle={[
-          s.page,
-          {
-            padding: 12 * scale,
-            paddingBottom: 6 * scale,
-            gap: pageGap,
-            backgroundColor: 'transparent',
-          },
-        ]}
+        contentContainerStyle={{
+          paddingHorizontal: width * 0.046,
+          paddingTop: 7,
+          paddingBottom: 9,
+          flexGrow: 1,
+          justifyContent: 'center',
+        }}
         showsVerticalScrollIndicator={false}
       >
-        <AquaHeader home>
-          <Pressable
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel={ar ? 'الإشعارات' : 'Notifications'}
-            onPress={() => router.push('/preferences')}
-            style={[baseStyles.smallButton, controls, headerButton]}
-          >
-            <Image
-              source={artwork.bell}
-              style={{ width: 26 * scale, height: 26 * scale, resizeMode: 'contain' }}
-            />
-          </Pressable>
-          <Pressable
-            hitSlop={6}
-            accessibilityRole="button"
-            testID="home-theme-toggle"
-            accessibilityLabel={
-              ar ? (dark ? 'الوضع النهاري' : 'الوضع الليلي') : dark ? 'Light mode' : 'Dark mode'
-            }
-            accessibilityState={{ selected: dark }}
-            onPress={toggle}
-            style={[baseStyles.smallButton, controls, headerButton]}
-          >
-            <Text style={[baseStyles.menuText, { color: headInk, fontSize: 21 * scale }]}>
-              {dark ? '☀︎' : '☾︎'}
-            </Text>
-          </Pressable>
-          <View style={baseStyles.brand}>
-            <Image
-              testID="hero-artwork"
-              source={artwork.headerCap}
-              style={[baseStyles.logo, { width: 90 * scale, height: 60 }]}
-            />
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={ar ? 'الملف الشخصي' : 'Profile'}
-            onPress={() => router.push('/profile')}
-            style={[
-              baseStyles.avatar,
-              controls,
-              {
-                width: 42 * scale,
-                height: 42 * scale,
-                borderRadius: 25 * scale,
-                borderColor: dark ? '#B4DDFF' : '#6598CF',
-                borderWidth: 2,
-              },
-            ]}
-          >
-            {avatar ? (
-              <Image source={{ uri: avatar }} style={s.avatarImage} />
-            ) : (
-              <Text style={[s.initial, { color: headInk, fontSize: 17 * scale }]}>
-                {studentName.slice(0, 1) || '؟'}
-              </Text>
-            )}
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={ar ? 'القائمة الجانبية' : 'Side menu'}
-            onPress={() => setMenu(true)}
-            style={[baseStyles.menu, controls, headerButton]}
-          >
-            <Text style={[baseStyles.menuText, { color: headInk, fontSize: 22 * scale }]}>⋮</Text>
-          </Pressable>
-        </AquaHeader>
-        <View
-          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}
-        >
-          <Text
-            numberOfLines={1}
-            style={{ flex: 1, color: headInk, fontSize: 20 * scale, fontWeight: '800' }}
-          >
-            {greeting}
-            {studentName ? (ar ? '، ' : ', ') + studentName.split(' ')[0] : ''}
-          </Text>
-          <Text style={{ color: subInk, fontSize: 13 }}>
-            {now.toLocaleDateString(ar ? 'ar' : 'en', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'short',
-            })}
-          </Text>
-        </View>
-        <GlassPanel style={{ borderRadius: 25, padding: 14 * scale, gap: 9 * scale }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={ar ? 'إنجازات اليوم' : 'Today’s achievements'}
-            onPress={() => setDetails(true)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
-          >
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={{ fontWeight: '700', fontSize: 16 * scale, color: headInk }}>
-                {ar ? 'إنجازات اليوم' : 'Today’s achievements'}
-              </Text>
-              <Text style={{ fontWeight: '900', fontSize: 20 * scale, color: headInk }}>
-                {failed
-                  ? ar
-                    ? 'تعذر تحميل المهام'
-                    : 'Tasks unavailable'
-                  : ar
-                    ? 'أنجزت ' + done.length + ' من ' + today.length + ' مهام'
-                    : done.length + ' of ' + today.length + ' done'}
-              </Text>
-              <Text style={{ color: subInk }}>{minutes + (ar ? ' دقيقة دراسة' : ' min studied')}</Text>
-            </View>
-            <Ring size={Math.round(44 * scale) * 2} value={percent} />
-          </Pressable>
-          <View
+        <View style={{ height: 172 * size, alignItems: 'center' }}>
+          <Image
+            testID="hero-artwork"
+            source={artwork.logo}
+            resizeMode="contain"
             style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              borderTopWidth: 1,
-              borderColor: dark ? '#FFFFFF40' : '#3764A42C',
-              paddingTop: 9,
+              width: 202 * size,
+              height: Math.min(158, 141 * size),
+              transform: [{ scale: 1.35 }],
+            }}
+          />
+          <Text
+            style={{
+              position: 'absolute',
+              bottom: 0,
+              fontWeight: '900',
+              fontSize: 45 * size,
+              color: headInk,
+              lineHeight: 58 * size,
             }}
           >
-            <Pressable
-              hitSlop={7}
-              onPress={() => router.navigate('/competition')}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-            >
-              <Image
-                source={require('../../assets/crystal/competition.png')}
-                style={{ width: 21, height: 21, tintColor: headInk }}
-              />
-              <Text style={{ color: headInk, fontWeight: '700' }}>
-                {points === null ? (ar ? 'نقاطي' : 'My points') : points + (ar ? ' نقطة' : ' points')}
-              </Text>
-            </Pressable>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Image
-                source={require('../../assets/crystal/flame.png')}
-                style={{ width: 21, height: 21, tintColor: headInk }}
-              />
-              <Text style={{ color: headInk, fontWeight: '700' }}>
-                {streak + (ar ? ' أيام متتالية' : ' day streak')}
-              </Text>
+            {ar ? 'رفيق' : 'Rafeeq'}
+          </Text>
+          <View
+            style={{
+              position: 'absolute',
+              left: -7,
+              right: -7,
+              top: 11,
+              flexDirection: 'row',
+              direction: 'ltr',
+              justifyContent: 'space-between',
+            }}
+          >
+            <View style={{ flexDirection: 'row' }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={ar ? 'الإشعارات' : 'Notifications'}
+                onPress={() => router.push('/preferences')}
+                style={button}
+              >
+                <Image
+                  source={require('../../assets/luxury-icons/bell.png')}
+                  style={{ width: 42, height: 42, resizeMode: 'contain' }}
+                />
+              </Pressable>
+              <Pressable
+                testID="home-theme-toggle"
+                accessibilityRole="button"
+                accessibilityLabel={ar ? 'المظهر' : 'Theme'}
+                accessibilityState={{ selected: dark }}
+                onPress={toggle}
+                style={button}
+              >
+                <Text style={{ color: headInk, fontSize: 24 }}>{dark ? '☼' : '☾'}</Text>
+              </Pressable>
+            </View>
+            <View style={{ flexDirection: 'row' }}>
+              <GlassPressable
+                accessibilityLabel={ar ? 'الملف الشخصي' : 'Profile'}
+                onPress={() => router.push('/profile')}
+                style={{ ...button, borderRadius: 24, overflow: 'hidden' }}
+              >
+                {avatar ? (
+                  <Image source={{ uri: avatar }} style={s.avatarImage} />
+                ) : (
+                  <Image
+                    source={artwork.profile}
+                    style={{ width: 24, height: 24, tintColor: headInk }}
+                  />
+                )}
+              </GlassPressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={ar ? 'المزيد' : 'Menu'}
+                onPress={() => setMenu(true)}
+                style={button}
+              >
+                <Text style={{ fontSize: 26, color: headInk }}>⋮</Text>
+              </Pressable>
             </View>
           </View>
-        </GlassPanel>
+        </View>
+        <Text
+          style={{
+            color: headInk,
+            fontWeight: '800',
+            fontSize: 22 * size,
+            marginBottom: 9 * size,
+            textAlign: ar ? 'right' : 'left',
+          }}
+        >
+          {ar ? 'اختصاراتي' : 'My shortcuts'}
+        </Text>
         <View style={[s.grid, { rowGap: 10 * scale }]}>
           {[
             {
@@ -325,26 +261,27 @@ function Dashboard() {
               key={item.id}
               testID={'home-service-' + item.id}
               accessibilityRole="button"
-              accessibilityLabel={item.label}
+              accessibilityLabel={ar && item.id === 'planner' ? 'فتح جدولي' : item.label}
               onPress={() => router.navigate(item.path)}
               style={[
                 s.tile,
                 homeGlass,
                 {
                   width: '48.7%',
-                  borderRadius: 30,
+                  paddingBottom: 6 * size,
+                  borderRadius: 34 * size,
                   minHeight: tileHeight,
-                  padding: 4 * scale,
+                  padding: 0,
                   gap: 2 * scale,
                   flexDirection: 'column',
                   justifyContent: 'center',
                 },
               ]}
             >
-              <View style={[s.tileArt, { width: '100%', height: tileArtHeight }]}>
+              <View style={[s.tileArt, { width: '100%', height: tileArtHeight - 18 * size }]}>
                 <Image
                   source={item.icon}
-                  style={[s.tileImage, { width: '100%', height: tileArtHeight }]}
+                  style={[s.tileImage, { width: '100%', height: tileArtHeight - 4 * size }]}
                 />
               </View>
               <Text
@@ -352,8 +289,8 @@ function Dashboard() {
                 style={[
                   s.tileTitle,
                   {
-                    fontSize: Math.max(10, 17 * scale),
-                    lineHeight: Math.max(13, 23 * scale),
+                    fontSize: Math.max(10, 20 * size),
+                    lineHeight: Math.max(15, 30 * size),
                     includeFontPadding: false,
                   },
                 ]}
@@ -364,91 +301,58 @@ function Dashboard() {
           ))}
         </View>
         <GlassPanel
-          style={{ flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 24 }}
+          testID="home-service-teacher"
+          style={{
+            ...homeGlass,
+            marginTop: 21 * size,
+            height: 88 * size,
+            flexDirection: 'row',
+            borderRadius: 45 * size,
+            paddingHorizontal: 14 * size,
+            alignItems: 'center',
+          }}
         >
           <Pressable
-            testID="home-service-teacher"
+            testID="open-teacher"
             accessibilityRole="button"
             onPress={() => router.navigate('/teacher')}
-            style={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 8,
-            }}
+            style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
           >
             <Image
               source={artwork.teacher}
-              style={{ width: 62 * scale, height: 54 * scale, resizeMode: 'contain' }}
+              style={{ width: 99 * size, height: 91 * size, resizeMode: 'contain' }}
             />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '800', fontSize: 18 * scale, color: headInk }}>
-                {ar ? 'المعلّم الخاص' : 'Private teacher'}
-              </Text>
-              <Text style={{ color: subInk, fontSize: 12 }}>
-                {ar ? 'اضغط المايك واحكي معي' : 'Tap the mic to talk'}
-              </Text>
-            </View>
+            <Text
+              style={{
+                flex: 1,
+                textAlign: 'center',
+                fontWeight: '800',
+                fontSize: 23 * size,
+                color: headInk,
+              }}
+            >
+              {ar ? 'معلمك' : 'Your tutor'}
+            </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={ar ? 'اسأل بصوتك' : 'Ask by voice'}
             onPress={() => setVoice(true)}
             style={{
-              padding: 11,
-              borderRadius: 27,
-              backgroundColor: '#0468DB',
-              borderWidth: 1,
-              borderColor: '#90DBFF',
+              ...button,
+              width: 64 * size,
+              borderRightWidth: ar ? 1 : 0,
+              borderLeftWidth: ar ? 0 : 1,
+              borderColor: headInk,
             }}
           >
-            <Image
-              source={require('../../assets/crystal/mic.png')}
-              style={{ width: 24, height: 24, tintColor: '#FFFFFF' }}
-            />
+            <Image source={artwork.mic} style={{ width: 30, height: 30, tintColor: headInk }} />
           </Pressable>
         </GlassPanel>
-        <GlassPressable
-          accessibilityRole="button"
-          accessibilityLabel={ar ? 'فتح جدولي' : 'Open my schedule'}
-          onPress={() => router.navigate('/planner')}
-          style={[
-            scheduleGlass,
-            {
-              borderRadius: 26,
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingHorizontal: 16,
-              minHeight: 48,
-              gap: 10,
-            },
-          ]}
-        >
-          <Image
-            source={require('../../assets/crystal/planner.png')}
-            style={{ width: 21, height: 21, tintColor: headInk }}
-          />
-          <Text style={{ fontWeight: '800', color: headInk }}>{ar ? 'جدول اليوم' : 'Today'}</Text>
-          <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: headInk }}>
-            {failed
-              ? ar
-                ? 'تعذر التحميل'
-                : 'Unavailable'
-              : nextTask?.subject || (ar ? 'أضف موعدًا' : 'Add session')}
-          </Text>
-          {nextTask && (
-            <Text style={{ color: headInk }}>
-              {new Date(nextTask.startsAt).toLocaleTimeString(ar ? 'ar' : 'en', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </Text>
-          )}
-        </GlassPressable>
       </ScrollView>
       {voice && <HomeVoice ar={ar} close={() => setVoice(false)} />}
       <Modal visible={details} transparent animationType="fade" onRequestClose={() => setDetails(false)}>
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#00183580' }}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#2B1B0A80' }}>
           <Pressable style={{ flex: 1 }} onPress={() => setDetails(false)} />
           <GlassPanel
             style={{
@@ -456,7 +360,7 @@ function Dashboard() {
               padding: 22,
               paddingBottom: 40,
               borderRadius: 25,
-              backgroundColor: dark ? '#042148' : '#E6F5FF',
+              backgroundColor: dark ? '#3B2711' : '#FAF3EB',
               gap: 14,
             }}
           >
@@ -465,7 +369,44 @@ function Dashboard() {
                 {ar ? 'إنجازات اليوم   ×' : 'Today   ×'}
               </Text>
             </Pressable>
+            <Text style={{ color: headInk }}>
+              {greeting} {studentName}
+            </Text>
             <Ring value={percent} />
+            <Text style={{ color: headInk }}>
+              {failed
+                ? ar
+                  ? 'تعذر تحميل الجدول'
+                  : 'Schedule unavailable'
+                : ar
+                  ? done.length +
+                    ' من ' +
+                    today.length +
+                    ' مهام · ' +
+                    minutes +
+                    ' دقيقة · ' +
+                    streak +
+                    ' أيام'
+                  : done.length +
+                    '/' +
+                    today.length +
+                    ' tasks · ' +
+                    minutes +
+                    ' min · ' +
+                    streak +
+                    ' days'}
+            </Text>
+            <Text style={{ color: headInk }}>{nextTask?.title}</Text>
+            <Pressable
+              onPress={() => {
+                setDetails(false);
+                router.navigate('/competition');
+              }}
+            >
+              <Text style={{ color: subInk }}>
+                {ar ? 'نقاطي' : 'Points'} · {points ?? '—'}
+              </Text>
+            </Pressable>
             <ScrollView>
               {today.map((task) => (
                 <Text key={task.id} style={{ color: headInk, fontSize: 17, paddingVertical: 10 }}>
@@ -493,6 +434,15 @@ function Dashboard() {
             onPress={() => setMenu(false)}
           />
           <GlassPanel style={s.drawer}>
+            <Pressable
+              style={s.entry}
+              onPress={() => {
+                setMenu(false);
+                setDetails(true);
+              }}
+            >
+              <Text style={s.tileTitle}>{ar ? 'إنجازات اليوم' : 'Today'}</Text>
+            </Pressable>
             {links.map((item) => (
               <Pressable
                 key={item.path}
@@ -572,20 +522,20 @@ const baseStyles = StyleSheet.create({
   smallButton: {
     width: 36,
     height: 40,
-    backgroundColor: '#041833',
+    backgroundColor: '#2A1C0D',
     borderColor: '#4A4A4A',
     borderWidth: 1,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bell: { color: '#112E51', fontSize: 25 },
+  bell: { color: '#45321D', fontSize: 25 },
   brand: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingLeft: 0 },
   logo: { width: 76, height: 55, resizeMode: 'contain' },
   brandArabic: { fontSize: 17, lineHeight: 20, fontWeight: '900' },
   brandEnglish: { fontSize: 8, lineHeight: 10, fontWeight: '700', letterSpacing: 1.4 },
   wordmark: {
-    color: '#171A20',
+    color: '#1E1C19',
     fontWeight: '900',
     fontSize: 24,
     lineHeight: 26,
@@ -598,7 +548,7 @@ const baseStyles = StyleSheet.create({
     height: 47,
     borderRadius: 23,
     ...sapphire,
-    borderColor: '#B4DDFF',
+    borderColor: '#F0DBC3',
     borderWidth: 1,
     overflow: 'hidden',
     justifyContent: 'center',
@@ -616,7 +566,7 @@ const baseStyles = StyleSheet.create({
   },
   greetCopy: { flexGrow: 1, flexShrink: 1, alignItems: 'center', minWidth: 0 },
   greetTitle: { fontSize: 23, color: '#121212', fontWeight: '600', textAlign: 'center' },
-  greetSub: { color: '#53636C', fontSize: 12, textAlign: 'center', marginTop: 3 },
+  greetSub: { color: '#676058', fontSize: 12, textAlign: 'center', marginTop: 3 },
   heroFrame: {
     alignSelf: 'center',
     position: 'relative',
@@ -629,16 +579,16 @@ const baseStyles = StyleSheet.create({
     width: 32,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#041833',
+    backgroundColor: '#2A1C0D',
     borderWidth: 1,
     borderColor: '#4A4A4A',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  menuText: { color: '#EAF6FF', fontWeight: '900', fontSize: 26 },
+  menuText: { color: '#FBF5EE', fontWeight: '900', fontSize: 26 },
   progress: { flexDirection: 'row', direction: 'ltr', alignItems: 'center', gap: 7 },
   ringWrap: { alignItems: 'center' },
-  ringLabel: { fontSize: 10, color: '#171A20', fontWeight: '700', marginTop: 3 },
+  ringLabel: { fontSize: 10, color: '#1E1C19', fontWeight: '700', marginTop: 3 },
   schedule: { borderRadius: 20, padding: 10, gap: 4 },
   scheduleHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   scheduleTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -652,11 +602,11 @@ const baseStyles = StyleSheet.create({
     borderRadius: 12,
   },
   heading: { color: '#121212', fontSize: 16, fontWeight: '900' },
-  link: { color: '#175DA8', fontWeight: '700', fontSize: 11 },
+  link: { color: '#8C6233', fontWeight: '700', fontSize: 11 },
   empty: { flex: 1, textAlign: 'center', color: '#454545', fontSize: 12, paddingVertical: 6 },
   timeline: { flexGrow: 1, flexDirection: 'row', direction: 'ltr', justifyContent: 'space-around' },
   stop: { alignItems: 'center', minWidth: 68, gap: 3 },
-  line: { position: 'absolute', height: 2, backgroundColor: '#6598CF', left: 0, right: 0, top: 7 },
+  line: { position: 'absolute', height: 2, backgroundColor: '#BA9C7A', left: 0, right: 0, top: 7 },
   dot: {
     width: 16,
     height: 16,
@@ -666,8 +616,8 @@ const baseStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   dotText: { color: 'white', fontWeight: '900', fontSize: 10 },
-  stopSubject: { color: '#112E51', fontWeight: '800', fontSize: 11, maxWidth: 85 },
-  stopTime: { color: '#355F8D', fontSize: 10 },
+  stopSubject: { color: '#45321D', fontWeight: '800', fontSize: 11, maxWidth: 85 },
+  stopTime: { color: '#7C6346', fontSize: 10 },
   sectionHeading: { fontSize: 15, fontWeight: '800', color: '#121212', marginTop: 3 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 9 },
   tile: {
@@ -682,14 +632,14 @@ const baseStyles = StyleSheet.create({
   tileArt: { width: 83, height: 64, alignItems: 'center', justifyContent: 'center' },
   tileImage: { width: 83, height: 64, resizeMode: 'contain' },
   tileCopy: { width: '100%', alignItems: 'center', gap: 2 },
-  tileTitle: { color: '#171A20', fontWeight: '700', fontSize: 12, textAlign: 'center' },
-  tileDescription: { color: '#535B67', fontSize: 11 },
-  tileArrow: { fontSize: 25, color: '#355F8D', paddingHorizontal: 4 },
-  overlay: { flex: 1, backgroundColor: '#10295066', alignItems: 'flex-end', direction: 'ltr' },
+  tileTitle: { color: '#1E1C19', fontWeight: '700', fontSize: 12, textAlign: 'center' },
+  tileDescription: { color: '#635D57', fontSize: 11 },
+  tileArrow: { fontSize: 25, color: '#7C6346', paddingHorizontal: 4 },
+  overlay: { flex: 1, backgroundColor: '#44311C66', alignItems: 'flex-end', direction: 'ltr' },
   drawer: { height: '100%', width: '73%', maxWidth: 320, padding: 21, paddingTop: 48 },
   entry: {
     paddingVertical: 14,
-    borderBottomColor: '#BCE9FF',
+    borderBottomColor: '#F2DFC9',
     borderBottomWidth: 1,
     alignItems: 'flex-end',
   },

@@ -9,7 +9,7 @@ import {
   AccessibilityInfo,
   Animated,
 } from 'react-native';
-import { ExpoSpeechRecognitionModule as Mic, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { useVoiceSession } from '../lib/voice-session';
 import * as Speech from 'expo-speech';
 import { useAuth } from '../lib/auth';
 import { useAppearance } from '../lib/appearance';
@@ -22,14 +22,33 @@ import { teacherPrompt } from '../lib/exam-colors';
 export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
   const { dark } = useAppearance(),
     { session } = useAuth();
-  const [mode, setMode] = useState<'ready' | 'listening' | 'busy' | 'blocked' | 'starting'>('starting');
+  const [blocked, setBlocked] = useState(false);
   const [question, setQuestion] = useState(''),
     [answer, setAnswer] = useState('');
   const active = useRef(true),
-    recording = useRef(false),
     controller = useRef<AbortController | null>(null);
+  const { phase, start, toggle, cancel, speak } = useVoiceSession({
+    ar,
+    token: session?.access_token,
+    partial: setQuestion,
+    final: (q) => {
+      setQuestion(q);
+      void respond(q);
+    },
+    error: (msg, denied) => {
+      setBlocked(denied);
+      if (msg) setAnswer(msg);
+    },
+  });
+  const mode = blocked
+    ? 'blocked'
+    : phase === 'idle'
+      ? 'ready'
+      : phase === 'processing'
+        ? 'busy'
+        : phase;
   const [pulse] = useState(() => new Animated.Value(1));
-  const ink = dark ? '#F3FBFF' : '#072144',
+  const ink = dark ? '#FDF9F5' : '#382713',
     language = ar ? 'ar-JO' : 'en-US';
   useEffect(() => {
     let disposed = false;
@@ -52,39 +71,8 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
   }, [pulse, mode]);
   const previous = useRef('');
   const say = (text: string) => Speech.speak(text, { language });
-  async function start() {
-    if (recording.current || controller.current) return;
-    setMode('starting');
-    setQuestion('');
-    setAnswer('');
-    try {
-      await Speech.stop();
-      const permission = await Mic.requestPermissionsAsync();
-      if (!active.current) return;
-      if (!permission.granted) {
-        setMode(permission.canAskAgain === false ? 'blocked' : 'ready');
-        setAnswer(
-          ar ? 'اسمح لرفيق باستخدام الميكروفون عشان أقدر أسمعك.' : 'Allow microphone access to speak.',
-        );
-        return;
-      }
-      if (!Mic.isRecognitionAvailable()) throw Error();
-      recording.current = true;
-      setMode('listening');
-      Mic.start({ lang: language, continuous: false, interimResults: true });
-    } catch {
-      recording.current = false;
-      setMode('ready');
-      setAnswer(
-        ar
-          ? 'تعذر تشغيل التعرّف على الكلام. تحقق من خدمة الصوت في الهاتف.'
-          : 'Speech recognition is unavailable.',
-      );
-    }
-  }
   async function respond(q: string) {
-    recording.current = false;
-    setMode('busy');
+    setAnswer('');
     const ac = new AbortController();
     controller.current = ac;
     const timer = setTimeout(() => ac.abort(), 30000);
@@ -115,49 +103,29 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
       if (active.current) {
         previous.current = text;
         setAnswer(text);
-        say(text);
+        speak(text);
       }
     } catch {
+      cancel();
       if (active.current)
         setAnswer(ar ? 'تعذر الاتصال. جرّب مرة ثانية.' : 'Could not connect. Please retry.');
     } finally {
       clearTimeout(timer);
       controller.current = null;
-      if (active.current) setMode('ready');
     }
   }
-  useSpeechRecognitionEvent('result', (e) => {
-    if (!active.current || !recording.current) return;
-    const q = e.results[0]?.transcript.trim();
-    if (!q) return;
-    setQuestion(q);
-    if (e.isFinal) void respond(q);
-  });
-  useSpeechRecognitionEvent('end', () => {
-    if (recording.current) {
-      recording.current = false;
-      setMode('ready');
-    }
-  });
-  useSpeechRecognitionEvent('error', () => {
-    if (recording.current) {
-      recording.current = false;
-      setMode('ready');
-      setAnswer(ar ? 'ما سمعتك بوضوح. اضغط المايك وجرّب مرة ثانية.' : 'Tap to try again.');
-    }
-  });
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
       controller.current?.abort();
-      if (recording.current) Mic.abort();
+
       void Speech.stop();
     };
   }, []);
   return (
     <Modal transparent visible animationType="fade" onShow={() => void start()} onRequestClose={close}>
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#00163180' }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#27190A80' }}>
         <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel={ar ? 'إغلاق' : 'Close'} />
         <GlassPanel
           style={{
@@ -166,7 +134,7 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
             paddingBottom: 40,
             borderTopLeftRadius: 35,
             borderTopRightRadius: 35,
-            backgroundColor: dark ? '#06254CFB' : '#E8F6FFFC',
+            backgroundColor: dark ? '#3E2A14FB' : '#FBF4ECFC',
             gap: 14,
             alignItems: 'center',
           }}
@@ -180,7 +148,7 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
             }}
           >
             <Text style={{ color: ink, fontSize: 18, fontWeight: '800' }}>
-              {ar ? 'المعلّم الخاص' : 'Private tutor'}
+              {ar ? 'معلمك' : 'Your tutor'}
             </Text>
             <Pressable
               onPress={close}
@@ -210,21 +178,29 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
                   height: h,
                   width: 4,
                   borderRadius: 3,
-                  backgroundColor: dark ? '#63D9FF' : '#157ADE',
+                  backgroundColor: dark ? '#E1B481' : '#B77D3C',
                 }}
               />
             ))}
           </Animated.View>
           <ScrollView style={{ maxHeight: 210 }}>
             <Text style={{ textAlign: 'center', color: ink, fontSize: 21, fontWeight: '800' }}>
-              {question ||
-                (mode === 'listening'
+              {phase === 'recording'
+                ? ar
+                  ? 'جارٍ التسجيل · اضغط لإرسال الصوت'
+                  : 'Recording · tap to send'
+                : phase === 'listening' && answer
                   ? ar
-                    ? 'سامعك، احكي معي'
+                    ? 'سامعك…'
                     : 'Listening…'
-                  : ar
-                    ? 'اسألني عن يومك'
-                    : 'Ask about your day')}
+                  : question ||
+                    (mode === 'listening'
+                      ? ar
+                        ? 'سامعك، احكي معي'
+                        : 'Listening…'
+                      : ar
+                        ? 'اسألني عن يومك'
+                        : 'Ask about your day')}
             </Text>
             <Text
               accessibilityLiveRegion="polite"
@@ -240,20 +216,30 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
             />
           ) : null}
           <View style={{ flexDirection: 'row', gap: 24, alignItems: 'center' }}>
-            <Pressable hitSlop={12} onPress={() => void Speech.stop()}>
+            <Pressable
+              hitSlop={12}
+              onPress={() => {
+                cancel();
+                void Speech.stop();
+              }}
+            >
               <Text style={{ color: ink }}>{ar ? 'إيقاف الصوت' : 'Stop'}</Text>
             </Pressable>
             <Pressable
               accessibilityLabel={ar ? 'الميكروفون' : 'Microphone'}
               accessibilityRole="button"
               disabled={mode === 'busy' || mode === 'starting'}
-              onPress={() => (recording.current ? Mic.stop() : void start())}
-              style={{ backgroundColor: '#0961D8', borderRadius: 34, padding: 16 }}
+              onPress={toggle}
+              style={{ backgroundColor: '#B07431', borderRadius: 34, padding: 16 }}
             >
-              <Image
-                source={require('../assets/crystal/mic.png')}
-                style={{ width: 30, height: 30, tintColor: 'white' }}
-              />
+              {phase === 'recording' || phase === 'speaking' || phase === 'listening' ? (
+                <Text style={{ fontSize: 24, color: '#fff' }}>■</Text>
+              ) : (
+                <Image
+                  source={require('../assets/crystal/mic.png')}
+                  style={{ width: 30, height: 30, tintColor: 'white' }}
+                />
+              )}
             </Pressable>
             <Pressable
               hitSlop={12}

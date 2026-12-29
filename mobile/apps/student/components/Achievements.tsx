@@ -4,7 +4,7 @@ import { useAppearance } from '../lib/appearance';
 
 export function Ring({ value, label, size = 88 }: { value: number; label?: string; size?: number }) {
   const { dark } = useAppearance();
-  const color = dark ? '#78DAFF' : '#0869DF';
+  const color = dark ? '#E5BE92' : '#B57732';
   const degrees = Math.min(100, Math.max(0, value)) * 3.6;
   return (
     <View
@@ -15,7 +15,7 @@ export function Ring({ value, label, size = 88 }: { value: number; label?: strin
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: size / 2,
-        backgroundColor: dark ? '#09274A' : '#EDF8FF',
+        backgroundColor: dark ? '#3D2B16' : '#FBF6F1',
       }}
     >
       <View
@@ -25,7 +25,7 @@ export function Ring({ value, label, size = 88 }: { value: number; label?: strin
           height: size,
           borderRadius: size / 2,
           borderWidth: 7,
-          borderColor: dark ? '#315579' : '#D0E9FE',
+          borderColor: dark ? '#6B563F' : '#F5E8D9',
         }}
       />
       {[0, 180].map((start) => (

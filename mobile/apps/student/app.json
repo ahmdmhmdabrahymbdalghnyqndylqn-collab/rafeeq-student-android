@@ -3,18 +3,18 @@
     "name": "Rafeeq",
     "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.35",
+    "version": "1.2.36",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/crystal/launcher.png",
+    "icon": "./assets/champagne/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 39,
+      "versionCode": 40,
       "permissions": ["android.permission.RECORD_AUDIO"],
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/crystal/adaptive.png",
-        "backgroundColor": "#BAE6FF"
+        "foregroundImage": "./assets/champagne/adaptive.png",
+        "backgroundColor": "#F1E0D1"
       }
     },
     "plugins": [
@@ -29,7 +29,7 @@
         "expo-notifications",
         {
           "icon": "./assets/blue/icon.png",
-          "color": "#1266CC",
+          "color": "#A87236",
           "defaultChannel": "competition-messages-v2"
         }
       ],

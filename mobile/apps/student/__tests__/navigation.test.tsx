@@ -8,6 +8,7 @@ import HomeScreen from '../app/(tabs)/index';
 import Planner from '../app/(tabs)/planner';
 import {AuthProvider} from '../lib/auth';
 import {LocaleProvider} from '../lib/locale';
+jest.mock('react-native-safe-area-context',()=>({...jest.requireActual('react-native-safe-area-context'),useSafeAreaInsets:()=>({top:24,bottom:16,left:0,right:0})}));
 jest.setTimeout(60000);
 jest.mock('expo-router',()=>({useFocusEffect:jest.fn(),router:{navigate:jest.fn()}}));
 jest.mock('../lib/library',()=>({fetchLibraryCatalog:async()=>[{subject:'رياضيات'}]}));
@@ -15,8 +16,8 @@ jest.mock('../lib/study-plan',()=>({loadStudyTasks:async()=>[]}));
 it('opens the dedicated planner from the home schedule',async()=>{
  const home=await render(<LocaleProvider><AuthProvider><HomeScreen/></AuthProvider></LocaleProvider>);
  expect(palette.cream).toBe('#FFFFFF');
- expect(pearlGlass.backgroundColor).toBe('#DAF0FF77');
- expect(home.getByText('المعلّم الخاص')).toBeTruthy();
+ expect(pearlGlass.backgroundColor).toBe('#F8EDE177');
+ expect(home.getByText('معلمك')).toBeTruthy();
  expect(home.getByText('المنافسة')).toBeTruthy();
  expect(home.getAllByText('جدولي')).toBeTruthy();
  expect(home.getByText('المكتبة')).toBeTruthy();
@@ -39,7 +40,7 @@ it('keeps all four shortcuts and tutor and the same artwork visible after switch
  const button=home.getByTestId('home-theme-toggle');
  await fireEvent.press(button);
  await waitFor(()=>expect(home.getByTestId('home-theme-toggle').props.accessibilityState.selected).toBe(true));
- for(const label of ['المعلّم الخاص','المنافسة','المكتبة','جدولي','إحصائياتي'])expect(home.getAllByText(label).length).toBeGreaterThan(0);
+ for(const label of ['معلمك','المنافسة','المكتبة','جدولي','إحصائياتي'])expect(home.getAllByText(label).length).toBeGreaterThan(0);
  expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBeLessThanOrEqual(158);
  expect(StyleSheet.flatten(home.getByTestId('hero-artwork').props.style).height).toBeGreaterThan(55);
  await fireEvent.press(home.getByTestId('home-theme-toggle'));

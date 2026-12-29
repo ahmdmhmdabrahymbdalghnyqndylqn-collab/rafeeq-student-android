@@ -6,17 +6,17 @@ type Dictionary = Record<string, string>;
 
 const copy: Record<Locale, Dictionary> = {
   ar: {
-    home: 'الرئيسية', teacher: 'المعلم الخاص', planner: 'جدولي', competition: 'المنافسة', library: 'المكتبة',
+    home: 'الرئيسية', teacher: 'معلمك', planner: 'جدولي', competition: 'المنافسة', library: 'المكتبة',
     greeting: 'أهلًا بك في Rafeeq', organize: 'نظّم وقتك', upcoming: 'مهمتك القادمة', progress: 'تقدّمك اليوم',
-    startStudy: 'ابدأ جلسة الدراسة', askTeacher: 'اسأل المعلم الخاص', thinking: 'جاري تجهيز إجابة دقيقة…',
+    startStudy: 'ابدأ جلسة الدراسة', askTeacher: 'اسأل معلمك', thinking: 'جاري تجهيز إجابة دقيقة…',
     noTask: 'لا توجد مهمة قادمة', language: 'اللغة', arabic: 'العربية', english: 'English', settings: 'الإعدادات',
     libraryHint: 'اقرأ أو نزّل كتبك مباشرةً إلى هاتفك', competitionHint: 'تحدَّ طالبًا آخر في منافسة عادلة',
     teacherHint: 'اسأل، راجع، أو أنشئ امتحانًا مخصصًا', welcome: 'رفيقك لتنظيم الدراسة والتعلّم بذكاء', logout: 'تسجيل الخروج', signedInAs: 'مسجّل باسم',
   },
   en: {
-    home: 'Home', teacher: 'Private Teacher', planner: 'My Plan', competition: 'Competition', library: 'Library',
+    home: 'Home', teacher: 'Your tutor', planner: 'My Plan', competition: 'Competition', library: 'Library',
     greeting: 'Welcome to Rafeeq', organize: 'Organize your time', upcoming: 'Your next task', progress: 'Today’s progress',
-    startStudy: 'Start study session', askTeacher: 'Ask the private teacher', thinking: 'Preparing a thoughtful answer…',
+    startStudy: 'Start study session', askTeacher: 'Ask your tutor', thinking: 'Preparing a thoughtful answer…',
     noTask: 'No upcoming task', language: 'Language', arabic: 'العربية', english: 'English', settings: 'Settings',
     libraryHint: 'Read or download your books directly to your phone', competitionHint: 'Challenge another student fairly',
     teacherHint: 'Ask, revise, or create a tailored exam', welcome: 'Your companion for organized, smarter study', logout: 'Sign out', signedInAs: 'Signed in as',

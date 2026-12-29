@@ -1,4 +1,4 @@
-import {Text} from './Typography';
+import { GlassSheen } from './AppSurface';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   Animated,
@@ -91,9 +91,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
       },
       onPanResponderMove: (_, g) => {
         const d = current.current;
-        position.setValue(
-          Math.max(0, Math.min((d.entries.length - 1) * d.cell, origin.current + g.dx)),
-        );
+        position.setValue(Math.max(0, Math.min((d.entries.length - 1) * d.cell, origin.current + g.dx)));
         const deformation = Math.min(
           0.72,
           Math.abs(g.dx) / (Math.max(d.cell, 1) * 1.65) + Math.abs(g.vx) * 0.12,
@@ -105,10 +103,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
         dragging.current = false;
         const d = current.current;
         const i = d.cell
-          ? Math.max(
-              0,
-              Math.min(d.entries.length - 1, Math.round((origin.current + g.dx) / d.cell)),
-            )
+          ? Math.max(0, Math.min(d.entries.length - 1, Math.round((origin.current + g.dx) / d.cell)))
           : d.selected;
         move(i);
         settle(i * d.cell);
@@ -127,7 +122,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
       testID="liquid-tab-bar"
       style={[
         s.safe,
-        { backgroundColor: dark ? '#031934' : '#C6E6FF', paddingBottom: Math.max(3, bottom) },
+        { backgroundColor: dark ? '#211B16' : '#F2E2D4', paddingBottom: Math.max(3, bottom) },
       ]}
     >
       <View
@@ -135,8 +130,8 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
           s.bar,
           {
             height: Math.max(windowWidth < 300 ? 53 : 57, 68 * densityScale),
-            backgroundColor: dark ? '#092C50' : '#EFF9FF',
-            borderColor: dark ? '#5DB8FF' : '#FFFFFF',
+            backgroundColor: 'transparent',
+            borderColor: dark ? '#DFB17D' : '#FFFFFF',
           },
         ]}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -149,11 +144,21 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
             style={[
               s.drop,
               {
-                width:Math.min(cell-8,54),left:(cell-Math.min(cell-8,54))/2,top:4,height:32,bottom:undefined,borderRadius:18,backgroundColor:dark?'#1B5788':'#CAE5FF',
+                width: 50,
+                left: (cell - 50) / 2,
+                top: (Math.max(windowWidth < 300 ? 53 : 57, 68 * densityScale) - 50) / 2,
+                height: 50,
+                bottom: undefined,
+                borderRadius: 25,
+                borderWidth: 1,
+                borderColor: dark ? '#FFDEAB' : '#FFF9F5',
+                backgroundColor: dark ? '#FFF5DA21' : '#FFFDF84D',
                 transform: [{ translateX: position }, { scaleX: stretch }, { scaleY: squash }],
               },
             ]}
-          />
+          >
+            <GlassSheen radius={25} dark={dark} />
+          </Animated.View>
         )}
         {entries.map(([name, label, icon], i) => (
           <Pressable
@@ -169,13 +174,12 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
               accessible={false}
               source={symbols[name] ?? icon}
               style={{
-                width: 22,
-                height: 22,
+                width: 27,
+                height: 27,
                 resizeMode: 'contain',
-                tintColor: i===selected?(dark?'#9BE7FF':'#005ACE'):(dark?'#CEE5FA':'#274F77'),
+                tintColor: dark ? '#FFF5DD' : '#211509',
               }}
             />
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[s.label,{marginTop:5,color:i===selected?(dark?'#9BE7FF':'#005ACE'):(dark?'#CEE5FA':'#274F77'),fontWeight:i===selected?'800':'600'}]}>{name==='teacher'?(label.match(/[ء-ي]/)?'المعلّم':'Tutor'):label}</Text>
           </Pressable>
         ))}
       </View>
@@ -190,12 +194,12 @@ const symbols: Record<string, ImageSourcePropType> = {
   teacher: require('../assets/crystal/teacher.png'),
 };
 const s = StyleSheet.create({
-  safe: { backgroundColor: '#081318', paddingHorizontal: 0, paddingTop: 0 },
+  safe: { backgroundColor: '#15100B', paddingHorizontal: 0, paddingTop: 0 },
   bar: {
     height: 62,
-    borderTopLeftRadius: 24,borderTopRightRadius:24,
-    backgroundColor: '#0B1920',
-    borderWidth: 1,
+
+    backgroundColor: '#1C160F',
+    borderWidth: 0,
     borderColor: '#494949',
     flexDirection: 'row',
     direction: 'ltr',
@@ -218,7 +222,7 @@ const s = StyleSheet.create({
     borderRadius: 23,
     backgroundColor: 'transparent',
     overflow: 'visible',
-    shadowColor: '#EAF6FF',
+    shadowColor: '#FBF5EE',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.27,
     shadowRadius: 9,
@@ -282,7 +286,7 @@ const s = StyleSheet.create({
   },
   icon: { width: 26, height: 26, resizeMode: 'contain' },
   label: {
-    color: '#C2C4C9',
+    color: '#C8C6C3',
     fontSize: 11,
     fontWeight: '500',
     textAlign: 'center',

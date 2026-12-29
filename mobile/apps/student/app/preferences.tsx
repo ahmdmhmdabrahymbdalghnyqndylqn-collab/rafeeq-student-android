@@ -40,7 +40,7 @@ export default function Preferences() {
         >
           <Text style={{ color: ink, fontWeight: '800' }}>{ar ? 'الوضع الليلي' : 'Dark mode'}</Text>
           <Switch
-            trackColor={{ false: '#8BA1BA', true: '#147AE6' }}
+            trackColor={{ false: '#B1A394', true: '#BD813D' }}
             accessibilityLabel={ar ? 'الوضع الليلي' : 'Dark mode'}
             value={dark}
             onValueChange={toggle}
@@ -62,7 +62,7 @@ export default function Preferences() {
             </Text>
           </View>
           <Switch
-            trackColor={{ false: '#D8D8D8', true: '#355F8D' }}
+            trackColor={{ false: '#D8D8D8', true: '#7C6346' }}
             thumbColor="#FFFFFF"
             value={enabled}
             disabled={busy}
@@ -199,7 +199,7 @@ export default function Preferences() {
           style={{ padding: 16, borderRadius: 18 }}
           onPress={() =>
             Alert.alert(
-              ar ? 'مسح ذاكرة المعلّم؟' : 'Clear tutor memory?',
+              ar ? 'مسح ذاكرة معلمك؟' : 'Clear tutor memory?',
               ar
                 ? 'سيُحذف آخر عشرة طلبات محفوظة من حسابك. يبقى سجل المحادثة المحلي منفصلًا.'
                 : 'Remove saved requests across devices. Local chat stays separate.',
@@ -230,7 +230,7 @@ export default function Preferences() {
           }
         >
           <Text style={{ color: ink, fontSize: 16 }}>
-            {ar ? 'مسح ذاكرة المعلّم' : 'Clear tutor memory'}
+            {ar ? 'مسح ذاكرة معلمك' : 'Clear tutor memory'}
           </Text>
         </GlassPressable>
       </ScrollView>

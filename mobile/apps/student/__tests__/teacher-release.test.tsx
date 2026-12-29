@@ -83,14 +83,16 @@ it('keeps tools available in a compact conversation without resending the exam',
 it('answers a spoken daily request locally, once the transcript is final',async()=>{
  const fetchMock=jest.spyOn(globalThis,'fetch');
  try{
-  await render(<LocaleProvider><Teacher/></LocaleProvider>);
+  const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+  await fireEvent.press(screen.getByLabelText("الميكروفون"));
+  await waitFor(()=>expect(screen.getByText(/سامعك/)).toBeTruthy());
   const handler=[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name==='result')![1];
   const phrase={results:[{transcript:'شو المطلوب مني اليوم'}]};
   jest.mocked(Speech.speak).mockClear();
   await act(async()=>handler({...phrase,isFinal:false}));
   expect(Speech.speak).not.toHaveBeenCalled();
   await act(async()=>handler({...phrase,isFinal:true}));
-  await waitFor(()=>expect(Speech.speak).toHaveBeenCalledWith('ما عندك مهام مجدولة اليوم.',{language:'ar-JO'}));
+  await waitFor(()=>expect(Speech.speak).toHaveBeenCalledWith('ما عندك مهام مجدولة اليوم.',expect.objectContaining({language:'ar-JO'})));
   expect(fetchMock).not.toHaveBeenCalled();
  }finally{fetchMock.mockRestore();}
 });
@@ -99,10 +101,30 @@ it('answers a casual greeting without textbook retrieval',async()=>{
  const fetchMock=jest.spyOn(globalThis,'fetch');
  try{
    const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+   await fireEvent.press(screen.getByLabelText("الميكروفون"));
+   await waitFor(()=>expect(screen.getByText(/سامعك/)).toBeTruthy());
    const result=[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name==='result')![1];
    await act(async()=>result({results:[{transcript:'هاي كيفك؟'}],isFinal:true}));
    expect(await screen.findByText(/الحمد لله أنا بخير/)).toBeTruthy();
-   expect(Speech.speak).toHaveBeenCalledWith('الحمد لله أنا بخير، شكرًا لسؤالك. وإنت كيفك؟',{language:'ar-JO'});
+   expect(Speech.speak).toHaveBeenCalledWith('الحمد لله أنا بخير، شكرًا لسؤالك. وإنت كيفك؟',expect.objectContaining({language:'ar-JO'}));
    expect(fetchMock).not.toHaveBeenCalled();
  }finally{fetchMock.mockRestore();}
+});
+
+it('resumes listening after speaking and stops on explicit tap',async()=>{
+ const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+ const mic=screen.getByLabelText('الميكروفون');
+ jest.mocked(Mic.start).mockClear();jest.mocked(Speech.speak).mockClear();
+ await fireEvent.press(mic);
+ await waitFor(()=>expect(screen.getByText(/سامعك/)).toBeTruthy());
+ const result=[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name==='result')![1];
+ await act(async()=>result({results:[{transcript:'مرحبا'}],isFinal:true}));
+ await waitFor(()=>expect(Speech.speak).toHaveBeenCalledTimes(1));
+ expect(Mic.start).toHaveBeenCalledTimes(1);
+ await act(async()=>{jest.mocked(Speech.speak).mock.calls[0][1]?.onDone?.()});
+ await waitFor(()=>expect(Mic.start).toHaveBeenCalledTimes(2),{timeout:2500});
+ await fireEvent.press(mic);
+ expect(screen.queryByText(/سامعك/)).toBeNull();
+ await act(async()=>result({results:[{transcript:'مرحبا'}],isFinal:true}));
+ expect(Speech.speak).toHaveBeenCalledTimes(1);
 });
