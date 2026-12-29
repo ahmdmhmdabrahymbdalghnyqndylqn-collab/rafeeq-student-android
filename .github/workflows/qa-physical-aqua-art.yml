@@ -1,0 +1,66 @@
+name: Physical 3D Aqua artwork visual evaluation
+
+on:
+  push:
+    branches: [rafeeq-next-staging]
+    paths:
+      - '.github/workflows/qa-physical-aqua-art.yml'
+      - 'qa/scripts/render-aqua-3d.py'
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    name: Render realistic turquoise 3D assets (review only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install rendering engine
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-pil
+          blender --version
+      - name: Render all transparent objects
+        run: |
+          mkdir -p /tmp/aqua-3d
+          blender -b -t 4 --python-exit-code 1 --python qa/scripts/render-aqua-3d.py -- /tmp/aqua-3d
+      - name: Create actual-size light and dark evidence sheets
+        run: |
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image, ImageOps, ImageDraw
+          from pathlib import Path
+          p=Path('/tmp/aqua-3d')
+          names=['hero','teacher','competition','tasks','stats','planner','library','clock','trophy','flame']
+          sheet=Image.new('RGB',(1200,650),'white')
+          ImageDraw.Draw(sheet).rectangle((0,325,1200,650),fill='#070D10')
+          for i,name in enumerate(names):
+              im=Image.open(p/(name+'.png')).convert('RGBA')
+              a=im.getchannel('A')
+              assert a.getextrema()==(0,255), name+' must have both transparent and opaque pixels'
+              b=a.getbbox()
+              assert b and min(b[0],b[1],im.width-b[2],im.height-b[3])>0, name+' has clipped artwork'
+              im=im.crop(b)
+              im=ImageOps.expand(im,border=12,fill=(0,0,0,0))
+              im.save(p/(name+'.png'),optimize=True)
+              thumb=ImageOps.contain(im,(112,230),Image.Resampling.LANCZOS)
+              for row in range(2):
+                  sheet.paste(thumb,(i*120+(120-thumb.width)//2,row*325+(325-thumb.height)//2),thumb)
+          sheet.save(p/'physical-artwork-check.png')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-aqua-art-review
+          path: /tmp/aqua-3d/
+      - name: Save only artwork for comparison in separate review branch
+        run: |
+          git config user.name "Rafeeq visual QA"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "rafeeq-qa-physical-art-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p qa/physical-art
+          cp /tmp/aqua-3d/*.png qa/physical-art/
+          git add -f qa/physical-art
+          git commit -m "Physical 3D render evidence on both themes"
+          git push origin "HEAD:refs/heads/rafeeq-qa-physical-art-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"

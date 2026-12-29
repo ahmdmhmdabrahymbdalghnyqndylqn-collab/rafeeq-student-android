@@ -1,0 +1,175 @@
+name: Rafeeq final student APK 1.2.20
+on:
+  push:
+    branches: [rafeeq-next-staging]
+    paths:
+      - '.github/workflows/student-release-1-2-20.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rafeeq-final-student-1-2-20
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    # The GitHub Linux images no longer expose a CPU accelerator to the emulator.
+    # This public repository can use the standard Intel macOS runner at no charge.
+    runs-on: macos-15-intel
+    defaults:
+      run:
+        working-directory: mobile
+    # These are publishable client values, never service-role or database keys.
+    # Define the two repository variables before a production build to enable
+    # Supabase Auth, profiles, library events and live competition.
+    env:
+      EXPO_PUBLIC_RAFEEQ_EXPO_PROJECT_ID: ${{ vars.RAFEEQ_EXPO_PROJECT_ID }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.RAFEEQ_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.RAFEEQ_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Require live student configuration and verified source
+        run: |
+          set -euo pipefail
+          test -s apps/student/google-services.json
+          git fetch --depth=1 origin 65312c73f93dba22aadb37cd02bd786d20c17e54
+          test "$(git diff --no-relative --name-only 65312c73f93dba22aadb37cd02bd786d20c17e54 HEAD | sort | paste -sd ',' -)" = ".github/workflows/student-release-1-2-20.yml,mobile/apps/student/app.json"
+          node <<'JS'
+          const fs=require('node:fs');
+          const source=fs.readFileSync('packages/core/src/rafeeq-public-config.ts','utf8');
+          const url=process.env.EXPO_PUBLIC_SUPABASE_URL||source.match(/supabaseUrl:\s*'([^']+)'/)?.[1];
+          const key=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||source.match(/supabasePublishableKey:\s*'([^']+)'/)?.[1];
+          if(url!=='https://ivjqorxkqnipyelnjlqp.supabase.co'||!key)throw Error('Live Rafeeq client configuration missing');
+          if(!key.startsWith('sb_publishable_')){
+            const claims=JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString());
+            if(claims.role!=='anon'||claims.ref!=='ivjqorxkqnipyelnjlqp')throw Error('Expected public anon client key');
+          }
+          console.log('Verified live public client configuration (source fallback or CI variables).');
+          JS
+          node -e "const a=require('./apps/student/app.json').expo;if(a.version!=='1.2.20'||a.android.versionCode!==24)process.exit(1)"
+      - run: pnpm install --frozen-lockfile
+      - name: Verify approved artwork decodes and retains transparency
+        run: |
+          for asset in apps/student/assets/reference/*.webp; do
+            sips -g pixelWidth -g pixelHeight -g hasAlpha "$asset" | tee /tmp/rafeeq-asset-info
+            grep -q 'hasAlpha: yes' /tmp/rafeeq-asset-info
+            sips -s format png "$asset" --out /tmp/rafeeq-artwork.png >/dev/null
+            test -s /tmp/rafeeq-artwork.png
+          done
+      - name: Verify approved luxury artwork files
+        run: |
+          for asset in apps/student/assets/luxury/*; do
+            sips -g pixelWidth -g pixelHeight "$asset"
+            sips -s format png "$asset" --out /tmp/rafeeq-luxury-art.png >/dev/null
+            test -s /tmp/rafeeq-luxury-art.png
+          done
+          test "$(git hash-object apps/student/assets/luxury/hero.webp)" = "7517989aecab459b394214e1130413d5fec057fe"
+          test "$(git hash-object apps/student/assets/luxury/teacher.webp)" = "bae71870c4543e7eb01fb1c71dce8c0bfce7c9a6"
+          test "$(git hash-object apps/student/assets/luxury/competition.webp)" = "b6c565fa5c95f0b56ff6b63ee5781237249dbbf2"
+          test "$(git hash-object apps/student/assets/luxury/stats.webp)" = "6efb6b8fd7a01473d5d99628b2a85218ceb52938"
+          test "$(git hash-object apps/student/assets/luxury/library.webp)" = "7161c87caeb5b68c6e3509ceade9d0f259cec72e"
+          test "$(git hash-object apps/student/assets/luxury/planner.webp)" = "da5a3f985d33ac7dd4de9e6fd6f28b43c473cf9f"
+          test "$(git hash-object apps/student/assets/luxury/tasks.webp)" = "7258f4800dce180b5d29dd7df9a28ebf016e69ed"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate approved black-white-gold artwork and launcher
+        run: |
+          python -m pip install Pillow==11.3.0
+          python scripts/generate-aqua-assets.py
+          brew list cairo >/dev/null 2>&1 || brew install cairo
+          python -m pip install CairoSVG==2.8.2
+          DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix cairo)/lib:/usr/local/lib:/usr/lib" python scripts/generate-premium-art.py
+      - run: pnpm --filter @rafeeq/student typecheck
+      - run: pnpm --filter @rafeeq/student lint
+      - run: pnpm --filter @rafeeq/student exec jest --config jest.config.cjs --runInBand
+      - run: pnpm --filter @rafeeq/student exec expo prebuild --platform android --no-install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-release-universal-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml') }}
+      - run: ./gradlew :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64
+        working-directory: mobile/apps/student/android
+      - name: Verify universal APK integrity, architecture and signing
+        run: |
+          set -euo pipefail
+          apk=apps/student/android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" > /tmp/rafeeq-apk-files
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do grep -q "^lib/$abi/" /tmp/rafeeq-apk-files; done
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
+          "$signer" verify --verbose "$apk"
+      - name: Install and launch release APK on Android Emulator
+        # Pinned to the v2 commit to keep the release test reproducible.
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          # AOSP Android 10 starts reliably on the hosted Intel runner and
+          # covers an Android version above this app's minimum SDK.
+          api-level: 29
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            adb install -r "$GITHUB_WORKSPACE/mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk"
+            adb shell cmd package resolve-activity --brief com.rafeeq.student | grep -q 'com.rafeeq.student'
+            adb shell monkey -p com.rafeeq.student -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof com.rafeeq.student | grep -Eq '^[0-9]+$'
+            mkdir -p "$GITHUB_WORKSPACE/qa-screenshots"
+            adb exec-out screencap -p > "$GITHUB_WORKSPACE/qa-screenshots/launch.png"
+            cp "$GITHUB_WORKSPACE/mobile/apps/student/assets/aqua/artwork-check.png" "$GITHUB_WORKSPACE/qa-screenshots/artwork-check.png"
+            adb shell uiautomator dump /sdcard/rafeeq-ui.xml || true
+            adb pull /sdcard/rafeeq-ui.xml "$GITHUB_WORKSPACE/qa-screenshots/launch.xml" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafeeq-launch-evidence
+          path: qa-screenshots/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: mobile/apps/student/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  publish-student:
+    name: Publish verified student APK only
+    needs: build-android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rafeeq-student-apk
+          path: release
+      - name: Publish immutable versioned student download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mv release/app-release.apk release/Rafeeq.apk
+          unzip -tq release/Rafeeq.apk
+          sha256sum release/Rafeeq.apk
+          tag=rafeeq-1.2.20
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version already released; refusing to replace it."
+            exit 1
+          fi
+          gh release create "$tag" release/Rafeeq.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Rafeeq Student 1.2.20" --notes "Student-only production APK. Polished black, white and gold design, centered hero, three-column services, luminous dark theme, improved library search contrast and bounded teacher exam batches. Source QA, worker mock checks and native offline visual QA passed before release; production APK integrity, universal ABI, signature and emulator launch checks passed. Live exam generation latency, authenticated two-device competition, physical-device push delivery and upgrade signing compatibility remain unverified. One cover was not loaded in one offline dark screenshot; cover assets were unchanged. Dashboard and older releases unchanged." --latest=false
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets

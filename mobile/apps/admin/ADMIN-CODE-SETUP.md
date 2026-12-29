@@ -1,0 +1,3 @@
+# Secure dashboard access code
+
+The dashboard uses the dedicated Supabase Auth identity `dashboard@rafeeq.invalid`; the APK contains no access code or privileged key. Provision this account through the Supabase Auth administrator interface (confirm the email administratively), using a unique random access code of at least 12 characters as its password, and grant its user ID an explicit row in `public.admin_users`. The existing `is_admin()` check still applies. Do not grant public users administrator rights. Do not commit or log the code. Rotate the code through Supabase Auth if needed. Until this account is provisioned the code-only screen cannot authenticate. No live database changes were made.

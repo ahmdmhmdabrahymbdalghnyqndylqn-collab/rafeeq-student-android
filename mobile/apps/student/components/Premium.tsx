@@ -1,30 +1,43 @@
-import {Image,Pressable,StyleSheet,Text,View,type ImageSourcePropType,type ViewStyle} from 'react-native';
+import {Text} from './Typography';
+import {Image, Pressable, StyleSheet, View, type ImageSourcePropType, type ViewStyle} from 'react-native';
+import {useAppearance,nightStyles} from '../lib/appearance';
+import {AquaHeader,brandImage} from './AquaHeader';
 import {router} from 'expo-router';
-import {GlassPanel,Material,palette,pearlGlass,sapphire} from './AppSurface';
+import {GlassPanel,GlassSheen,Material,palette,pearlGlass,sapphire} from './AppSurface';
 export const artwork={
- logo:require('../assets/onyx/logo.png'),
- books:require('../assets/luxury/hero.webp'),
- teacher:require('../assets/luxury/teacher.webp'),
- competition:require('../assets/luxury/competition.webp'),
- library:require('../assets/luxury/library.webp'),
- planner:require('../assets/luxury/planner.webp'),
- clock:require('../assets/luxury/clock.webp'),
- tasks:require('../assets/luxury/tasks.webp'),
- stats:require('../assets/luxury/stats.webp'),
- trophy:require('../assets/luxury/trophy.webp'),
- navActive:require('../assets/luxury/active-ring.png'),
- homeFilled:require('../assets/luxury/home-filled.png'),
- duel:require('../assets/luxury/duel.png'),
- flame:require('../assets/luxury/flame.webp'),
- bell:require('../assets/reference/bell.png'),
- mic:require('../assets/reference/mic.png'),
+ logo:brandImage,
+ headerCap:brandImage,
+ nightBooks:require('../assets/crystal/0.webp'),
+ books:require('../assets/crystal/tool0.webp'),
+ teacher:require('../assets/crystal/5.webp'),
+ competition:require('../assets/crystal/2.webp'),
+ library:require('../assets/crystal/3.webp'),
+ planner:require('../assets/crystal/4.webp'),
+ clock:require('../assets/crystal/clock.png'),
+ tasks:require('../assets/crystal/7.webp'),
+ stats:require('../assets/crystal/1.webp'),
+ trophy:require('../assets/crystal/2.webp'),
+ navActive:require('../assets/reference/blue.png'),
+ homeFilled:require('../assets/crystal/index.png'),
+ duel:require('../assets/crystal/2.webp'),
+ flame:require('../assets/crystal/flame.png'),
+ bell:require('../assets/crystal/8.webp'),
+ mic:require('../assets/crystal/mic.png'),
  back:require('../assets/reference/back.png'),
+ classroom:require('../assets/crystal/tool0.webp'),
+ camera:require('../assets/crystal/camera.png'),
+ pdf:require('../assets/crystal/pdf.png'),
+ profile:require('../assets/crystal/profile.png'),
+ security:require('../assets/crystal/security.png'),
 };
 export function TitleBar({title,icon,onBack,onAction,actionLabel}:{title:string;icon?:ImageSourcePropType;onBack?:()=>void;onAction?:()=>void;actionLabel?:string}){
- return <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack??(()=>router.navigate('/(tabs)'))} style={s.circle}><Text style={s.back}>‹</Text></Pressable><Text numberOfLines={1} style={s.title}>{title}</Text>{onAction?<Pressable accessibilityRole="button" onPress={onAction} style={s.circle}><Text style={s.action}>{actionLabel??'•••'}</Text></Pressable>:icon?<Image source={icon} style={s.headerIcon}/>:<View style={{width:36}}/>}</View>;
+ const {dark,toggle}=useAppearance();const headInk=dark?'#EAF6FF':'#141414';const control={backgroundColor:dark?'#0B386BAA':'#FFFFFF60',borderColor:dark?'#85C9FF':'#FFFFFF',borderRadius:24,width:44,height:44};
+ return <AquaHeader><Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack??(()=>router.navigate('/(tabs)'))} style={[s.circle,control]}><Text style={[s.back,{color:headInk}]}>‹</Text></Pressable><View style={s.titleGroup}><Image accessible={false} source={brandImage} style={{width:45,height:22,resizeMode:"contain"}}/><Text numberOfLines={1} style={[s.title,{color:headInk}]}>{title}</Text></View>{onAction?<Pressable accessibilityRole="button" onPress={onAction} style={[s.circle,control]}><Text style={[s.action,{color:headInk}]}>{actionLabel??'•••'}</Text></Pressable>:icon?<Image source={icon} style={s.headerIcon}/>:<View style={{width:36}}/>}<Pressable accessibilityRole="button" accessibilityLabel="تغيير الوضع" accessibilityState={{selected:dark}} onPress={toggle} style={[s.circle,control]}><Text style={[s.action,{color:headInk,fontSize:19}]}>{dark?'☀︎':'☾︎'}</Text></Pressable></AquaHeader>;
 }
-export function JewelButton({label,onPress,disabled=false,style}:{label:string;onPress:()=>void;disabled?:boolean;style?:ViewStyle}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.jewel,style,disabled&&{opacity:.45}]}><Material gold radius={24}/><Text style={s.jewelText}>{label}</Text></Pressable>}
-export function Pill({label,active,onPress}:{label:string;active:boolean;onPress:()=>void}){return <Pressable accessibilityRole="button" accessibilityState={{selected:active}} onPress={onPress} style={[s.pill,active?sapphire:pearlGlass]}><Material gold={active} radius={19}/><Text numberOfLines={1} style={[s.pillText,active&&{color:'#171A20'}]}>{label}</Text></Pressable>}
-export function ProgressRing({percent}:{percent:number}){return <View style={s.ring}><Material dark radius={44}/><View pointerEvents="none" style={[s.ringStroke,{borderColor:'#555A62'}]}/>{[0,1].map(half=>{const degrees=Math.max(0,Math.min(180,percent*3.6-half*180));return degrees>0?<View key={half} pointerEvents="none" style={[s.ringClip,{left:half?0:44}]}><View style={[s.ringRotate,{left:half?0:-44,transform:[{rotate:degrees+'deg'}]}]}><View style={[s.ringArc,{left:half?44:0,borderColor:half?palette.champagne:palette.cyan,transform:[{scaleX:half?-1:1}]}]}/></View></View>:null})}<Text style={s.percent}>{percent}%</Text></View>}
-export function Stats({done,minutes,streak,ar}:{done:number;minutes:number;streak:number;ar:boolean}){return <GlassPanel style={s.stats}>{([{value:done,ar:'مهمة مكتملة',en:'Completed',source:artwork.trophy},{value:minutes>=60?Math.round(minutes/6)/10+'h':minutes+'m',ar:'وقت الدراسة',en:'Study time',source:artwork.clock},{value:streak,ar:'أيام متتالية',en:'Day streak',source:artwork.flame}]).map((v,i)=><View key={v.en} style={[s.stat,i!==0&&{borderStartWidth:1,borderStartColor:'#E7E7E7'}]}><Image source={v.source} style={s.statIcon}/><Text style={s.statValue}>{v.value}</Text><Text style={s.statLabel}>{ar?v.ar:v.en}</Text></View>)}</GlassPanel>}
-const s=StyleSheet.create({header:{height:53,backgroundColor:'#FFFFFF',borderRadius:16,flexDirection:'row',direction:'ltr',alignItems:'center',justifyContent:'space-between',paddingHorizontal:4,gap:9},circle:{width:35,height:35,borderRadius:18,borderColor:'#EEEEEE',borderWidth:1,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},back:{color:palette.ink,fontSize:32,lineHeight:35,fontWeight:'600'},action:{color:palette.ink,fontSize:12,fontWeight:'800'},title:{flex:1,textAlign:'center',fontWeight:'900',fontSize:21,color:palette.ink},headerIcon:{width:33,height:30,resizeMode:'contain'},jewel:{...sapphire,backgroundColor:'#F4BC28',borderColor:'#D5A335',borderRadius:24,minHeight:43,justifyContent:'center',alignItems:'center',paddingHorizontal:20,paddingVertical:10},jewelText:{color:'#171A20',fontWeight:'900',fontSize:15,textAlign:'center'},pill:{flex:1,minHeight:35,paddingHorizontal:8,paddingVertical:7,borderRadius:19,justifyContent:'center',alignItems:'center'},pillText:{color:palette.ink,fontSize:12,fontWeight:'800'},ring:{width:88,height:88,borderRadius:44,...sapphire,borderColor:'#D6A33F',borderWidth:2,alignItems:'center',justifyContent:'center'},ringStroke:{position:'absolute',top:3,left:3,right:3,bottom:3,borderRadius:44,borderWidth:5},ringClip:{position:'absolute',top:0,width:44,height:88,overflow:'hidden',direction:'ltr'},ringRotate:{position:'absolute',width:88,height:88},ringArc:{position:'absolute',width:44,height:88,borderWidth:5,borderTopLeftRadius:44,borderBottomLeftRadius:44,borderRightWidth:0},percent:{color:'white',fontSize:23,fontWeight:'900'},stats:{flex:1,flexDirection:'row',borderRadius:17,paddingVertical:8,alignItems:'center',minHeight:76},stat:{flex:1,alignItems:'center',gap:3},statIcon:{width:30,height:30,resizeMode:'contain'},statValue:{color:palette.ink,fontSize:17,fontWeight:'900'},statLabel:{color:palette.ink,fontSize:10,textAlign:'center'}});
+export function JewelButton({label,onPress,disabled=false,style}:{label:string;onPress:()=>void;disabled?:boolean;style?:ViewStyle}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.jewel,style,disabled&&{opacity:.45}]}><Material gold radius={24}/><GlassSheen gold radius={24}/><Text style={s.jewelText}>{label}</Text></Pressable>}
+export function Pill({label,active,onPress}:{label:string;active:boolean;onPress:()=>void}){const {dark}=useAppearance();const s=dark?nightStyles(baseStyles):baseStyles;return <Pressable accessibilityRole="button" accessibilityState={{selected:active}} onPress={onPress} style={[s.pill,active?{...sapphire,backgroundColor:'#B4DDFF'}:dark?{backgroundColor:'#292929',borderWidth:1,borderColor:'#4B4B4B'}:pearlGlass]}><Material gold={active} radius={19}/><GlassSheen dark={dark} gold={active} radius={19}/><Text numberOfLines={1} style={[s.pillText,active&&{color:'#112E51'}]}>{label}</Text></Pressable>}
+export function ProgressRing({percent,scale=1,home=false}:{percent:number;scale?:number;home?:boolean}){const {dark}=useAppearance();return <View style={{width:88*scale,height:88*scale,alignItems:'center',justifyContent:'center'}}><View style={[s.ring,{backgroundColor:dark?'#355F8D':'#EAF6FF'},home&&{shadowColor:dark?'#B4DDFF':'#6598CF',shadowOpacity:dark?.28:.20,shadowRadius:9}, {transform:[{scale}]}]}><GlassSheen dark={dark} radius={44}/><View pointerEvents="none" style={[s.ringStroke,{borderColor:dark?'#355F8D':'#B4DDFF'}]}/>{[0,1].map(half=>{const degrees=Math.max(0,Math.min(180,percent*3.6-half*180));return degrees>0?<View key={half} pointerEvents="none" style={[s.ringClip,{left:half?0:44}]}><View style={[s.ringRotate,{left:half?0:-44,transform:[{rotate:degrees+'deg'}]}]}><View style={[s.ringArc,{left:half?44:0,borderColor:half?'#B4DDFF':'#B4DDFF',transform:[{scaleX:half?-1:1}]}]}/></View></View>:null})}<Text style={[s.percent,{color:dark?'#EAF6FF':'#112E51'}]}>{percent}%</Text></View></View>}
+export function Stats({done,minutes,streak,ar,scale=1,home=false,style}:{done:number;minutes:number;streak:number;ar:boolean;scale?:number;home?:boolean;style?:ViewStyle}){const {dark}=useAppearance();const s=dark?nightStyles(baseStyles):baseStyles;return <GlassPanel style={[s.stats,{minHeight:(home?78:68)*scale,paddingVertical:(home?6:4)*scale,alignItems:'stretch'},style]}>{([{value:done,ar:'مهام\nمكتملة',en:'Completed',source:artwork.trophy},{value:minutes>=60?Math.round(minutes/6)/10+'h':minutes+'m',ar:'وقت\nالدراسة',en:'Study\ntime',source:artwork.clock},{value:streak,ar:'أيام\nمتتالية',en:'Day\nstreak',source:artwork.flame}]).map((v,i)=><View key={v.en} style={[s.stat,i!==0&&{borderStartWidth:1,borderStartColor:dark?'#355F8D':'#B6DFFF'}]}><Image source={v.source} style={[s.statIcon,{width:24*scale,height:24*scale}]}/><Text style={[s.statValue,{fontSize:Math.max(13,15*scale),lineHeight:Math.max(17,19*scale),includeFontPadding:false},home&&dark&&{color:'#FFFFFF'}]}>{v.value}</Text><Text numberOfLines={home?2:undefined} style={[s.statLabel,{fontSize:home?Math.max(9,10*scale):Math.max(10,11*scale),lineHeight:Math.max(13,14*scale),includeFontPadding:false},home&&{color:dark?'#EAF6FF':'#515151'}]}>{home?(ar?v.ar:v.en).replace(/\n/g,' '):(ar?v.ar:v.en)}</Text></View>)}</GlassPanel>}
+const baseStyles=StyleSheet.create({titleGroup:{flex:1,alignItems:'center',gap:3},miniBrand:{width:58,height:39,resizeMode:'contain'},circle:{width:35,height:35,borderRadius:12,borderColor:'#4A4A4A',borderWidth:1,backgroundColor:'#041833',alignItems:'center',justifyContent:'center'},back:{color:'#FFFFFF',fontSize:32,lineHeight:35,fontWeight:'600'},action:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},title:{width:'100%',textAlign:'center',fontWeight:'900',fontSize:18,color:'#081F42'},headerIcon:{width:33,height:30,resizeMode:'contain'},jewel:{...sapphire,backgroundColor:'#B4DDFF',borderColor:'#316394',borderRadius:24,minHeight:43,justifyContent:'center',alignItems:'center',paddingHorizontal:20,paddingVertical:10},jewelText:{color:'#112E51',fontWeight:'900',fontSize:15,textAlign:'center'},pill:{flex:1,minHeight:35,paddingHorizontal:8,paddingVertical:7,borderRadius:19,justifyContent:'center',alignItems:'center'},pillText:{color:palette.ink,fontSize:12,fontWeight:'800'},ring:{width:88,height:88,borderRadius:44,...sapphire,borderColor:'#6598CF',borderWidth:2,alignItems:'center',justifyContent:'center'},ringStroke:{position:'absolute',top:0,left:0,right:0,bottom:0,borderRadius:44,borderWidth:8},ringClip:{position:'absolute',top:0,width:44,height:88,overflow:'hidden',direction:'ltr'},ringRotate:{position:'absolute',width:88,height:88},ringArc:{position:'absolute',width:44,height:88,borderWidth:8,borderTopLeftRadius:44,borderBottomLeftRadius:44,borderRightWidth:0},percent:{color:'white',fontSize:23,fontWeight:'900'},stats:{flex:1,flexDirection:'row',borderRadius:20,paddingVertical:8,alignItems:'center',minHeight:76},stat:{flex:1,minWidth:0,paddingHorizontal:3,alignItems:'center',justifyContent:'center',gap:2},statIcon:{width:30,height:30,resizeMode:'contain'},statValue:{color:'#081F42',fontSize:17,fontWeight:'900'},statLabel:{color:'#081F42',fontSize:10,textAlign:'center',width:'100%'}});
+
+const s=baseStyles;

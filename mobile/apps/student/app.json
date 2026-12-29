@@ -1,44 +1,54 @@
 {
   "expo": {
     "name": "Rafeeq",
-    "slug": "rafeeq-student",
+    "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.10",
+    "version": "1.2.33",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/onyx/icon.png",
+    "icon": "./assets/crystal/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 14,
+      "versionCode": 37,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/onyx/logo.png",
-        "backgroundColor": "#10151C"
+        "foregroundImage": "./assets/crystal/adaptive.png",
+        "backgroundColor": "#BAE6FF"
       }
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-image-picker",
+        { "cameraPermission": "السماح لرفيق باستخدام الكاميرا لتصوير الأسئلة.", "microphonePermission": false }
+      ],
       "expo-secure-store",
       "expo-sharing",
       [
         "expo-notifications",
         {
           "icon": "./assets/blue/icon.png",
-          "color": "#E7B756",
-          "defaultChannel": "study-reminders"
+          "color": "#1266CC",
+          "defaultChannel": "competition-messages-v2"
         }
       ],
-      "expo-speech-recognition",
+      ["expo-speech-recognition", {"androidSpeechServicePackages":["com.google.android.googlequicksearchbox","com.google.android.tts","com.samsung.android.bixby.agent","com.samsung.android.svoiceime"]}],
       [
         "expo-audio",
         {
           "microphonePermission": "السماح لرفيق بتسجيل الرسائل الصوتية.",
           "enableBackgroundRecording": false
         }
-      ]
+      ],
+      "./plugins/with-readable-fonts.js"
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "dd5c74de-028a-4b81-ba78-5ce22af66ca8"
+      }
     }
   }
 }

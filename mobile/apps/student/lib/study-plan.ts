@@ -23,25 +23,25 @@ export type NewStudyTask = Omit<StudyTask, 'id' | 'completed' | 'reminderId'>;
 
 export async function loadStudyTasks(): Promise<StudyTask[]> {
   const { client, user } = await account();
-  const { data, error } = await client
-    .from('study_tasks')
-    .select('id,title,starts_at,ends_at,status,subject_label,studied_seconds,timer_started_at')
-    .eq('user_id', user)
-    .order('starts_at');
-  if (error) throw error;
-  return Promise.all(
-    (data ?? []).map(async (row) => ({
-      id: row.id,
-      title: row.title,
-      startsAt: row.starts_at,
-      endsAt: row.ends_at,
-      completed: row.status === 'completed',
-      studiedSeconds: row.studied_seconds,
-      timerStarted: row.timer_started_at,
-      subject: row.subject_label ?? '',
-      reminderId: (await AsyncStorage.getItem('reminder.' + user + '.' + row.id)) ?? undefined,
-    })),
-  );
+  const tasks:StudyTask[]=[];
+  const pageSize=250;
+  for(let offset=0;;offset+=pageSize){
+    const {data,error}=await client.from('study_tasks')
+      .select('id,title,starts_at,ends_at,status,subject_label,studied_seconds,timer_started_at')
+      .eq('user_id',user).order('starts_at').order('id').range(offset,offset+pageSize-1);
+    if(error)throw error;
+    if(!data?.length)break;
+    const keys=data.map(row=>'reminder.'+user+'.'+row.id);
+    const reminders=new Map(await AsyncStorage.multiGet(keys));
+    data.forEach((row,i)=>tasks.push({
+      id:row.id,title:row.title,startsAt:row.starts_at,endsAt:row.ends_at,
+      completed:row.status==='completed',studiedSeconds:row.studied_seconds,
+      timerStarted:row.timer_started_at,subject:row.subject_label??'',
+      reminderId:reminders.get(keys[i])??undefined
+    }));
+    if(data.length<pageSize)break;
+  }
+  return tasks;
 }
 
 async function account() {
