@@ -1,0 +1,21 @@
+name: Publish tested 1.2.37 Android packages
+on:
+  push:
+    branches: [release/rafeeq-1.2.37]
+    paths: [.github/workflows/publish-1-2-37.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run download 52566364120 -n verified-apks
+          echo 'a286bf8d37f5e30df39226fa2e2dea169129b8ae8f0f87243bd725e37bb105b4  Rafeeq-1.2.37-phone.apk' | sha256sum -c -
+          echo 'ba31f35a9412aa7d7196548dcc6efdae29f6ac1466694d6e2ab480aba2195d06  Rafeeq-1.2.37.apk' | sha256sum -c -
+          gh release create rafeeq-1.2.37 Rafeeq-1.2.37*.apk --target 1ed5b02418b2916fa1e5d78a393af55e63aaa2ee --prerelease --latest=false --title 'Rafeeq Student 1.2.37' --notes 'معاينة متوافقة مع أندرويد 7 فأحدث. اختر ملف phone لهواتف ARM بنوعيها 32 و64 بت أو الملف الشامل لدعم x86 أيضًا. احتفظ بالإصدار السابق أثناء التحديث.'
