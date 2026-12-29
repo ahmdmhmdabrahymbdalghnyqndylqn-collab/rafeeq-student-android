@@ -1,5 +1,5 @@
 import {Text} from './Typography';
-import { GlassSheen } from './AppSurface';
+
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   Animated, AccessibilityInfo, Vibration, Platform,
@@ -36,6 +36,8 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
   },[]);
   const cell = width / entries.length;
   const [position] = useState(() => new Animated.Value(0));
+  const diameter=Math.min(59,cell*.89,Math.max(43,59*densityScale));
+  const [ripple]=useState(()=>new Animated.Value(1));
   const [stretch] = useState(() => new Animated.Value(1));
   const [squash] = useState(() => new Animated.Value(1));
   const dragging = useRef(false),
@@ -72,12 +74,16 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
     if (dragging.current) return;
     if (cell > 0 && lastSelected.current !== selected) {
       if(!reduce.current&&Platform.OS==="android")Vibration.vibrate(9);
-      stretch.setValue(1.33);
+      if(!reduce.current){
+        ripple.setValue(0);
+        Animated.timing(ripple,{toValue:1,duration:670,useNativeDriver:true}).start();
+      }
+      stretch.setValue(1.39);
       squash.setValue(0.89);
     }
     lastSelected.current = selected;
     settle(selected * cell);
-  }, [selected, cell, settle, stretch, squash]);
+  }, [selected, cell, settle, stretch, squash,ripple]);
   useEffect(() => {
     const a = Keyboard.addListener('keyboardDidShow', () => setHidden(true));
     const b = Keyboard.addListener('keyboardDidHide', () => setHidden(false));
@@ -138,42 +144,28 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
         style={[
           s.bar,
           {
-            height: Math.max(windowWidth < 300 ? 53 : 57, 68 * densityScale),
+            height: Math.max(65, 77*densityScale),
             borderRadius:36,borderWidth:1,backgroundColor:dark?'#412E2288':'#FFFAF380',experimental_backgroundImage:dark?'linear-gradient(160deg,#D4AB753D,#281D1566,#BA88542E)':'linear-gradient(165deg,#FFFFFF88,#FFF6ED3D,#F6DBB944,#FFFFFF8F)',
             borderColor: dark ? '#DFB17D' : '#FFFFFF',
           },
         ]}
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width-2)}
         {...gesture?.panHandlers}
       >
         {cell > 0 && (
-          <Animated.View
-            pointerEvents="none"
-            testID="elastic-drop"
-            style={[
-              s.drop,
-              {
-                width: 42,
-                left: (cell - 42) / 2,
-                top: 3,
-                height: 38*densityScale,
-                bottom: undefined,
-                borderRadius: 25,
-                borderWidth: 1,
-                borderColor: dark ? '#FFDEAB' : '#FFF9F5',
-                backgroundColor: dark ? '#FFF5DA27' : '#FFFEF994',experimental_backgroundImage:'linear-gradient(135deg,#FFFFFFAB,#F7D18D28,#C287354F,#FFFFFF85)',
-                transform: [{ translateX: position }, { scaleX: stretch }, { scaleY: squash }],
-              },
-            ]}
-          >
-            <GlassSheen radius={25} dark={dark} />
+          <Animated.View pointerEvents="none" testID="elastic-drop" style={{position:'absolute',width:cell,height:diameter,alignItems:'center',top:-1,left:0,transform:[{translateX:position}]}}>
+            <Animated.Image source={dark?require('../assets/pearl/night-wave.png'):require('../assets/pearl/day-wave.png')} resizeMode="stretch"
+              style={{position:'absolute',width:diameter*2.04,height:diameter,top:-2,transform:[{scaleX:stretch},{scaleY:squash}]}}/>
+            <Animated.Image source={dark?require('../assets/pearl/night-water.png'):require('../assets/pearl/day-water.png')}
+              style={{width:diameter,height:diameter,transform:[{scaleX:stretch},{scaleY:squash},{translateY:ripple.interpolate({inputRange:[0,.42,.68,1],outputRange:[0,-4,2,0]})}]}}/>
+            <Animated.View style={{position:'absolute',top:4,width:diameter-8,height:diameter-8,borderRadius:32,borderWidth:1.4,borderColor:dark?'#FFDB9C':'#AD681B',opacity:ripple.interpolate({inputRange:[0,.45,.55,1],outputRange:[0,0,.8,0]}),transform:[{scale:ripple.interpolate({inputRange:[0,.45,1],outputRange:[.8,.8,1.38]})}]}}/>
           </Animated.View>
         )}
         {entries.map(([name, label, icon], i) => (
           <Pressable
             key={name}
             testID={'liquid-tab-' + name}
-            style={s.item}
+            style={[s.item,{paddingTop:4,gap:6}]}
             accessibilityRole="tab"
             accessibilityLabel={label}
             accessibilityState={{ selected: i === selected }}
@@ -183,10 +175,10 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
               accessible={false}
               source={name==='index'?symbols.index:icon}
               style={{
-                width: 33*densityScale,
-                height: 33*densityScale,
+                width: 39*densityScale,
+                height: 39*densityScale,
                 resizeMode: 'contain',
-                ...(name==='index'?{width:23,height:33*densityScale,tintColor: dark ? '#FFF5DD' : '#663508'}:{}),
+                ...(name==='index'?{width:24,height:39*densityScale,tintColor: dark ? '#FFF5DD' : '#663508'}:{}),
               }}
             />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.76} style={[s.label,{fontSize:Math.max(10,12*densityScale),fontWeight:i===selected?'900':'600',color:dark?'#FFF4DC':i===selected?'#864608':'#332217'}]}>{label}</Text>

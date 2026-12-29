@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { router } from 'expo-router';
+import { flushOutbox } from './competition-outbox';
 import { supabase } from './supabase';
 
 let registeredToken: string | undefined;
@@ -113,6 +114,12 @@ export function useCompetitionPush(userId?: string) {
         })
         .catch(() => undefined);
     };
+    const retry = () => {
+      if (active && AppState.currentState === 'active')
+        void flushOutbox(userId, notifyCompetitionMessage);
+    };
+    retry();
+    const outboxTimer = setInterval(retry, 15000);
     acknowledgeTray();
     const received = Notifications.addNotificationReceivedListener(acknowledge);
     const open = (r: Notifications.NotificationResponse | null) => {
@@ -168,11 +175,13 @@ export function useCompetitionPush(userId?: string) {
     const response = Notifications.addNotificationResponseReceivedListener(open);
     const state = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
+        retry();
         void register();
         acknowledgeTray();
       }
     });
     return () => {
+      clearInterval(outboxTimer);
       active = false;
       received.remove();
       state.remove();

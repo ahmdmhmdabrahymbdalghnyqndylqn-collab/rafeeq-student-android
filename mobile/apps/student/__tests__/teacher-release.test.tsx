@@ -184,3 +184,68 @@ it('keeps a partial exam private, then retries only the missing questions with a
    expect(screen.queryByTestId('teacher-composer')).toBeNull();
  } finally {mock.mockRestore();}
 });
+
+it('starts a 15-minute clock only on start and grades saved answers on reopening after expiry',async()=>{
+ const key='rafeeq.chat.test-student';
+ const quiz=Array.from({length:15},(_,i)=>({prompt:'مسألة '+i,options:['واحد','اثنان','ثلاثة','أربعة'],correct:0,explanation:'شرح الحل'}));
+ const saved=async()=>JSON.parse((await AsyncStorage.getItem(key))!)[1];
+ await AsyncStorage.setItem(key,JSON.stringify([
+   {role:'student',id:'old',content:'سجل قديم'},
+   {role:'assistant',id:'exam40',tool:'long',topic:'الفيزياء',content:'امتحان',quiz,target:15},
+ ]));
+ const first=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+ await fireEvent.press(first.getByText('امتحاناتي السابقة'));
+ expect(first.queryByTestId('teacher-composer')).toBeNull();
+ expect((await saved()).deadline).toBeUndefined();
+ const start=Date.now();
+ await fireEvent.press(await first.findByText('ابدأ الامتحان'));
+ await fireEvent.press(first.getByText(/○ واحد/));
+ const exam=await saved();
+ expect(exam.deadline).toBeGreaterThanOrEqual(start+900000);
+ expect(exam.deadline).toBeLessThanOrEqual(Date.now()+900000);
+ expect(exam.draft).toEqual({'0':0});
+ await first.unmount();
+ await AsyncStorage.setItem(key,JSON.stringify([{role:'student',id:'old',content:'سجل قديم'},{...exam,deadline:Date.now()-1}]));
+ const second=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+ await fireEvent.press(second.getByText('امتحاناتي السابقة'));
+ await second.findByText('انتهى الوقت');
+ expect((await saved()).submitted).toEqual({'0':0});
+ await fireEvent.press(second.getByText('مراجعة أخطائي'));
+ expect(second.getByText('مسألة 1')).toBeTruthy();
+ expect(second.getByText(/شرح الحل/)).toBeTruthy();
+});
+
+it('keeps a lesson result separate from existing chat history',async()=>{
+ await AsyncStorage.setItem('rafeeq.chat.test-student',JSON.stringify([{role:'student',id:'existing',content:'سجل قديم'}]));
+ const mock=jest.spyOn(globalThis,'fetch').mockResolvedValue({ok:true,json:async()=>({answer:'نتيجة الشرح'})} as Response);
+ try{
+   const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+   await fireEvent.press(screen.getByText('شرح الدرس'));
+   await fireEvent.changeText(screen.getByLabelText('اسم الدرس'),'الكسور');
+   await fireEvent.press(screen.getAllByText('شرح الدرس').at(-1)!);
+   await screen.findByText('نتيجة الشرح');
+   expect(screen.queryByTestId('teacher-composer')).toBeNull();
+   expect(screen.queryByText('سجل قديم')).toBeNull();
+   await fireEvent.press(screen.getByLabelText('Back'));
+   await fireEvent.press(screen.getByText('محادثة مع معلمك'));
+   expect(screen.getByText('سجل قديم')).toBeTruthy();
+   expect(screen.queryByText('نتيجة الشرح')).toBeNull();
+ }finally{mock.mockRestore();}
+});
+
+it('reopens an earlier saved summary and withholds rewards for an untouched expired exam',async()=>{
+ const key='rafeeq.chat.test-student';
+ const quiz=[{prompt:'مسألة',options:['واحد','اثنان','ثلاثة','أربعة'],correct:0,explanation:'شرح الحل'}];
+ const records=['الدرس الأول','الدرس الثاني'].flatMap(topic=>[
+    {role:'student',id:topic+'-q',tool:'summary',topic,content:'طلب تلخيص'},
+    {role:'assistant',id:topic,tool:'summary',topic,content:'ملخص '+topic},
+ ]);
+ await AsyncStorage.setItem(key,JSON.stringify([...records,{role:'assistant',id:'untouched',quiz,content:'امتحان',deadline:Date.now()-100}]));
+ const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+ await fireEvent.press(screen.getByText('تلخيص الدرس'));
+ await fireEvent.press(await screen.findByText('الدرس الأول'));
+ expect(screen.getByText('ملخص الدرس الأول')).toBeTruthy();
+ expect(screen.queryByText('ملخص الدرس الثاني')).toBeNull();
+ await waitFor(async()=>expect(JSON.parse((await AsyncStorage.getItem(key))!).at(-1).expired).toBe(true));
+ expect(await AsyncStorage.getItem('rewards.v1.test-student:exam:untouched')).toBeFalsy();
+});

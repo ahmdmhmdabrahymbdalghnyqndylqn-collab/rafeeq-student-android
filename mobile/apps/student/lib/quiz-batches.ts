@@ -43,6 +43,6 @@ export function quizFocus(batch: number, ar: boolean, difficult: boolean) {
   const skill = focuses[batch % focuses.length]!;
   if (!difficult) return skill[ar ? 0 : 1];
   return ar
-    ? 'مستوى صعب، مع بدائل مقنعة دون حفظ مباشر. ركّز على ' + skill[0]
-    : 'High difficulty with plausible distractors. Avoid simple recall. ' + skill[1];
+    ? 'مستوى متقدم جدًا. ابنِ كل سؤال على حالة جديدة تتطلب خطوتين مترابطتين على الأقل، وبدائل متقاربة تمثل أخطاء استدلال مختلفة. وضّح سبب صحة الجواب ولا تسأل عن الحفظ. ركّز على ' + skill[0]
+    : 'Very advanced. Use a new case requiring at least two linked inferences per question. Base close distractors on distinct reasoning errors. Justify the single correct choice. Avoid recall. ' + skill[1];
 }

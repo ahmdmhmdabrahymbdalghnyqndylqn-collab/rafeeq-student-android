@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
+  DeviceEventEmitter,
   Image,
   Keyboard,
   Linking,
@@ -32,6 +33,15 @@ import { AppSurface, GlassPanel, Material, palette, pearlGlass } from './AppSurf
 import { KeyboardFrame } from './KeyboardFrame';
 import { JewelButton, TitleBar } from './Premium';
 import { notifyCompetitionMessage } from '../lib/competition-push';
+import {
+  type Attachment,
+  type Outgoing,
+  enqueue,
+  queued,
+  outboxEvent,
+  flushOutbox,
+  discard,
+} from '../lib/competition-outbox';
 import { supabase } from '../lib/supabase';
 type Contact = {
   peer_id: string;
@@ -56,7 +66,7 @@ type Msg = {
   attachment_size: number | null;
 };
 type PeerState = { peer_read_at: string | null; peer_read_id: string | null; peer_typing: boolean };
-type Attachment = { uri: string; name: string; mime: string; kind: 'image' | 'file' | 'audio' };
+
 const bucket = 'rafeeq-chat';
 const allowed = [
   'image/jpeg',
@@ -197,7 +207,18 @@ export function CompetitorChat({
                           {c.display_name}{' '}
                           {c.country_code === 'EG' ? '🇪🇬' : c.country_code === 'JO' ? '🇯🇴' : ''}
                         </Text>
-                        <Text style={{ color: c.online ? '#17834B' : palette.muted, fontSize: 12 }}>
+                        <Text
+                          style={{
+                            color: c.online
+                              ? dark
+                                ? '#8BF1BA'
+                                : '#116338'
+                              : dark
+                                ? '#F5E5CA'
+                                : palette.muted,
+                            fontSize: 12,
+                          }}
+                        >
                           {c.online === null
                             ? ar
                               ? '○ تعذر التحقق'
@@ -206,7 +227,7 @@ export function CompetitorChat({
                               ? ar
                                 ? '● متصل الآن'
                                 : '● Online'
-                              : (ar ? '○ غير نشط' : '○ Inactive') +
+                              : (ar ? '○ غير متصل' : '○ Offline') +
                                 (c.last_seen
                                   ? ' · ' +
                                     (ar ? 'آخر ظهور: ' : 'Last seen: ') +
@@ -282,6 +303,7 @@ function Conversation({
     void save.catch(() => undefined);
   }, [ready, input, attachment, draftKey]);
   const nearEnd = useRef(true);
+  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const [pushNote, setPushNote] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const first = useRef(true);
@@ -390,7 +412,10 @@ function Conversation({
       )
       .subscribe((status) => {
         ready = status === 'SUBSCRIBED';
-        if (ready) void refresh();
+        if (ready) {
+          void refresh();
+          void flushOutbox(userId, notifyCompetitionMessage);
+        }
       });
     let last = Date.now();
     const timer = setInterval(() => {
@@ -410,7 +435,28 @@ function Conversation({
       resume.remove();
       void client.removeChannel(channel);
     };
-  }, [refresh, contact.room_id]);
+  }, [refresh, contact.room_id, userId]);
+  useEffect(() => {
+    let live = true;
+    const update = () =>
+      void queued(userId)
+        .then((list) => {
+          if (live) setOutgoing(list.filter((m) => m.peer === contact.peer_id));
+        })
+        .catch(() => undefined);
+    const listener = DeviceEventEmitter.addListener(outboxEvent, (event) => {
+      if (event.user !== userId || event.peer !== contact.peer_id) return;
+      update();
+      if (event.sent) void refresh();
+      if (event.pushFailed) setPushNote(true);
+    });
+    update();
+    void flushOutbox(userId, notifyCompetitionMessage);
+    return () => {
+      live = false;
+      listener.remove();
+    };
+  }, [userId, contact.peer_id, refresh]);
   async function loadOlder() {
     if (!rows[0] || !supabase) return;
     const { data, error } = await supabase.rpc('rafeeq_chat_messages', {
@@ -497,100 +543,45 @@ function Conversation({
       (!input.trim() && !attachment)
     )
       return;
-    const client = supabase;
     sending.current = true;
     setPanel('none');
     setBusy(true);
     setError('');
-    let path: string | undefined;
     try {
-      const content = input.trim();
+      if (attachment) {
+        const file = new File(attachment.uri);
+        if (
+          !allowed.includes(attachment.mime) ||
+          !file.exists ||
+          file.size < 1 ||
+          file.size > 10485760
+        )
+          throw Error('Invalid attachment');
+      }
       const previous = pending.current;
       const retry = previous && previous.input === input && previous.uri === attachment?.uri;
-      const attempt = retry
-        ? previous
-        : { id: Crypto.randomUUID(), room: contact.room_id, input, uri: attachment?.uri };
-      pending.current = attempt;
-      const messageId = attempt.id;
-      await AsyncStorage.setItem(draftKey, JSON.stringify({ input, attachment, pending: attempt }));
-      // A timeout may follow a successful insert. Reuse the same primary key on every retry.
-      const saved = retry
-        ? await client
-            .from('competition_messages')
-            .select('id')
-            .eq('id', messageId)
-            .eq('sender_id', userId)
-            .eq('room_id', attempt.room)
-            .maybeSingle()
-        : null;
-      if (saved?.error) throw saved.error;
-      if (!saved?.data) {
-        let extra = {};
-        if (attachment) {
-          const file = new File(attachment.uri);
-          if (
-            !allowed.includes(attachment.mime) ||
-            !file.exists ||
-            file.size < 1 ||
-            file.size > 10485760
-          )
-            throw Error('Invalid attachment');
-          const ext =
-            attachment.kind === 'audio'
-              ? 'm4a'
-              : attachment.mime === 'image/png'
-                ? 'png'
-                : attachment.mime === 'image/webp'
-                  ? 'webp'
-                  : attachment.kind === 'image'
-                    ? 'jpg'
-                    : attachment.mime === 'application/pdf'
-                      ? 'pdf'
-                      : attachment.mime === 'text/plain'
-                        ? 'txt'
-                        : 'docx';
-          path = attempt.room + '/' + userId + '/' + Crypto.randomUUID() + '.' + ext;
-          const bytes = await file.arrayBuffer();
-          const { error } = await client.storage
-            .from(bucket)
-            .upload(path, bytes, { contentType: attachment.mime, upsert: false });
-          if (error) throw error;
-          extra = {
-            kind: attachment.kind,
-            attachment_path: path,
-            attachment_name: attachment.name.slice(0, 180),
-            attachment_mime: attachment.mime,
-            attachment_size: file.size,
-          };
-        }
-        const { error } = await client.from('competition_messages').insert({
-          id: messageId,
-          room_id: attempt.room,
-          sender_id: userId,
-          content: content || (ar ? 'مرفق' : 'Attachment'),
-          ...extra,
-        });
-        if (error) throw error;
-      }
-      path = undefined;
+      const m: Outgoing = {
+        id: retry ? previous.id : Crypto.randomUUID(),
+        room: retry ? previous.room : contact.room_id,
+        user: userId,
+        peer: contact.peer_id,
+        created: Date.now(),
+        content: input.trim() || (ar ? 'مرفق' : 'Attachment'),
+        attachment,
+        attempted: !!retry,
+      };
+      await enqueue(m);
       pending.current = null;
       await AsyncStorage.removeItem(draftKey).catch(() => undefined);
       changeInput('');
       setAttachment(null);
       nearEnd.current = true;
-      void notifyCompetitionMessage(messageId).then((r) => setPushNote(!r.ok));
-      await refresh();
-      requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
+      void flushOutbox(userId, notifyCompetitionMessage);
     } catch {
-      if (path)
-        await client.storage
-          .from(bucket)
-          .remove([path])
-          .catch(() => undefined);
       setError(
         ar
-          ? 'تعذّر تأكيد الإرسال. اضغط إرسال للمحاولة مجددًا. الحد الأقصى للمرفق 10 ميجابايت.'
-          : 'Send unconfirmed. Tap Send to retry. Attachments up to 10 MB.',
+          ? 'تعذر الحفظ. تحقق من مساحة الجهاز وحجم المرفق (حتى 10 ميجابايت).'
+          : 'Could not queue message. Check storage and attachment size (up to 10 MB).',
       );
     } finally {
       sending.current = false;
@@ -611,11 +602,29 @@ function Conversation({
         <Text
           style={{
             textAlign: 'center',
-            color: contact.online ? '#17834B' : palette.muted,
+            alignSelf: 'center',
+            paddingHorizontal: 14,
+            paddingVertical: 5,
+            borderRadius: 15,
+            overflow: 'hidden',
+            backgroundColor: contact.online
+              ? dark
+                ? '#153D2C'
+                : '#E0F6E9'
+              : dark
+                ? '#453527'
+                : '#FFF6E6',
+            color: contact.online
+              ? dark
+                ? '#8BF1BA'
+                : '#116338'
+              : dark
+                ? '#F5E5CA'
+                : palette.muted,
             fontWeight: '700',
           }}
         >
-          {peerState?.peer_typing
+          {contact.online && peerState?.peer_typing
             ? ar
               ? 'يكتب الآن…'
               : 'Typing…'
@@ -627,7 +636,7 @@ function Conversation({
                 ? ar
                   ? '● متصل الآن'
                   : '● Online'
-                : (ar ? '○ غير نشط' : '○ Inactive') +
+                : (ar ? '○ غير متصل' : '○ Offline') +
                   (contact.last_seen
                     ? ' · ' +
                       (ar ? 'آخر ظهور: ' : 'Last seen: ') +
@@ -668,6 +677,40 @@ function Conversation({
               ar={ar}
             />
           ))}
+          {outgoing
+            .filter((m) => !rows.some((row) => row.id === m.id))
+            .map((m) => (
+              <View key={m.id} style={[s.bubble, s.mine]}>
+                <Text style={s.label}>{m.content}</Text>
+                <Text style={s.label}>
+                  {m.failed
+                    ? ar
+                      ? '◷ بانتظار الاتصال · إعادة المحاولة تلقائيًا'
+                      : '◷ Queued · Retrying automatically'
+                    : ar
+                      ? '◷ جارٍ الإرسال…'
+                      : '◷ Sending…'}
+                </Text>
+                {m.failed && (
+                  <View style={{ flexDirection: 'row', gap: 18 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={{ paddingVertical: 10 }}
+                      onPress={() => void flushOutbox(userId, notifyCompetitionMessage)}
+                    >
+                      <Text style={s.label}>{ar ? 'إعادة المحاولة' : 'Retry'}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={{ paddingVertical: 10 }}
+                      onPress={() => void discard(m).catch(() => undefined)}
+                    >
+                      <Text style={s.label}>{ar ? 'إيقاف المحاولات' : 'Stop retrying'}</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            ))}
         </ScrollView>
         {error ? (
           <Text accessibilityRole="alert" style={s.error}>
@@ -893,21 +936,56 @@ function Bubble({
         </Text>
       ) : null}
       <Text style={{ color, fontSize: 15, lineHeight: 22 }}>{message.content}</Text>
-      <Text style={{ fontSize: 12, color: dark ? '#F1E5D7' : '#593C25', textAlign: 'right' }}>
-        {new Date(message.created_at).toLocaleTimeString(ar ? 'ar' : 'en', {
-          hour: '2-digit',
-          minute: '2-digit',
-        })}
-        {mine ? (
-          <Text
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <Text style={{ fontSize: 12, color }}>
+          {new Date(message.created_at).toLocaleTimeString(ar ? 'ar' : 'en', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </Text>
+        {mine && (
+          <View
+            accessible
             accessibilityLabel={status}
-            style={{ color: read ? (dark ? '#A6FFD3' : '#124D35') : color, fontWeight: '800' }}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              borderRadius: 14,
+              paddingHorizontal: 8,
+              paddingVertical: 2,
+              backgroundColor: read
+                ? dark
+                  ? '#153D2C'
+                  : '#E0F6E9'
+                : dark
+                  ? '#241C16CC'
+                  : '#FFFBF1DD',
+            }}
           >
-            {' · '}
-            {read || message.delivered ? '✓✓' : '✓'} {status}
-          </Text>
-        ) : null}
-      </Text>
+            <Text
+              style={{
+                fontSize: 17,
+                fontWeight: '800',
+                letterSpacing: -3,
+                paddingRight: 3,
+                color: read ? (dark ? '#8BF1BA' : '#116338') : color,
+              }}
+            >
+              {read || message.delivered ? '✓✓' : '✓'}
+            </Text>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: '700',
+                color: read ? (dark ? '#8BF1BA' : '#116338') : color,
+              }}
+            >
+              {status}
+            </Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }

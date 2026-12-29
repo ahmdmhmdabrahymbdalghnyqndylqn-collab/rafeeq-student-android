@@ -1,7 +1,8 @@
 import {Ring} from './Achievements';
 import { Text } from './Typography';
 import { useAppearance, nightStyles } from '../lib/appearance';
-import { useState } from 'react';
+import { examClock } from '../lib/exam-timing';
+import { useEffect, useState } from 'react';
 import { Pressable, View, ScrollView, Modal, StyleSheet, Image } from 'react-native';
 import { AppSurface, GlassPanel, Material, palette, pearlGlass } from './AppSurface';
 import { JewelButton, TitleBar } from './Premium';
@@ -12,6 +13,7 @@ export function InteractiveExam({
   submitted,
   generating = false,
   target = questions.length,
+  deadline, draft={}, onStart, onAnswer, expired,
   onSubmit,
 }: {
   questions: QuizQuestion[];
@@ -19,6 +21,11 @@ export function InteractiveExam({
   target?: number;
   locale: 'ar' | 'en';
   submitted?: Record<number, number>;
+  deadline?: number;
+  expired?: boolean;
+  draft?: Record<number,number>;
+  onStart: () => void;
+  onAnswer: (index:number, answer:number) => void;
   onSubmit: (answers: Record<number, number>, report: string) => void;
 }) {
   const { dark } = useAppearance();
@@ -26,11 +33,18 @@ export function InteractiveExam({
 
   const ar = locale === 'ar';
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Record<number, number>>({});
+  const [,tick]=useState(0);
+  const review=!!submitted;
+  useEffect(()=>{
+    if(review||!deadline)return;
+    const interval=setInterval(()=>tick(previous=>previous+1),1000);
+    return ()=>clearInterval(interval);
+  },[review,deadline]);
   const [index, setIndex] = useState(0);
-  const [review, setReview] = useState(false);
+
   const count = questions.length;
   const score = questions.filter((q, i) => submitted?.[i] === q.correct).length;
+  const mistakes=questions.flatMap((question,i)=>submitted?.[i]===question.correct?[]:[i]);
   const missing=questions.findIndex((_,i)=>draft[i]===undefined);
   const q = questions[index];
   if (!count || !q) return null;
@@ -57,22 +71,27 @@ export function InteractiveExam({
             ? 'أجب أولاً، ثم تحصل على التصحيح الكامل.'
             : 'Answer first, then get your full correction.'}
       </Text>
+      <Text style={s.copy}>{expired?(ar?'انتهى الوقت':'Time expired'):review?
+        (ar?'عدد الأخطاء: ':'Mistakes: ')+mistakes.length:deadline?
+        (ar?'الوقت المتبقي: ':'Time left: ')+examClock(deadline):
+        (ar?'دقيقة لكل سؤال · المدة الإجمالية ':'One minute per question · ')+count+(ar?' دقيقة':' minutes total')}</Text>
       <JewelButton
         label={
           submitted
             ? ar
               ? 'مراجعة الإجابات'
               : 'Review answers'
-            : ar
+            : deadline ? (ar?'متابعة الامتحان':'Resume exam') : ar
               ? 'ابدأ الامتحان'
               : 'Start exam'
         }
         onPress={() => {
-          setIndex(0);
-          setReview(!!submitted);
+          setIndex(!review&&missing>=0?missing:0);
+          if(!review&&!deadline)onStart();
           setOpen(true);
         }}
       />
+      {review&&mistakes.length>0&&<JewelButton label={ar?'مراجعة أخطائي':'Review mistakes'} onPress={()=>{setIndex(mistakes[0]!);setOpen(true);}}/>}
       <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
         <AppSurface>
           <View style={s.page}>
@@ -88,7 +107,8 @@ export function InteractiveExam({
               }
               onBack={() => setOpen(false)}
             />
-            <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
+            {!review&&deadline&&<Text style={s.heroText}>{ar?'الوقت المتبقي: ':'Time left: '}{examClock(deadline)}</Text>}
+            <ScrollView key={index} contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
               {!review && (
                 <View style={s.hero}>
                   <Image
@@ -128,7 +148,7 @@ export function InteractiveExam({
                       accessibilityRole="radio"
                       accessibilityState={{ checked: selected, disabled: review }}
                       disabled={review}
-                      onPress={() => setDraft((old) => ({ ...old, [index]: i }))}
+                      onPress={() => onAnswer(index,i)}
                       style={[
                         s.option,
                         good
@@ -148,6 +168,7 @@ export function InteractiveExam({
                     </Pressable>
                   );
                 })}
+                {review&&submitted?.[index]===undefined&&<Text style={s.copy}>{ar?'لم تجب عن هذا السؤال':'You left this unanswered'}</Text>}
                 {review && (
                   <Text style={{ color:dark?'#90F6D9':'#075333',fontSize:16,lineHeight:26, fontWeight: '800' }}>
                     {ar ? 'الإجابة الصحيحة: ' : 'Correct answer: '}
@@ -171,6 +192,7 @@ export function InteractiveExam({
                 style={{ flex: 1 }}
               />
             </View>
+            {review&&mistakes.length>0&&<JewelButton label={ar?'الخطأ التالي':'Next mistake'} onPress={()=>setIndex(mistakes.find(i=>i>index)??mistakes[0]!)}/>}
             {!review && (
               <JewelButton
                 label={
@@ -183,7 +205,7 @@ export function InteractiveExam({
                 disabled={generating || Object.keys(draft).length !== count}
                 onPress={() => {
                   onSubmit(draft, quizReport(questions, draft, ar));
-                  setReview(true);
+
                   setIndex(0);
                 }}
               />
