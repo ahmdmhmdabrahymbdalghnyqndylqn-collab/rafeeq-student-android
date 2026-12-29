@@ -1,12 +1,12 @@
-import {asksAboutToday,dailySummary} from '../../lib/today';
-import {loadStudyTasks} from '../../lib/study-plan';
+import {resumeStudy,TEACHER_API_URL,accountReply,isFollowUp,rememberStudy} from '../../lib/assistant';
+import {Linking} from 'react-native';
 import {Text, TextInput} from '../../components/Typography';
 import {trackUsage} from '../../lib/usage';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../lib/auth';
 import { useAvatar } from '../../lib/avatar';
-import { router,useFocusEffect,useLocalSearchParams } from 'expo-router';
+import { router,useFocusEffect } from 'expo-router';
 import * as Speech from 'expo-speech';
 import {
   ExpoSpeechRecognitionModule as Mic,
@@ -28,9 +28,6 @@ import { displayExamLines,teacherPrompt } from '../../lib/exam-colors';
 import { keyboardInset } from '../../lib/keyboard-inset';
 import { requestedExamCount, examBatchPrompt, examPairs, uniquePairs, formatExam, type ExamPair } from '../../lib/long-exam';
 
-const TEACHER_API_URL =
-  process.env.EXPO_PUBLIC_TEACHER_API_URL ??
-  'https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev';
 const REQUEST_TIMEOUT_MS = 90_000;
 const QUIZ_BATCH_SIZE = 8;
 const QUIZ_BATCH_TIMEOUT_MS = 60_000;
@@ -58,29 +55,6 @@ function escapeHtml(value: string): string {
 
 function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function instantReply(question: string, locale: 'ar' | 'en'): string | null {
-  const normalized = question
-    .replace(/[\u064B-\u065F\u0640]/gu, '')
-    .replace(/[أإآ]/gu, 'ا')
-    .replace(/[؟?!.,،]/gu, ' ')
-    .replace(/\s+/gu, ' ')
-    .trim()
-    .toLocaleLowerCase();
-  if (/^(مرحبا|اهلا|اهلين|هلا|السلام عليكم|هاي|hello|hi)$/u.test(normalized))
-    return locale === 'ar' ? normalized==='السلام عليكم'?'وعليكم السلام، أهلًا فيك!':'أهلًا فيك! كيفك اليوم؟' : 'Hi! How are you today?';
-  if (/^(شكرا|شكرا الك|يسلمو|تسلم|thanks|thank you)$/u.test(normalized))
-    return locale === 'ar' ? 'العفو، بأي وقت!' : "You're welcome!";
-  if (
-    !/^(?:(?:هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم) )?(هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم|كيف حالك|كيفك|شو اخبارك|شو الأخبار|عامل ايه|عامل إيه|اخبارك|أخبارك|hello|hi|how are you)$/u.test(
-      normalized,
-    )
-  )
-    return null;
-  return locale === 'ar'
-    ? 'الحمد لله أنا بخير، شكرًا لسؤالك. وإنت كيفك؟'
-    : 'I am doing well, thank you. How are you?';
 }
 
 function friendlyConnectionError(error: unknown, locale: 'ar' | 'en'): string {
@@ -140,7 +114,7 @@ function TeacherContent() {
         setError(locale === 'ar' ? 'اسمح لرفيق باستخدام الكاميرا لالتقاط السؤال.' : 'Allow Rafeeq to use the camera to capture a question.');
         return;
       }
-      const result = await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.85,allowsEditing:false});
+      const result = await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.65,allowsEditing:false});
       const photo = result.assets?.[0];
       if (result.canceled || !photo) return;
       if ((photo.fileSize ?? 0) > 8 * 1024 * 1024) {
@@ -155,6 +129,7 @@ function TeacherContent() {
   }
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [blocked,setBlocked]=useState(false);
   const [error, setError] = useState('');
   const { session } = useAuth();
   const studentAvatar=useAvatar();
@@ -241,8 +216,9 @@ function TeacherContent() {
     }
     try {
       void Speech.stop();
-      if(!(await Mic.requestPermissionsAsync()).granted){
-        setError(locale==='ar'?'فعّل إذن الميكروفون لرفيق في إعدادات الهاتف.':'Allow microphone access in app settings.');
+      setBlocked(false);const permission=await Mic.requestPermissionsAsync();if(!permission.granted){
+        setBlocked(permission.canAskAgain===false);
+        setError(locale==='ar'?'اسمح باستخدام الميكروفون لتسجيل سؤالك.':'Allow microphone access to ask by voice.');
         return;
       }
       if(!Mic.isRecognitionAvailable()){
@@ -262,18 +238,15 @@ function TeacherContent() {
       );
     }
   } ,[listening,locale,input]);
-  const {voice}=useLocalSearchParams<{voice?:string}>();
-  const lastVoice=useRef('');
+  const focused=useRef(true);
   useFocusEffect(useCallback(()=>{
-    if(voice && historyKey && historyKey===loaded && lastVoice.current!==voice){
-      lastVoice.current=voice;
-      void microphone();
-    }
-    return ()=>{void Speech.stop();};
-  },[voice,historyKey,loaded,microphone]));
-  useSpeechRecognitionEvent('start', () => setListening(true));
+    focused.current=true;
+    return ()=>{focused.current=false;Mic.abort();void Speech.stop();setListening(false)};
+  },[]));
+  useSpeechRecognitionEvent('start', () => {if(focused.current)setListening(true)});
   useSpeechRecognitionEvent('end', () => setListening(false));
   useSpeechRecognitionEvent('error', (event) => {
+    if(!focused.current)return;
     setListening(false);
     if (event.error !== 'aborted')
       setError(
@@ -319,11 +292,10 @@ function TeacherContent() {
       setInput('');
       setError('');
       const speak=(value:string)=>{
-        if(spoken)Speech.speak(value,{language:locale==='ar'?'ar-JO':'en-US'});
+        if(spoken&&focused.current)Speech.speak(value,{language:locale==='ar'?'ar-JO':'en-US'});
       };
-      const localAnswer = !file && (asksAboutToday(question)
-        ? await loadStudyTasks().then(tasks=>dailySummary(tasks,locale==='ar')).catch(()=>locale==='ar'?'تعذر تحميل الجدول.':'Schedule unavailable.')
-        : instantReply(question, locale));
+      const previous=messages[messages.length-1];
+      const localAnswer = !file && await accountReply(question,locale==='ar',session?.user,previous?.role==='assistant'?previous.content:'');
       if (localAnswer) {
         speak(localAnswer);
         setMessages((current) => [
@@ -338,6 +310,7 @@ function TeacherContent() {
       Keyboard.dismiss();
       requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
 
+      const contextual=file?question:await resumeStudy(question,session?.user.id);
       const interactive=!file && isQuizRequest(question);
       const count = file ? 0 : requestedExamCount(question, groups > 1 ? groups * 3 : interactive?3:0);
       const quizQuestions:QuizQuestion[]=[];const pastQuestions=messages.flatMap(m=>m.quiz??[]).slice(-100);
@@ -358,7 +331,7 @@ function TeacherContent() {
           const timeout = setTimeout(() => controller.abort(), Math.min(remaining,interactive?QUIZ_BATCH_TIMEOUT_MS:REQUEST_TIMEOUT_MS));
           try {
             const wanted = Math.min(interactive?(group===0&&count>QUIZ_BATCH_SIZE?3:QUIZ_BATCH_SIZE):3, count - (interactive?quizQuestions.length:pairs.length));
-            const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450)+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة بحرف صحيح، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, correct answer letter and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):question;
+            const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450)+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة بحرف صحيح، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, correct answer letter and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):contextual;
             const skillFocus=['فهم المفاهيم','التطبيق على موقف جديد','المقارنة والاستنتاج'];
             const lessonInstruction=locale==='ar'?'اختبر الطالب حصراً في هذا الدرس: ':'Test only this lesson: ';
             const prompt=teacherPrompt(interactive?lessonInstruction+unit.trim()+'\n'+rawPrompt+'\n'+(locale==='ar'?skillFocus[group%3]:['Concepts','Application','Comparison and inference'][group%3]):rawPrompt,locale,longExam||count>0||/امتحان|اختبار|أسئلة|اسئلة|exam|quiz|questions/i.test(question));
@@ -379,7 +352,7 @@ function TeacherContent() {
                 ...(form ? {} : {'content-type': 'application/json'}),
                 Authorization: 'Bearer ' + (session?.access_token ?? ''),
               },
-              body: form ?? JSON.stringify({ message: prompt, subject, unit: unit.trim(), history: interactive?[]:history, locale, ...(interactive?{examCount:wanted,quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
+              body: form ?? JSON.stringify({ message: prompt, subject, unit: unit.trim(), history: !interactive&&contextual===question&&isFollowUp(question)&&!previous?.quiz?history:[], locale, ...(interactive?{examCount:wanted,quizFormat:'json',examNonce:examId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
@@ -421,6 +394,7 @@ function TeacherContent() {
             );
             if(interactive){const fresh=freshQuizQuestions([...pastQuestions,...quizQuestions],parseQuiz(answer),wanted);quizQuestions.push(...fresh);
               if(fresh.length){
+                if(quizQuestions.length===fresh.length)void rememberStudy(session?.user.id,question,[subject,unit].filter(Boolean).join(" · "));
                 const item:ChatMessage={id:examId,role:'assistant',quiz:[...quizQuestions],content:locale==='ar'?'امتحان تفاعلي':'Interactive exam'};
                 setMessages(current=>current.some(m=>m.id===examId)?current.map(m=>m.id===examId?{...m,...item}:m):[...current,item]);
               }
@@ -435,6 +409,7 @@ function TeacherContent() {
               setExamProgress(pairs.length+' / '+count);
               if (!fresh.length && group >= Math.ceil(count/3)+1) break;
             } else {
+              if(!file)void rememberStudy(session?.user.id,question,subject);
               speak(answer);
               setMessages((current) => [...current,{ id: makeId(), role: 'assistant', content: answer, sources }]);
             }
@@ -453,7 +428,10 @@ function TeacherContent() {
         if (file) {
           setInput(question);
           setMessages(current => current.filter(item => item.id !== studentMessage.id));
-          setError(locale === 'ar' ? 'تعذر حل المرفق. جرّب صورة واضحة أو ملف PDF نصيًا قصيرًا ثم أعد الإرسال.' : 'Could not read the attachment. Try a clear image or short text PDF and resend.');
+          const status=(requestError as {status?:number})?.status;
+          if(status===413||status===415)setError(locale==='ar'?'اختر صورة JPG أو PNG أو ملف PDF بحجم أقصاه ٨ ميغابايت.':'Choose a JPG, PNG or PDF up to 8 MB.');
+          else if(status===503||!status)setError(locale==='ar'?'تعذر الاتصال بخدمة تحليل المرفقات. المرفق موجود، أعد الإرسال.':'Attachment service unavailable. Tap send to retry.');
+          else setError(locale === 'ar' ? 'تعذر حل المرفق. جرّب صورة واضحة أو ملف PDF نصيًا قصيرًا ثم أعد الإرسال.' : 'Could not read the attachment. Try a clear image or short text PDF and resend.');
           return;
         }
         void trackUsage('teacher_error');
@@ -472,6 +450,7 @@ function TeacherContent() {
   );
 
   useSpeechRecognitionEvent('result', (event) => {
+    if(!focused.current)return;
     const phrase = event.results[0]?.transcript;
     if (phrase && event.isFinal && !attachment) {
       void send((prefix.current+' '+phrase).trim().slice(0,1100),1,false,true);
@@ -638,6 +617,7 @@ function TeacherContent() {
                   </Text>
                 </View>
               )}
+              {blocked&&<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings()}><Text style={{color:dark?'#95DEFF':'#0054AA',padding:12}}>{locale==='ar'?'فتح إعدادات رفيق':'Open Rafeeq settings'}</Text></Pressable>}
               {error ? (
                 <Text accessibilityRole="alert" style={[styles.error, { textAlign }]}>
                   {error}

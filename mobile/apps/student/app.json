@@ -3,13 +3,14 @@
     "name": "Rafeeq",
     "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.34",
+    "version": "1.2.35",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/crystal/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 38,
+      "versionCode": 39,
+      "permissions": ["android.permission.RECORD_AUDIO"],
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/crystal/adaptive.png",
@@ -20,7 +21,7 @@
       "expo-router",
       [
         "expo-image-picker",
-        { "cameraPermission": "السماح لرفيق باستخدام الكاميرا لتصوير الأسئلة.", "microphonePermission": false }
+        { "cameraPermission": "السماح لرفيق باستخدام الكاميرا لتصوير الأسئلة.", "microphonePermission": "السماح لرفيق بالاستماع لأسئلتك وتسجيل رسائلك الصوتية." }
       ],
       "expo-secure-store",
       "expo-sharing",

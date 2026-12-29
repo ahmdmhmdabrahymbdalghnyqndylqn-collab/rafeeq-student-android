@@ -9,7 +9,7 @@ import Planner from '../app/(tabs)/planner';
 import {AuthProvider} from '../lib/auth';
 import {LocaleProvider} from '../lib/locale';
 jest.setTimeout(60000);
-jest.mock('expo-router',()=>({router:{navigate:jest.fn()}}));
+jest.mock('expo-router',()=>({useFocusEffect:jest.fn(),router:{navigate:jest.fn()}}));
 jest.mock('../lib/library',()=>({fetchLibraryCatalog:async()=>[{subject:'رياضيات'}]}));
 jest.mock('../lib/study-plan',()=>({loadStudyTasks:async()=>[]}));
 it('opens the dedicated planner from the home schedule',async()=>{

@@ -24,3 +24,5 @@ jest.mock('expo-audio', () => ({
   useAudioPlayer: jest.fn(() => ({ play: jest.fn(), pause: jest.fn(), seekTo: jest.fn(async () => undefined) })),
   useAudioPlayerStatus: jest.fn(() => ({ playing: false, duration: 0, currentTime: 0, didJustFinish: false })),
 }));
+jest.mock('expo-speech',()=>({stop:jest.fn(async()=>undefined),speak:jest.fn()}));
+jest.mock('expo-speech-recognition',()=>({useSpeechRecognitionEvent:jest.fn(),ExpoSpeechRecognitionModule:{abort:jest.fn(),stop:jest.fn(),start:jest.fn(),isRecognitionAvailable:()=>true,requestPermissionsAsync:jest.fn(async()=>({granted:true}))}}));
