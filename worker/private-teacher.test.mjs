@@ -160,3 +160,28 @@ test('no library guesses for general conversation, voice and pictures',async()=>
  assert.equal((await (await post('/transcribe',{audio:'QUJDREVG'})).json()).transcript,'كم نقطة عندي');
  }finally{globalThis.fetch=original}
 });
+test('history topic exam without an indexed book survives a malformed primary answer',async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({id:'student'});
+ try{
+  const env=makeEnv(null,[]);env.VECTOR_INDEX.query=async()=>({matches:[]});
+  const item={prompt:'أي دليل أقوى على أثر الإصلاح؟',options:['أ','ب','ج','د'],answerIndex:2,explanation:'ترابط الأدلة'};
+  env.AI.run=async(model,p)=>p.text?{data:[Array(1024).fill(0)]}:model.includes('llama')?{response:JSON.stringify({questions:[item]})}:{response:'broken'};
+  const ask=allowTopicQuiz=>worker.fetch(request('/chat',{message:'اعمل امتحان طويل',subject:'التاريخ',unit:'الإصلاحات',allowTopicQuiz,examCount:1,quizFormat:'json'},{authorization:'Bearer test'}),env);
+  assert.equal((await ask(false)).status,422);
+  const response=await ask(true);
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.basis,'topic');assert.deepEqual(data.sources,[]);
+  assert.deepEqual(JSON.parse(data.answer).questions,[item]);
+ }finally{globalThis.fetch=original;}
+});
+test('ordinary question falls back when the primary model throws', async()=>{
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({id:'student'});
+ try{
+  const env=makeEnv(null,[]);
+  env.AI.run=async model=>{if(model.includes('llama'))return {response:'٤'};throw Error('unavailable')};
+  const res=await worker.fetch(request('/chat',{message:'كم يساوي اثنان زائد اثنين؟'},{authorization:'Bearer test'}),env);
+  assert.equal((await res.json()).answer,'٤');
+ }finally{globalThis.fetch=original;}
+});
