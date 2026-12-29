@@ -24,6 +24,7 @@ test('teacher exam budget and exclusion history are respected',async()=>{
   assert.ok(calls[0].max_completion_tokens>=1800);
   assert.match(calls[0].messages[0].content,/سؤال سابق/);
   assert.match(calls[0].messages[0].content,/unique-batch/);
+  assert.match(calls[0].messages[0].content,/ثلاث خطوات مترابطة/);
  }finally{globalThis.fetch=original;}
 });
 test('competition uses a room-specific prompt and rejects duplicates',async()=>{
@@ -82,4 +83,39 @@ test('never invent a book exam when retrieval is empty',async()=>{
  const response=await worker.fetch(request('/competition',{roomId,subject:'رياضيات',difficulty:'hard',questionCount:5},{'x-rafeeq-competition-key':'test-secret'}),env);
  assert.equal(response.status,422);
  assert.equal(calls.length,0);
+});
+
+test('spoken greetings wrapped by the app skip retrieval and inference, mixed questions do not',async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>new Response('{}');
+ try{
+  const calls=[],env=makeEnv('جواب',calls);
+  let searches=0;
+  env.VECTOR_INDEX.query=async()=>{ searches++;return {matches:[]}; };
+  const ask=message=>worker.fetch(request('/chat',{message:'أجب باللغة العربية.\n'+message},{authorization:'Bearer test'}),env);
+  for(const greeting of ['هاي كيفك؟','صباح الخير','شُكراً','مين انت؟']){
+   const data=await (await ask(greeting)).json();
+   assert.ok(data.answer);
+   assert.doesNotMatch(data.answer,/اختر المادة|دراستك/);
+   assert.deepEqual(data.sources,[]);
+  }
+  assert.equal(searches,0);
+  assert.equal(calls.length,0);
+  await ask('مرحبا، ما قانون نيوتن؟');
+  assert.equal(calls.length,1);
+  assert.equal(searches,1);
+ }finally{globalThis.fetch=original;}
+});
+
+test('all competition tiers use only textbook evidence with distinct reasoning requirements',async()=>{
+ for(const [difficulty,level] of Object.entries({easy:/خطوة استنتاج واحدة/,medium:/خطوتين مترابطتين/,hard:/بأربع خطوات مترابطة/})){
+  const calls=[];
+  const questions=Array.from({length:5},(_,i)=>({prompt:'سؤال '+i,options:['أ','ب','ج','د'],answerIndex:0}));
+  const res=await worker.fetch(request('/competition',{roomId,difficulty,questionCount:5},{'x-rafeeq-competition-key':'test-secret'}),makeEnv(JSON.stringify({questions}),calls));
+  assert.equal(res.status,200);
+  const prompt=calls[0].messages[0].content;
+  assert.match(prompt,level);
+  assert.match(prompt,/حصراً من المراجع/);
+  assert.match(prompt,/مشتقة الدالة الثابتة صفر/);
+ }
 });
