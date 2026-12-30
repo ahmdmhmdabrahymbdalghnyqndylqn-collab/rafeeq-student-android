@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v10 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v11 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -75,17 +75,16 @@ async function embeddings(env, values) {
 async function rateLimit(env, key) {
   const now = Date.now();
   const windowStart = now - (now % 3600000);
-  const row = await env.DB.prepare(`
-    INSERT INTO rate_limits (client_key, window_start, count) VALUES (?, ?, 1)
+  const result = await env.DB.prepare(`INSERT INTO rate_limits (client_key, window_start, count) VALUES (?, ?, 1)
     ON CONFLICT(client_key) DO UPDATE SET
       window_start = excluded.window_start,
       count = CASE WHEN rate_limits.window_start < excluded.window_start
                    THEN 1 ELSE rate_limits.count + 1 END
     WHERE rate_limits.window_start < excluded.window_start
        OR (rate_limits.window_start = excluded.window_start AND rate_limits.count < ?)
-    RETURNING count
-  `).bind(key, windowStart, MAX_REQUESTS_PER_HOUR).first();
-  if (!row) {
+  `.replace(/\s+/g,' ').trim()).bind(key, windowStart, MAX_REQUESTS_PER_HOUR).run();
+  if (!result.success || !Number.isInteger(result.meta?.changes))throw Error('Quota write failed');
+  if (result.meta.changes===0) {
     const error = new Error("RATE_LIMITED");
     error.code = "RATE_LIMITED";
     throw error;
@@ -293,7 +292,7 @@ async function verifiedIdentity(request, env) {
   const baseUrl = text(env.SUPABASE_URL, 300).replace(/\/$/u, "");
   if (!/^Bearer [^\s]+$/iu.test(authorization || "") || !apikey || !baseUrl.startsWith("https://")) return null;
   const options = { headers: { apikey, authorization }, redirect: "error" };
-  const response = await fetch(`${baseUrl}/auth/v1/user`, options);
+  const response = await bounded(fetch(`${baseUrl}/auth/v1/user`, options),6500).catch(()=>{throw Object.assign(Error('Identity'),{stage:'identity'})});
   if (!response.ok) return null;
   const user = await response.json().catch(() => null);
   if (typeof user?.id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(user.id)) return null;
@@ -380,7 +379,8 @@ async function tutorAnswer(env,params,structured,avoid,count,chunks,unit) {
 async function chat(request, env, attached = false) {
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
-  await rateLimit(env, "teacher:" + identity.userId);
+  try{await rateLimit(env, "teacher:" + identity.userId)}
+  catch(error){if(error?.code==='RATE_LIMITED')throw error; throw Object.assign(Error('Quota'),{stage:'counter'})}
   let body;
   let documentText = "";
   const endpoint=new URL(request.url).pathname;
@@ -541,7 +541,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v10" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v11" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
@@ -551,8 +551,9 @@ export default {
       return await chat(request, env);
     } catch (error) {
       if (error?.code === "RATE_LIMITED") return json({ error: "لقد وصلت إلى الحد المؤقت للرسائل. جرّب خلال ساعة." }, 429);
-      console.error("Teacher service unavailable");
-      return json({ error: "تعذر تجهيز إجابة المعلم الآن. حاول بعد قليل." }, 503);
+      const stage=['identity','counter'].includes(error?.stage)?error.stage:'response';
+      console.error("Teacher service unavailable",stage);
+      return json({ stage,error: "تعذر تجهيز إجابة المعلم الآن. حاول بعد قليل." }, 503);
     }
   },
 };

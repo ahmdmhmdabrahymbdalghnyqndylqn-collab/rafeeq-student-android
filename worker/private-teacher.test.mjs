@@ -8,7 +8,7 @@ const makeEnv=(response,requests)=>({
  SUPABASE_URL:'https://test.invalid',
  SUPABASE_PUBLISHABLE_KEY:'test-key',
  COMPETITION_KEY:'test-secret',
- DB:{prepare:()=>({bind:()=>({first:async()=>({count:1}),run:async()=>({}),all:async()=>({results:[{id:'a',subject:'الرياضيات',book_title:'الرياضيات',page:12,text:'مشتقة الدالة الثابتة صفر'}]})})})},
+ DB:{prepare:()=>({bind:()=>({first:async()=>({count:1}),run:async()=>({success:true,meta:{changes:1}}),all:async()=>({results:[{id:'a',subject:'الرياضيات',book_title:'الرياضيات',page:12,text:'مشتقة الدالة الثابتة صفر'}]})})})},
  VECTOR_INDEX:{query:async()=>({matches:[{id:'a'}]})},
  AI:{run:async(model,params)=>{if(params.text)return {data:[Array(1024).fill(0)]};requests.push(params);
  if(params.temperature===0){
@@ -302,7 +302,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v10'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v11'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -319,11 +319,11 @@ test('quota cap prevents concurrent requests from reaching inference',async t=>{
  t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
  const env=makeEnv(null,[]);
  let writes=0;
- env.DB.prepare=()=>({bind:(key,start,limit)=>({first:async()=>{
+ env.DB.prepare=()=>({bind:(key,start,limit)=>({run:async()=>{
    assert.equal(key,'teacher:'+roomId);
    assert.equal(limit,30);
    writes++;
-   return null;
+   return {success:true,meta:{changes:0}};
  }})});
  const responses=await Promise.all([1,2].map(()=>worker.fetch(request('/chat',{message:'hello'},{authorization:'Bearer test'}),env)));
  assert.deepEqual(responses.map(r=>r.status),[429,429]);
