@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v12 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v13 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -442,7 +442,7 @@ async function chat(request, env, attached = false) {
   const detailed=!exam&&/(تفصيل|بالتفصيل|شرح طويل|إجابة طويلة|detailed|in depth|step by step)/iu.test(message);
   let chunks=[];
   const bookRequest=exam||/(?:الكتاب|كتاب |كتابي|المنهج|المقرر|الصفحة|صفحة|الوحدة|الدرس|درس |حسب النص|من المكتبة|textbook|book|page [0-9]|curriculum|lesson|chapter)/iu.test(query)||Boolean(subject&&/(?:اشرح|لخص|حل المسألة|فسر|explain|summari[sz]e)/iu.test(query));
-  try { if(!attached&&bookRequest)chunks=await bounded(relevantChunks(env, exam ? [subject, unit || query].filter(Boolean).join(" ") : query, subject, exam ? unit : ""),exam?12000:4500); }
+  try { if(!attached&&bookRequest)chunks=await bounded(relevantChunks(env, exam ? [subject, unit || query].filter(Boolean).join(" ") : query, subject, unit),exam?12000:4500); }
   catch { console.warn('Teacher reference lookup unavailable'); }
   const topicOnly=structured&&!attached&&!chunks.length&&body.allowTopicQuiz===true&&unit.length>1;
   if(exam&&!attached&&!chunks.length&&!topicOnly)return json({error:'تعذّر العثور على نص من الكتاب. حدّد المادة والدرس أو أرفق الصفحة.'},422);
@@ -541,7 +541,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v12" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v13" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

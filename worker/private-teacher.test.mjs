@@ -302,7 +302,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v12'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v13'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -356,4 +356,15 @@ test('Workers only supports manual or follow redirects and must not forward cred
  assert.equal(auth.mock.callCount(),1);
  assert.equal(auth.mock.calls[0].arguments[1].redirect,'manual');
  assert.equal(calls.length,0);
+});
+
+test('a book explanation cites the requested unit only, even with other matches in the same subject', async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({id:roomId});
+ try{
+  const env=makeEnv('شرح',[]);
+  const explain=async unit=>(await worker.fetch(request('/chat',{message:'اشرح هذا الدرس من الكتاب',subject:'الرياضيات',unit},{authorization:'Bearer test'}),env)).json();
+  assert.deepEqual((await explain('المتتاليات الهندسية')).sources,[]);
+  assert.equal((await explain('مشتقة الدالة')).sources[0].page,12);
+ }finally{globalThis.fetch=original}
 });
