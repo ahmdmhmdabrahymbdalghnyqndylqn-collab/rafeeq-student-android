@@ -292,7 +292,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  delete env.DB;
  const headers={authorization:'Bearer test'};
  assert.equal((await worker.fetch(request('/chat',{message:'hello'},headers),env)).status,401);
- assert.equal(auth.mock.calls[0].arguments[1].redirect,'error');
+ assert.equal(auth.mock.calls[0].arguments[1].redirect,'manual');
  assert.equal((await worker.fetch(request('/competition',competitionBody,{
   ...headers,'x-rafeeq-competition-key':'invalid'
  }),env)).status,401);
@@ -302,7 +302,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v11'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v12'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -343,4 +343,17 @@ test('a text question can still be answered if two inference routes fail',async 
  assert.equal(response.status,200);
  assert.equal((await response.json()).answer,'٤');
  assert.equal(new Set(calls).size,3);
+});
+
+test('Workers only supports manual or follow redirects and must not forward credentials on redirect',async t=>{
+ const auth=t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    if(!['follow','manual'].includes(opts.redirect))throw Error('Unsupported redirect mode');
+    return new Response(null,{status:302,headers:{location:'https://other.invalid'}});
+ });
+ const calls=[];
+ const result=await worker.fetch(request('/chat',{message:'مرحبا'},{authorization:'Bearer test'}),makeEnv('test',calls));
+ assert.equal(result.status,401);
+ assert.equal(auth.mock.callCount(),1);
+ assert.equal(auth.mock.calls[0].arguments[1].redirect,'manual');
+ assert.equal(calls.length,0);
 });

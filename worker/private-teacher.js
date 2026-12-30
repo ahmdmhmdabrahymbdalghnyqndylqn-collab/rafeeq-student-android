@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v11 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v12 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -291,7 +291,7 @@ async function verifiedIdentity(request, env) {
   const apikey = text(env.SUPABASE_PUBLISHABLE_KEY, 400);
   const baseUrl = text(env.SUPABASE_URL, 300).replace(/\/$/u, "");
   if (!/^Bearer [^\s]+$/iu.test(authorization || "") || !apikey || !baseUrl.startsWith("https://")) return null;
-  const options = { headers: { apikey, authorization }, redirect: "error" };
+  const options = { headers: { apikey, authorization }, redirect: "manual" };
   const response = await bounded(fetch(`${baseUrl}/auth/v1/user`, options),6500).catch(()=>{throw Object.assign(Error('Identity'),{stage:'identity'})});
   if (!response.ok) return null;
   const user = await response.json().catch(() => null);
@@ -541,7 +541,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v11" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v12" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
