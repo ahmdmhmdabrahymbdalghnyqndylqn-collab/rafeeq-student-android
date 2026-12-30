@@ -67,121 +67,306 @@ Deno.serve(async (request) => {
     .maybeSingle();
   if (roomError || !room) return reply({ error: 'Competition room was not found.' }, 404);
   if (room.status !== 'active') return reply({ error: 'Competition is not active yet.' }, 409);
-  const { count: existingCount } = await admin
+  const { count: existingCount, error: countError } = await admin
     .from('competition_questions')
     .select('id', { count: 'exact', head: true })
     .eq('room_id', roomId);
+  if (countError) return reply({ error: 'Round check failed' }, 503);
   if ((existingCount ?? 0) > 0) return reply({ state: 'ready' });
-  if (room.question_generation_started_at) return reply({ state: 'preparing' }, 202);
+  const previousLease = room.question_generation_started_at;
+  if (previousLease && Date.parse(previousLease) > Date.now() - 125000)
+    return reply({ state: 'preparing' }, 202);
+  const lease = new Date().toISOString();
 
-  const { data: claimed } = await admin
+  const claim = admin
     .from('competition_rooms')
     .update({
-      question_generation_started_at: new Date().toISOString(),
+      question_generation_started_at: lease,
       question_generation_error: null,
     })
     .eq('id', roomId)
     .eq('status', 'active')
-    .is('question_generation_started_at', null)
+    .is('answer_deadline_at', null);
+  const { data: claimed, error: claimError } = await (
+    previousLease
+      ? claim.eq('question_generation_started_at', previousLease)
+      : claim.is('question_generation_started_at', null)
+  )
     .select('id, subject_id, match_scope, difficulty, max_questions, unit_label, lesson_label')
     .maybeSingle();
+  if (claimError) return reply({ error: 'Room unavailable' }, 503);
   if (!claimed) return reply({ state: 'preparing' }, 202);
 
-  try {
-    let subject = '';
-    let subjects: string[] = [];
-    if (claimed.subject_id) {
-      const { data, error } = await admin.from('subjects').select('name_ar')
-        .eq('id', claimed.subject_id).maybeSingle();
-      if (error || !data?.name_ar?.trim()) throw new Error('Subject unavailable');
-      subject = data.name_ar.trim();
-    } else {
-      const { data, error } = await admin.rpc('competition_shared_subject_names', {
-        requested_room_id: roomId,
-      });
-      if (error || !data?.length) throw new Error('Shared curriculum unavailable');
-      subjects = data.map((row: { name_ar: string }) => row.name_ar.trim()).filter(Boolean);
-      if (!subjects.length) throw new Error('Shared curriculum unavailable');
-    }
-    const {data:participants,error:participantError}=await admin.from('competition_players').select('user_id').eq('room_id',roomId);if(participantError)throw participantError;
-    const ids=(participants??[]).map(p=>p.user_id);let avoidQuestions:string[]=[];
-    if(ids.length){const {data:prior,error:priorError}=await admin.from('competition_players').select('room_id').in('user_id',ids).neq('room_id',roomId).order('joined_at',{ascending:false}).limit(100);if(priorError)throw priorError;const roomIds=[...new Set((prior??[]).map(p=>p.room_id))];if(roomIds.length){const {data:recent,error:recentError}=await admin.from('competition_rooms').select('id').in('id',roomIds).eq('difficulty',claimed.difficulty).order('finished_at',{ascending:false,nullsFirst:false}).limit(8);if(recentError)throw recentError;const recentIds=(recent??[]).map(r=>r.id);if(recentIds.length){const {data:past,error:pastError}=await admin.from('competition_questions').select('prompt').in('room_id',recentIds).limit(100);if(pastError)throw pastError;avoidQuestions=(past??[]).map(q=>q.prompt);}}}
-    const normalize=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0640]/gu,'').replace(/[أإآ]/gu,'ا').replace(/[^\p{L}\p{N}]/gu,'');
-    const priorKeys=new Set(avoidQuestions.map(normalize));
-    let questions:GeneratedQuestion[]=[];
-    for(let attempt=0;attempt<2;attempt++){
-      const generator=await fetch(generatorUrl,{
-        method:'POST',
-        headers:{'content-type':'application/json',authorization,...(generatorKey?{'x-rafeeq-competition-key':generatorKey}:{})},
-        signal:AbortSignal.timeout(45000),
-        body:JSON.stringify({roomId,subject,subjects,unit:claimed.unit_label,lesson:claimed.lesson_label,difficulty:claimed.difficulty,questionCount:claimed.max_questions,avoidQuestions:avoidQuestions.slice(0,40)}),
-      });
-      const generated=await generator.json().catch(()=>null);
-      const candidate:GeneratedQuestion[]=Array.isArray(generated?.questions)?generated.questions:[];
-      if (!generator.ok || candidate.length !== claimed.max_questions) {
-        if (attempt === 0 && generator.status === 502) continue;
-        throw new Error('Competition generator failed, HTTP ' + generator.status);
+  const generate = async () => {
+    try {
+      let subject = '';
+      let subjects: string[] = [];
+      if (claimed.subject_id) {
+        const { data, error } = await admin
+          .from('subjects')
+          .select('name_ar')
+          .eq('id', claimed.subject_id)
+          .maybeSingle();
+        if (error || !data?.name_ar?.trim()) throw new Error('Subject unavailable');
+        subject = data.name_ar.trim();
+      } else {
+        const { data, error } = await admin.rpc('competition_shared_subject_names', {
+          requested_room_id: roomId,
+        });
+        if (error || !data?.length) throw new Error('Shared curriculum unavailable');
+        subjects = data.map((row: { name_ar: string }) => row.name_ar.trim()).filter(Boolean);
+        if (!subjects.length) throw new Error('Shared curriculum unavailable');
       }
-      const keys=candidate.map(q=>normalize(typeof q?.prompt==='string'?q.prompt:''));
-      for(const [i,key] of keys.entries()){
-        if(!key||priorKeys.has(key))continue;
-        questions.push(candidate[i]);
+      const { data: participants, error: participantError } = await admin
+        .from('competition_players')
+        .select('user_id')
+        .eq('room_id', roomId);
+      if (participantError) throw participantError;
+      const ids = (participants ?? []).map((p) => p.user_id);
+      let avoidQuestions: string[] = [];
+      if (ids.length) {
+        const { data: prior, error: priorError } = await admin
+          .from('competition_players')
+          .select('room_id')
+          .in('user_id', ids)
+          .neq('room_id', roomId)
+          .order('joined_at', { ascending: false })
+          .limit(100);
+        if (priorError) throw priorError;
+        const roomIds = [...new Set((prior ?? []).map((p) => p.room_id))];
+        if (roomIds.length) {
+          const { data: recent, error: recentError } = await admin
+            .from('competition_rooms')
+            .select('id')
+            .in('id', roomIds)
+            .eq('difficulty', claimed.difficulty)
+            .order('finished_at', { ascending: false, nullsFirst: false })
+            .limit(8);
+          if (recentError) throw recentError;
+          const recentIds = (recent ?? []).map((r) => r.id);
+          if (recentIds.length) {
+            const { data: past, error: pastError } = await admin
+              .from('competition_questions')
+              .select('prompt')
+              .in('room_id', recentIds)
+              .limit(100);
+            if (pastError) throw pastError;
+            avoidQuestions = (past ?? []).map((q) => q.prompt);
+          }
+        }
+      }
+      const normalize = (v: string) =>
+        v
+          .normalize('NFKC')
+          .toLowerCase()
+          .replace(/[\u064b-\u065f\u0640]/gu, '')
+          .replace(/[أإآ]/gu, 'ا')
+          .replace(/[^\p{L}\p{N}]/gu, '');
+      const priorKeys = new Set(avoidQuestions.map(normalize));
+      const scopeId = await sha256(
+        JSON.stringify([
+          'verified-v1',
+          claimed.subject_id,
+          subject,
+          subjects.sort(),
+          claimed.unit_label,
+          claimed.lesson_label,
+          claimed.difficulty,
+        ]),
+      );
+      const { data: pool } = await admin.rpc('rafeeq_round_pool', { scope_id: scopeId });
+      const questions: GeneratedQuestion[] = [];
+      const fresh: GeneratedQuestion[] = [];
+      function shuffle<T>(values: T[]) {
+        const copy = values.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+      function add(q: GeneratedQuestion, generated: boolean) {
+        if (
+          typeof q?.prompt !== 'string' ||
+          !Array.isArray(q.options) ||
+          q.options.length !== 4 ||
+          q.options.some((o) => typeof o !== 'string' || !o.trim() || o.length > 800) ||
+          !Number.isInteger(q.answerIndex) ||
+          q.answerIndex < 0 ||
+          q.answerIndex > 3
+        )
+          return;
+        const key = normalize(q.prompt);
+        if (
+          !key ||
+          priorKeys.has(key) ||
+          new Set(q.options.map((o) => o.trim().toLowerCase())).size !== 4
+        )
+          return;
         priorKeys.add(key);
-        avoidQuestions.unshift(candidate[i].prompt);
-        if(questions.length===claimed.max_questions)break;
-      }
-      if(questions.length===claimed.max_questions)break;
-    }
-    if(questions.length!==claimed.max_questions)throw new Error('Repeated competition questions after bounded retry.');
-    const prepared = await Promise.all(
-      questions.map(async (question, index) => {
-        const id = crypto.randomUUID();
-        if (
-          !question ||
-          typeof question.prompt !== 'string' ||
-          !Array.isArray(question.options) ||
-          question.options.length !== 4 ||
-          !Number.isInteger(question.answerIndex) ||
-          question.answerIndex < 0 ||
-          question.answerIndex > 3
-        )
-          throw new Error('Question generator returned an invalid question.');
-        const prompt = question.prompt.trim();
-        const options = question.options.map((option) =>
-          typeof option === 'string' ? option.trim() : '',
-        );
-        if (
-          !prompt ||
-          prompt.length > 4000 ||
-          options.some((option) => !option || option.length > 800) ||
-          new Set(options.map((option) => option.toLocaleLowerCase('ar'))).size !== 4
-        )
-          throw new Error('Question generator returned an invalid question.');
-        return {
-          id,
-          ordinal: index + 1,
-          prompt,
+        if (generated) fresh.push(q);
+        if (questions.length >= claimed.max_questions) return;
+        const options = shuffle(q.options);
+        questions.push({
+          prompt: q.prompt,
           options,
-          answer_hash: await sha256(`${roomId}:${id}:${question.answerIndex}`),
-        };
-      }),
-    );
-    const { error: storeRoundError } = await admin.rpc('store_competition_round', {
-      requested_room_id: roomId,
-      requested_questions: prepared,
-    });
-    if (storeRoundError) throw storeRoundError;
-    return reply({ state: 'ready' });
-  } catch (error) {
-    console.error('Competition generation failed', error);
-    await admin
-      .from('competition_rooms')
-      .update({
-        question_generation_started_at: null,
-        question_generation_error: 'تعذر تحضير الأسئلة الآن. حاول مرة أخرى بعد قليل.',
-      })
-      .eq('id', roomId);
-    return reply({ error: 'Competition questions could not be prepared. Please try again.' }, 503);
-  }
+          answerIndex: options.indexOf(q.options[q.answerIndex]),
+        });
+        avoidQuestions.unshift(q.prompt);
+      }
+      for (const row of shuffle<{ item: GeneratedQuestion }>(pool ?? [])) add(row.item, false);
+      const end = Date.now() + 94000;
+      let attempts = 0;
+      while (attempts < 4 && questions.length < claimed.max_questions) {
+        // One producer per exact curriculum and difficulty. Waiting rooms
+        // independently filter the verified pool against both players' history.
+        const slot = await admin.rpc('rafeeq_generation_slot', { scope_id: scopeId, room: roomId });
+        if (slot.error) throw slot.error;
+        if (!slot.data) {
+          if (Date.now() >= end) break;
+          await new Promise((resolve) => setTimeout(resolve, 2500 + Math.random() * 2200));
+          const shared = await admin.rpc('rafeeq_round_pool', { scope_id: scopeId });
+          for (const row of shuffle<{ item: GeneratedQuestion }>(shared.data ?? []))
+            add(row.item, false);
+          continue;
+        }
+        try {
+          if (Date.now() >= end) break;
+          const latest = await admin.rpc('rafeeq_round_pool', { scope_id: scopeId });
+          for (const row of shuffle<{ item: GeneratedQuestion }>(latest.data ?? []))
+            add(row.item, false);
+          if (questions.length >= claimed.max_questions) break;
+          attempts++;
+          if (end - Date.now() < 5000) break;
+          const stillActive = await admin
+            .from('competition_rooms')
+            .select('id')
+            .eq('id', roomId)
+            .eq('status', 'active')
+            .eq('question_generation_started_at', lease)
+            .maybeSingle();
+          if (stillActive.error) throw stillActive.error;
+          if (!stillActive.data) return;
+          const generator = await fetch(generatorUrl, {
+            method: 'POST',
+            redirect: 'error',
+            headers: {
+              'content-type': 'application/json',
+              authorization,
+              ...(generatorKey ? { 'x-rafeeq-competition-key': generatorKey } : {}),
+            },
+            signal: AbortSignal.timeout(Math.max(1000, Math.min(46000, end - Date.now()))),
+            body: JSON.stringify({
+              roomId,
+              subject,
+              subjects,
+              unit: claimed.unit_label,
+              lesson: claimed.lesson_label,
+              difficulty: claimed.difficulty,
+              collectVerified: true,
+              questionCount: Math.max(
+                12,
+                Math.min(15, claimed.max_questions - questions.length + 2),
+              ),
+              avoidQuestions: avoidQuestions.slice(0, 40),
+            }),
+          }).catch(() => null);
+          if (!generator || generator.status >= 500) continue;
+          if (!generator.ok) throw Error('Generator HTTP ' + generator.status);
+          const generated = await generator.json().catch(() => null);
+          if (Array.isArray(generated?.questions))
+            for (const q of generated.questions) add(q, true);
+          if (fresh.length) {
+            const additions = await Promise.all(
+              fresh
+                .splice(0, 40)
+                .map(async (question) => ({
+                  key: await sha256(normalize(question.prompt)),
+                  question,
+                })),
+            );
+            const saved = await admin.rpc('rafeeq_round_pool', { scope_id: scopeId, additions });
+            if (saved.error) console.warn('Pool write failed', saved.error.code);
+          }
+        } finally {
+          await admin.rpc('rafeeq_generation_slot', {
+            scope_id: scopeId,
+            room: roomId,
+            done: true,
+          });
+        }
+      }
+      if (questions.length !== claimed.max_questions)
+        throw Error('Round incomplete: ' + questions.length + '/' + claimed.max_questions);
+      const prepared = await Promise.all(
+        questions.map(async (question, index) => {
+          const id = crypto.randomUUID();
+          if (
+            !question ||
+            typeof question.prompt !== 'string' ||
+            !Array.isArray(question.options) ||
+            question.options.length !== 4 ||
+            !Number.isInteger(question.answerIndex) ||
+            question.answerIndex < 0 ||
+            question.answerIndex > 3
+          )
+            throw new Error('Question generator returned an invalid question.');
+          const prompt = question.prompt.trim();
+          const options = question.options.map((option) =>
+            typeof option === 'string' ? option.trim() : '',
+          );
+          if (
+            !prompt ||
+            prompt.length > 4000 ||
+            options.some((option) => !option || option.length > 800) ||
+            new Set(options.map((option) => option.toLocaleLowerCase('ar'))).size !== 4
+          )
+            throw new Error('Question generator returned an invalid question.');
+          return {
+            id,
+            ordinal: index + 1,
+            prompt,
+            options,
+            answer_hash: await sha256(`${roomId}:${id}:${question.answerIndex}`),
+          };
+        }),
+      );
+      const owner = await admin
+        .from('competition_rooms')
+        .select('id')
+        .eq('id', roomId)
+        .eq('status', 'active')
+        .eq('question_generation_started_at', lease)
+        .maybeSingle();
+      if (owner.error) throw owner.error;
+      if (!owner.data) return;
+      const { error: storeRoundError } = await admin.rpc('store_competition_round', {
+        requested_room_id: roomId,
+        requested_questions: prepared,
+      });
+      if (storeRoundError) throw storeRoundError;
+      return reply({ state: 'ready' });
+    } catch (error) {
+      console.error(
+        'Competition generation failed',
+        error instanceof Error ? error.message.slice(0, 80) : 'Database error',
+      );
+      await admin
+        .from('competition_rooms')
+        .update({
+          question_generation_started_at: null,
+          question_generation_error: 'تعذر تحضير الأسئلة الآن. حاول مرة أخرى بعد قليل.',
+        })
+        .eq('id', roomId)
+        .eq('status', 'active')
+        .eq('question_generation_started_at', lease)
+        .is('answer_deadline_at', null);
+      return reply(
+        { error: 'Competition questions could not be prepared. Please try again.' },
+        503,
+      );
+    }
+  };
+  EdgeRuntime.waitUntil(generate());
+  return reply({ state: 'preparing' }, 202);
 });
-

@@ -302,7 +302,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v13'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v14'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -367,4 +367,14 @@ test('a book explanation cites the requested unit only, even with other matches 
   assert.deepEqual((await explain('المتتاليات الهندسية')).sources,[]);
   assert.equal((await explain('مشتقة الدالة')).sources[0].page,12);
  }finally{globalThis.fetch=original}
+});
+
+test('pool mode retains reviewed partial batches without relaxing full-round validation',async()=>{
+ const question=i=>({prompt:"مسألة "+i,options:["أ","ب","ج","د"],answerIndex:1});
+ const env=makeEnv(JSON.stringify({questions:[question(1),question(2)]}),[]);
+ const response=await worker.fetch(request('/competition',{roomId,subject:'الرياضيات',difficulty:'medium',questionCount:10,collectVerified:true},{'x-rafeeq-competition-key':'test-secret'}),env);
+ assert.equal(response.status,200);
+ const {questions}=await response.json();
+ assert.equal(questions.length,2);
+ assert.notEqual(questions[0].prompt,questions[1].prompt);
 });
