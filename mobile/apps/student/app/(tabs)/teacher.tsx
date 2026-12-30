@@ -1,3 +1,4 @@
+import {takeQuestion} from "../../lib/chat-transfer";
 import {PearlBot} from '../../components/PearlBot';
 import {StudyLab,labTitles,type Lab} from '../../components/StudyLab';
 import {rotateChoices} from '../../lib/study-lab';
@@ -679,9 +680,9 @@ function TeacherContent() {
     if(!Object.hasOwn(studyTools,target))return;
     choose(target as StudyTool);
     if(tool==='voice')void startVoice();
-    if(target==='chat'||target==='exercise')setInput(q);
+    const shared=takeQuestion(session?.user.id??'',nonce);if(shared){setInput(shared.q);setAttachment(shared.photo??null)}else if(target==='chat'||target==='exercise')setInput(q);
     else if(q)setUnit(q.slice(0,120));
-  },[params,choose,startVoice,setInput,setUnit,setLab,setQuery]));
+  },[params,choose,startVoice,setInput,setUnit,setLab,setQuery,setAttachment,session?.user.id]));
   if(lab)return <StudyLab tool={lab} user={session?.user.id??''} token={session?.access_token??''}
     records={records} query={query} back={back} create={()=>choose('short')}/>;
   const lessonAction=setup&&(page==='lesson'||page==='summary'||page==='review')?page:null;

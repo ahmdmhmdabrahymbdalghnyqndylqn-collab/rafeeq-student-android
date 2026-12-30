@@ -1,3 +1,4 @@
+import {startReceipts} from './receipt-task';
 import {watchInbox} from './inbox';
 import {badgeReceived,resetBadge} from './chat-badge';
 import { useEffect } from 'react';
@@ -73,6 +74,7 @@ export async function ensureChatPush(userId: string, request = true) {
     const { error } = await client.rpc('rafeeq_register_push', { device_token: token });
     if (error) return 'failed';
     registeredToken = token;
+    void startReceipts(token).catch(()=>undefined);
     return 'ready';
   } catch {
     return 'failed';

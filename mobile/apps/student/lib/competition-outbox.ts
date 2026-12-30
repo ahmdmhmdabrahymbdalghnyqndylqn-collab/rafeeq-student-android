@@ -103,9 +103,14 @@ async function deliver(m: Outgoing) {
   if (error) throw error;
 }
 const running = new Set<string>();
+const repeat = new Set<string>();
 type Notify = (id: string) => Promise<{ ok: boolean }>;
 export async function flushOutbox(user: string, notify: Notify) {
-  if (!supabase || running.has(user)) return;
+  if (!supabase) return;
+  if (running.has(user)) {
+    repeat.add(user);
+    return;
+  }
   running.add(user);
   try {
     for (const m of await queued(user)) {
@@ -132,5 +137,6 @@ export async function flushOutbox(user: string, notify: Notify) {
     // Keep durable entries for the next foreground or connection retry.
   } finally {
     running.delete(user);
+    if (repeat.delete(user)) void flushOutbox(user, notify);
   }
 }

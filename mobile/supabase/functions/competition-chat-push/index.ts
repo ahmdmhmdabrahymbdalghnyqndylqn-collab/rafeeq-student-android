@@ -96,6 +96,13 @@ Deno.serve(async req=>{
   // leave the queue locked for a minute.
   const access=await firebaseAccess();
   const {data:rows,error:claimError}=await server.rpc('rafeeq_claim_push',{requested_message:id,requesting_user:user.id});
+  if(!claimError){
+    const probe=async()=>{
+      const devices=await server.rpc("receipt_devices45",{mid:id,sender:user.id});
+      await Promise.allSettled((devices.data??[]).map(({device}:{device:string})=>fetch("https://fcm.googleapis.com/v1/projects/"+project+"/messages:send",{method:"POST",headers:{"content-type":"application/json",Authorization:"Bearer "+access},body:JSON.stringify({message:{token:device,data:{type:"delivery-probe",peer:user.id,messageId:id},android:{priority:"NORMAL",ttl:"86400s"}}}),signal:AbortSignal.timeout(8000)})));
+    };
+    EdgeRuntime.waitUntil(probe().catch(()=>undefined));
+  }
   if(claimError)return reply(503,{error:'Notification queue unavailable',reason:'QUEUE_UNAVAILABLE'});
   if(!rows?.length)return reply(200,{accepted:0,invalid:0,reason:'NO_REGISTERED_DEVICE'});
   let accepted=0,invalid=0,failed=0;const failureCodes=new Set<string>();
