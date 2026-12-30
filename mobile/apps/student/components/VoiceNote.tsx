@@ -1,3 +1,4 @@
+import { voiceMeta } from '../lib/chat-gesture';
 import {
   useAudioPlayer,
   useAudioPlayerStatus,
@@ -5,7 +6,14 @@ import {
   setIsAudioActiveAsync,
 } from 'expo-audio';
 import { useState, useRef, useEffect } from 'react';
-import { Image, View, Pressable, ActivityIndicator } from 'react-native';
+import {
+  NativeModules,
+  DeviceEventEmitter,
+  Image,
+  View,
+  Pressable,
+  ActivityIndicator,
+} from 'react-native';
 import { Text } from './Typography';
 import { useAppearance } from '../lib/appearance';
 
@@ -15,12 +23,18 @@ export function silence() {
   stopCurrent = undefined;
 }
 export function VoicePlayer({
+  noteId,
+  nextVoice,
+  fileName,
   url,
   ar,
   avatar,
   renew,
   hold,
 }: {
+  noteId?: string;
+  nextVoice?: string;
+  fileName?: string | null;
   url: string;
   ar: boolean;
   avatar: string;
@@ -31,6 +45,22 @@ export function VoicePlayer({
   const ink = dark ? '#FFF3DE' : '#432712';
   const player = useAudioPlayer(url, { updateInterval: 150 });
   const status = useAudioPlayerStatus(player);
+  useEffect(() => {
+    if (!status.playing || !NativeModules.RafeeqProximity) return;
+    let earpiece = false;
+    const sub = DeviceEventEmitter.addListener('rafeeq-near', (near: boolean) => {
+      if (earpiece === near) return;
+      earpiece = near;
+      void setAudioModeAsync({ shouldRouteThroughEarpiece: near }).catch(() => undefined);
+    });
+    NativeModules.RafeeqProximity.watch(true);
+    return () => {
+      sub.remove();
+      NativeModules.RafeeqProximity.watch(false);
+      if (earpiece)
+        void setAudioModeAsync({ shouldRouteThroughEarpiece: false }).catch(() => undefined);
+    };
+  }, [status.playing]);
   const [rate, setRate] = useState(1);
   const [waiting, wait] = useState(false);
   const [failed, fail] = useState(false);
@@ -41,12 +71,30 @@ export function VoicePlayer({
   const desired = useRef(false);
   const current = useRef<() => void>(() => {});
   const [seek, setSeek] = useState<number | null>(null);
-  const duration = status.duration || 0;
+  const meta = voiceMeta(fileName);
+  const duration = status.duration || meta?.seconds || 0;
   const progress = seek ?? (duration ? status.currentTime / duration : 0);
   const sec = Math.ceil(status.playing ? status.currentTime : duration);
   useEffect(() => {
-    if (status.didJustFinish) finished.current = true;
-  }, [status.didJustFinish]);
+    if (status.didJustFinish && !finished.current) {
+      finished.current = true;
+      if (desired.current && stopCurrent === current.current && nextVoice)
+        DeviceEventEmitter.emit('rafeeq-next-note', nextVoice);
+    }
+  }, [status.didJustFinish, nextVoice]);
+  useEffect(() => {
+    if (!noteId) return;
+    const sub = DeviceEventEmitter.addListener('rafeeq-next-note', (id: string) => {
+      if (noteId !== id) return;
+      silence();
+      stopCurrent = current.current;
+      desired.current = true;
+      attempts.current = 0;
+      fail(false);
+      wait(true);
+    });
+    return () => sub.remove();
+  }, [noteId]);
   useEffect(() => {
     stopped.current = false;
     const pause = () => {
@@ -205,20 +253,20 @@ export function VoicePlayer({
             setSeek(null);
           }}
         >
-          {[5, 12, 16, 10, 25, 8, 14, 27, 17, 22, 7, 18, 12, 27, 20, 11, 7, 17, 8, 4].map(
-            (height, i) => (
-              <View
-                key={i}
-                pointerEvents="none"
-                style={{
-                  flex: 1,
-                  height,
-                  borderRadius: 3,
-                  backgroundColor: i < 20 * progress ? (dark ? '#FFF1BB' : '#7E3B14') : '#BD976C',
-                }}
-              />
-            ),
-          )}
+          {(
+            meta?.bars ?? [5, 12, 16, 10, 25, 8, 14, 27, 17, 22, 7, 18, 12, 27, 20, 11, 7, 17, 8, 4]
+          ).map((height, i) => (
+            <View
+              key={i}
+              pointerEvents="none"
+              style={{
+                flex: 1,
+                height,
+                borderRadius: 3,
+                backgroundColor: i < 20 * progress ? (dark ? '#FFF1BB' : '#7E3B14') : '#BD976C',
+              }}
+            />
+          ))}
         </View>
         <Text style={{ color: ink, fontSize: 11 }}>
           {duration ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') : '–:––'}

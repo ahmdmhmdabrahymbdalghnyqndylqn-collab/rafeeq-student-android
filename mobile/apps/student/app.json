@@ -3,13 +3,13 @@
     "name": "Rafeeq",
     "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.45",
+    "version": "1.2.46",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/champagne/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 49,
+      "versionCode": 50,
       "permissions": ["android.permission.RECORD_AUDIO","android.permission.VIBRATE"],
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
@@ -41,6 +41,7 @@
           "enableBackgroundRecording": false
         }
       ],
+      "./plugins/with-proximity.js",
       "./plugins/with-readable-fonts.js"
     ],
     "experiments": {

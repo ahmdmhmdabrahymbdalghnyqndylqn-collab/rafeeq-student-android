@@ -7,7 +7,8 @@ import { links, address } from '../lib/chat-links';
 import { fetchMedia, transcribeNote, shareQuestion } from '../lib/chat-transfer';
 import { Alert, PanResponder, Platform } from 'react-native';
 import { SwipeReply } from './SwipeReply';
-import { dragVoice, quotePrefix, quoteParts } from '../lib/chat-gesture';
+import { tap } from '../lib/feedback';
+import { voiceName, dragVoice, quotePrefix, quoteParts } from '../lib/chat-gesture';
 import { badgeRead } from '../lib/chat-badge';
 import { Text, TextInput } from './Typography';
 import { useAppearance, nightStyles } from '../lib/appearance';
@@ -330,7 +331,8 @@ function Conversation({
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [draftAttachment, setAttachment] = useState<Attachment | null>(null);
+  const attachment = draftAttachment;
   const sending = useRef(false);
   const pending = useRef<{ id: string; room: string; input: string; uri?: string } | null>(null);
   const draftKey = 'rafeeq.competition.draft.' + userId + '.' + contact.peer_id;
@@ -369,6 +371,26 @@ function Conversation({
     void save.catch(() => undefined);
   }, [ready, input, attachment, prefix, replyId, draftKey]);
   const nearEnd = useRef(true);
+  const offset = useRef(0);
+  const restore = useRef<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const key = draftKey + '.scroll';
+    void AsyncStorage.getItem(key)
+      .then((value) => {
+        if (alive && Number(value) > 0 && first.current) {
+          restore.current = Number(value);
+          nearEnd.current = false;
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      void AsyncStorage.setItem(key, String(nearEnd.current ? 0 : offset.current)).catch(
+        () => undefined,
+      );
+    };
+  }, [draftKey]);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
 
   const scroll = useRef<ScrollViewInstance>(null);
@@ -416,8 +438,32 @@ function Conversation({
       void signal(null, false);
     }
   };
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recording = useAudioRecorderState(recorder);
+  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
+  const recording = useAudioRecorderState(recorder, 100);
+  const samples = useRef<number[]>([]);
+  const elapsed = useRef(0);
+  const [wave, draw] = useState<number[]>([]);
+  const [paused, pause] = useState(false);
+  useEffect(() => {
+    if (!recording.isRecording || paused || recording.durationMillis <= elapsed.current) return;
+    elapsed.current = recording.durationMillis;
+    const db = recording.metering;
+    const level =
+      typeof db === 'number' && Number.isFinite(db) ? Math.min(1, Math.max(0, (db + 58) / 58)) : 0;
+    samples.current.push(level);
+    draw(samples.current.slice(-30));
+  }, [recording.durationMillis, recording.isRecording, recording.metering, paused]);
+  function togglePause() {
+    try {
+      if (paused) recorder.record();
+      else recorder.pause();
+      pause(!paused);
+      tap();
+    } catch {
+      voiceError();
+    }
+  }
+
   const [voiceMode, modeState] = useState<'idle' | 'hold' | 'lock' | 'stopping'>('idle');
   const mode = useRef(voiceMode);
   const at = useRef(0);
@@ -436,20 +482,28 @@ function Conversation({
           : 'Recording failed. Check microphone permission.',
       );
   };
-  async function finishVoice(keep: boolean) {
+  async function finishVoice(keep: boolean, direct = false) {
     if (mode.current === 'idle' || mode.current === 'stopping') return;
     setMode('stopping');
     try {
       if (await startup.current) {
+        const ms = Math.max(recorder.getStatus().durationMillis || 0, elapsed.current);
         await recorder.stop();
         const uri = recorder.uri;
         if (uri && keep && live.current && Platform.OS === 'android' && new File(uri).size < 1024) {
           voiceError();
           return;
         }
-        if (uri && keep && live.current)
-          setAttachment({ uri, name: 'voice.m4a', mime: 'audio/mp4', kind: 'audio' });
-        else if (uri) {
+        if (uri && keep && live.current) {
+          const note: Attachment = {
+            uri,
+            name: voiceName(ms, samples.current),
+            mime: 'audio/mp4',
+            kind: 'audio',
+          };
+          setAttachment(note);
+          if (direct) await send(note);
+        } else if (uri) {
           const file = new File(uri);
           if (file.exists) file.delete();
         } else if (keep) voiceError();
@@ -467,6 +521,10 @@ function Conversation({
     setPanel('none');
     Keyboard.dismiss();
     setError('');
+    samples.current = [];
+    elapsed.current = 0;
+    pause(false);
+    draw([]);
     at.current = Date.now();
     setMode('hold');
     startup.current = (async () => {
@@ -503,7 +561,7 @@ function Conversation({
   useEffect(() => {
     live.current = true;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background' && recorder.isRecording)
+      if (state === 'background' && mode.current !== 'idle')
         void voiceActions.current.finishVoice(false);
     });
     return () => {
@@ -520,13 +578,12 @@ function Conversation({
   }, [recording.isRecording, recording.durationMillis]);
   const startPoint = useRef({ x: 0, y: 0 });
   // PanResponder registers callbacks here. Refs are only read on touch events.
-  // eslint-disable-next-line react-hooks/refs
   const [mic] = useState(() =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => voiceActions.current.enabled,
       onPanResponderGrant: (e) => {
         startPoint.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-        if (mode.current === 'lock') void voiceActions.current.finishVoice(true);
+        if (mode.current === 'lock') return;
         else voiceActions.current.startVoice();
       },
       onPanResponderMove: (e, g) => {
@@ -535,13 +592,18 @@ function Conversation({
           e.nativeEvent.pageX - startPoint.current.x || g.dx,
           e.nativeEvent.pageY - startPoint.current.y || g.dy,
         );
-        if (choice === 'lock') setMode('lock');
+        if (choice === 'lock') {
+          tap();
+          setMode('lock');
+        }
         if (choice === 'discard') void voiceActions.current.finishVoice(false);
       },
       onPanResponderRelease: () => {
         if (mode.current !== 'hold') return;
-        if (Date.now() - at.current < 320 || !recorder.isRecording) setMode('lock');
-        else void voiceActions.current.finishVoice(true);
+        void voiceActions.current.finishVoice(
+          Date.now() - at.current >= 350 && recorder.isRecording,
+          true,
+        );
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderTerminate: () => {
@@ -554,6 +616,8 @@ function Conversation({
     edited?: boolean;
     removed?: boolean;
     parent?: string;
+    own?: string;
+    other?: string;
     reactions?: string;
     received?: string;
     seen?: string;
@@ -742,8 +806,32 @@ function Conversation({
     field.current?.focus();
     bottom();
   }
+  const [expanded, expand] = useState(false);
+  const [multi, pick] = useState<string[]>([]);
+  const [anchor, place] = useState(70);
+  const root = useRef<React.ElementRef<typeof View>>(null);
+  const targets = useRef(new Map<string, React.ElementRef<typeof View>>());
   function openActions(m: Msg) {
+    if (selected) {
+      if (m.id === selected.id) {
+        const next = rows.find((x) => multi.includes(x.id));
+        select(next ?? null);
+        pick(multi.filter((id) => id !== next?.id));
+      } else pick(multi.includes(m.id) ? multi.filter((id) => id !== m.id) : [...multi, m.id]);
+      return;
+    }
     if (activeVoice || busy) return;
+    tap();
+    expand(false);
+    pick([]);
+    place(70);
+    root.current?.measureInWindow((_x, y, _w, h) =>
+      targets.current.get(m.id)?.measureInWindow((_a, top, _b, height) => {
+        const rel = top - y;
+        place(Math.max(62, Math.min(h - 58, rel >= 120 ? rel - 55 : rel + height + 3)));
+      }),
+    );
+
     Keyboard.dismiss();
     showMenu(false);
     select(m);
@@ -833,6 +921,8 @@ function Conversation({
       }
       marker.current = fresh[0]?.id || '';
 
+      const instant = fresh.slice();
+      setRows((old) => sort(mergeMessages(old, instant)));
       const ids = fresh.slice(0, 100).map((m) => m.id);
       if (ids.length) {
         const result = await supabase!.rpc('rafeeq_receipts', { peer: contact.peer_id, ids });
@@ -858,7 +948,13 @@ function Conversation({
       if (first.current) {
         setMore(fresh.length === 100);
         first.current = false;
-        requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
+        const pos = restore.current;
+        restore.current = null;
+        requestAnimationFrame(() =>
+          pos
+            ? scroll.current?.scrollTo({ y: pos, animated: false })
+            : scroll.current?.scrollToEnd({ animated: false }),
+        );
       }
     } catch {
       setError(ar ? 'تعذر تحديث الرسائل' : 'Could not refresh messages');
@@ -885,7 +981,18 @@ function Conversation({
           table: 'competition_messages',
           filter: 'room_id=eq.' + contact.room_id,
         },
-        () => void refresh(),
+        (event) => {
+          const item = event.new as Msg;
+          if (
+            item.room_id === contact.room_id &&
+            item.id &&
+            typeof item.content === 'string' &&
+            (item.sender_id === userId || item.sender_id === contact.peer_id)
+          ) {
+            setRows((old) => sort(mergeMessages(old, [item])));
+          }
+          void refresh();
+        },
       )
       .subscribe((status) => {
         ready = status === 'SUBSCRIBED';
@@ -912,7 +1019,7 @@ function Conversation({
       resume.remove();
       void client.removeChannel(channel);
     };
-  }, [refresh, contact.room_id, userId]);
+  }, [refresh, contact.peer_id, contact.room_id, userId]);
   useEffect(() => {
     let live = true;
     const update = () =>
@@ -991,13 +1098,14 @@ function Conversation({
       setError(ar ? 'تعذر اختيار المرفق' : 'Could not select attachment');
     }
   }
-  async function send() {
+  async function send(direct?: Attachment) {
+    const attachment = direct ?? draftAttachment;
     if (
       !supabase ||
       !ready ||
       sending.current ||
       busy ||
-      recording.isRecording ||
+      (!direct && recording.isRecording) ||
       (!input.trim() && !attachment)
     )
       return;
@@ -1043,6 +1151,7 @@ function Conversation({
         attempted: !!retry,
       };
       await enqueue(m);
+      void flushOutbox(userId, notifyCompetitionMessage);
       pending.current = null;
       await AsyncStorage.removeItem(draftKey).catch(() => undefined);
       changeInput('');
@@ -1052,7 +1161,6 @@ function Conversation({
       bottom();
       setAttachment(null);
       nearEnd.current = true;
-      void flushOutbox(userId, notifyCompetitionMessage);
     } catch {
       setError(
         ar
@@ -1083,6 +1191,7 @@ function Conversation({
     </GlassPanel>
   );
   const m = selected;
+  const group = rows.filter((x) => x.id === m?.id || multi.includes(x.id));
   const chosen = m ? marks[m.id] : undefined;
   const parent = (mid: string, quote: string) =>
     rows.find((r) => r.id === marks[mid]?.parent) ??
@@ -1203,174 +1312,184 @@ function Conversation({
             }
           </>,
         )}
-      {m &&
-        card(
-          <>
-            {<Action ink={ink} dark={dark} name={'×'} action={() => select(null)} />}
-            {forward ? (
-              contacts.filter((c) => c.peer_id !== contact.peer_id).length ? (
-                contacts
-                  .filter((c) => c.peer_id !== contact.peer_id)
-                  .map((c) => (
+      {m && (expanded || forward) && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 61,
+            left: 2,
+            right: 2,
+            zIndex: 21,
+            backgroundColor: dark ? '#261E19' : '#FFF6EC',
+            borderRadius: 21,
+          }}
+        >
+          {card(
+            <>
+              {<Action ink={ink} dark={dark} name={'×'} action={() => select(null)} />}
+              {forward ? (
+                contacts.filter((c) => c.peer_id !== contact.peer_id).length ? (
+                  contacts
+                    .filter((c) => c.peer_id !== contact.peer_id)
+                    .map((c) => (
+                      <Action
+                        key={c.peer_id}
+                        ink={ink}
+                        dark={dark}
+                        name={c.display_name}
+                        action={() => {
+                          select(null);
+                          void work(async () => {
+                            for (const msg of group) await resend(msg, c);
+                          });
+                        }}
+                      />
+                    ))
+                ) : (
+                  <Text style={s.label}>{ar ? 'لا توجد محادثة أخرى' : 'No other chats'}</Text>
+                )
+              ) : (
+                <>
+                  {
                     <Action
-                      key={c.peer_id}
                       ink={ink}
                       dark={dark}
-                      name={c.display_name}
+                      name={ar ? '↩︎ رد' : 'Reply'}
                       action={() => {
                         select(null);
-                        void work(() => resend(m, c));
+                        reply(m);
                       }}
                     />
-                  ))
-              ) : (
-                <Text style={s.label}>{ar ? 'لا توجد محادثة أخرى' : 'No other chats'}</Text>
-              )
-            ) : (
-              <>
-                {
-                  <Action
-                    ink={ink}
-                    dark={dark}
-                    name={ar ? '↩︎ رد' : 'Reply'}
-                    action={() => {
-                      select(null);
-                      reply(m);
-                    }}
-                  />
-                }
-                {
-                  <Action
-                    ink={ink}
-                    dark={dark}
-                    name={ar ? 'نسخ' : 'Copy'}
-                    action={() => {
-                      select(null);
-                      void Clipboard.setStringAsync(quoteParts(m.content).body).catch(actionError);
-                    }}
-                  />
-                }
-                {
-                  <Action
-                    ink={ink}
-                    dark={dark}
-                    name={ar ? 'التفاصيل' : 'Details'}
-                    action={() => detail(m)}
-                  />
-                }
-                {
-                  <Action
-                    ink={ink}
-                    dark={dark}
-                    name={favorites.includes(m.id) ? '★ −' : '☆ +'}
-                    action={() => {
-                      saveStars(
-                        favorites.includes(m.id)
-                          ? favorites.filter((id) => id !== m.id)
-                          : [...favorites, m.id],
-                        pinned,
-                      );
-                      select(null);
-                    }}
-                  />
-                }
-                {
-                  <Action
-                    ink={ink}
-                    dark={dark}
-                    name={pinned === m.id ? (ar ? 'إلغاء التثبيت' : 'Unpin') : ar ? 'تثبيت' : 'Pin'}
-                    action={() => {
-                      saveStars(favorites, pinned === m.id ? '' : m.id);
-                      select(null);
-                    }}
-                  />
-                }
-                {!chosen?.removed && (
-                  <>
-                    {m.sender_id === userId && m.kind === 'text' && !input && !attachment && (
-                      <Action
-                        ink={ink}
-                        dark={dark}
-                        name={ar ? 'تعديل' : 'Edit'}
-                        action={() => {
-                          select(null);
-                          setPrefix('');
-                          replyTo('');
-                          edit(m);
-                          setInput(quoteParts(m.content).body);
-                          field.current?.focus();
-                        }}
-                      />
-                    )}
-                    {m.sender_id === userId && (
-                      <Action
-                        ink={ink}
-                        dark={dark}
-                        name={ar ? 'حذف للجميع' : 'Delete for everyone'}
-                        action={() =>
-                          Alert.alert(
-                            ar ? 'حذف الرسالة للجميع؟' : 'Delete for everyone?',
-                            undefined,
-                            [
-                              { text: ar ? 'رجوع' : 'Cancel' },
-                              {
-                                text: ar ? 'حذف' : 'Delete',
-                                style: 'destructive',
-                                onPress: () => modify(m, 'remove'),
-                              },
-                            ],
-                          )
-                        }
-                      />
-                    )}
-                    {
-                      <Action
-                        ink={ink}
-                        dark={dark}
-                        name={ar ? 'إعادة توجيه' : 'Forward'}
-                        action={() => forwardTo(true)}
-                      />
-                    }
-                    {(m.kind === 'image' || m.kind === 'text') && (
-                      <Action
-                        ink={ink}
-                        dark={dark}
-                        name={ar ? 'اسأل معلمك' : 'Ask your tutor'}
-                        action={() => {
-                          select(null);
-                          void work(() => ask(m));
-                        }}
-                      />
-                    )}
-                    {m.kind === 'audio' && (
-                      <Action
-                        ink={ink}
-                        dark={dark}
-                        name={ar ? 'تحويل لنص' : 'Transcribe'}
-                        action={() => {
-                          select(null);
-                          void work(async () =>
-                            setInfo(await transcribeNote(m.attachment_path!, ar)),
-                          );
-                        }}
-                      />
-                    )}
-                    {['❤️', '👍', '😂', '😮', '😢', '🙏'].map((icon) => (
-                      <Action
-                        key={icon}
-                        ink={ink}
-                        dark={dark}
-                        name={icon}
-                        action={() => modify(m, 'react', icon)}
-                      />
-                    ))}
-                  </>
-                )}
-              </>
-            )}
-          </>,
-        )}
-      {!!pinned && !menu && !m && (
+                  }
+                  {
+                    <Action
+                      ink={ink}
+                      dark={dark}
+                      name={ar ? 'نسخ' : 'Copy'}
+                      action={() => {
+                        select(null);
+                        void Clipboard.setStringAsync(quoteParts(m.content).body).catch(
+                          actionError,
+                        );
+                      }}
+                    />
+                  }
+                  {
+                    <Action
+                      ink={ink}
+                      dark={dark}
+                      name={ar ? 'التفاصيل' : 'Details'}
+                      action={() => detail(m)}
+                    />
+                  }
+                  {
+                    <Action
+                      ink={ink}
+                      dark={dark}
+                      name={favorites.includes(m.id) ? '★ −' : '☆ +'}
+                      action={() => {
+                        saveStars(
+                          favorites.includes(m.id)
+                            ? favorites.filter((id) => id !== m.id)
+                            : [...favorites, m.id],
+                          pinned,
+                        );
+                        select(null);
+                      }}
+                    />
+                  }
+                  {
+                    <Action
+                      ink={ink}
+                      dark={dark}
+                      name={
+                        pinned === m.id ? (ar ? 'إلغاء التثبيت' : 'Unpin') : ar ? 'تثبيت' : 'Pin'
+                      }
+                      action={() => {
+                        saveStars(favorites, pinned === m.id ? '' : m.id);
+                        select(null);
+                      }}
+                    />
+                  }
+                  {!chosen?.removed && (
+                    <>
+                      {m.sender_id === userId && m.kind === 'text' && !input && !attachment && (
+                        <Action
+                          ink={ink}
+                          dark={dark}
+                          name={ar ? 'تعديل' : 'Edit'}
+                          action={() => {
+                            select(null);
+                            setPrefix('');
+                            replyTo('');
+                            edit(m);
+                            setInput(quoteParts(m.content).body);
+                            field.current?.focus();
+                          }}
+                        />
+                      )}
+                      {m.sender_id === userId && (
+                        <Action
+                          ink={ink}
+                          dark={dark}
+                          name={ar ? 'حذف للجميع' : 'Delete for everyone'}
+                          action={() =>
+                            Alert.alert(
+                              ar ? 'حذف الرسالة للجميع؟' : 'Delete for everyone?',
+                              undefined,
+                              [
+                                { text: ar ? 'رجوع' : 'Cancel' },
+                                {
+                                  text: ar ? 'حذف' : 'Delete',
+                                  style: 'destructive',
+                                  onPress: () => modify(m, 'remove'),
+                                },
+                              ],
+                            )
+                          }
+                        />
+                      )}
+                      {
+                        <Action
+                          ink={ink}
+                          dark={dark}
+                          name={ar ? 'إعادة توجيه' : 'Forward'}
+                          action={() => forwardTo(true)}
+                        />
+                      }
+                      {(m.kind === 'image' || m.kind === 'text') && (
+                        <Action
+                          ink={ink}
+                          dark={dark}
+                          name={ar ? 'اسأل معلمك' : 'Ask your tutor'}
+                          action={() => {
+                            select(null);
+                            void work(() => ask(m));
+                          }}
+                        />
+                      )}
+                      {m.kind === 'audio' && (
+                        <Action
+                          ink={ink}
+                          dark={dark}
+                          name={ar ? 'تحويل لنص' : 'Transcribe'}
+                          action={() => {
+                            select(null);
+                            void work(async () =>
+                              setInfo(await transcribeNote(m.attachment_path!, ar)),
+                            );
+                          }}
+                        />
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </>,
+          )}
+        </View>
+      )}
+      {!!pinned && !menu && (
         <Pressable onPress={() => jump(pinned)} onLongPress={() => saveStars(favorites, '')}>
           <Text numberOfLines={1} style={s.label}>
             {ar ? 'مثبّت · ' : 'Pinned · '}
@@ -1392,7 +1511,161 @@ function Conversation({
   );
   return (
     <KeyboardFrame onKeyboard={keyboard}>
-      <View style={{ flex: 1, minHeight: 0, gap: 8 }}>
+      <View ref={root} collapsable={false} style={{ flex: 1, minHeight: 0, gap: 8 }}>
+        {m && (
+          <>
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                zIndex: 22,
+                left: 0,
+                right: 0,
+                height: 60,
+                backgroundColor: dark ? '#30241D' : '#FFF7ED',
+                borderRadius: 26,
+                flexDirection: ar ? 'row-reverse' : 'row',
+                alignItems: 'center',
+                justifyContent: 'space-evenly',
+              }}
+            >
+              {[
+                { symbol: '×', label: ar ? 'إغلاق' : 'Close', press: () => select(null) },
+                ...(multi.length
+                  ? [
+                      {
+                        symbol: String(group.length),
+                        label: ar ? 'المحدد' : 'Selected',
+                        press: () => {},
+                      },
+                    ]
+                  : [
+                      {
+                        symbol: '↩︎',
+                        label: ar ? 'رد' : 'Reply',
+                        press: () => {
+                          select(null);
+                          reply(m);
+                        },
+                      },
+                    ]),
+                {
+                  symbol: '⧉',
+                  label: ar ? 'نسخ' : 'Copy',
+                  press: () => {
+                    select(null);
+                    void Clipboard.setStringAsync(
+                      group.map((x) => quoteParts(x.content).body).join('\n'),
+                    ).catch(actionError);
+                  },
+                },
+                { symbol: '➦', label: ar ? 'تحويل' : 'Forward', press: () => forwardTo(true) },
+                {
+                  symbol: favorites.includes(m.id) ? '★' : '☆',
+                  label: ar ? 'المفضلة' : 'Favorite',
+                  press: () => {
+                    const ids = group.map((x) => x.id);
+                    saveStars(
+                      ids.every((id) => favorites.includes(id))
+                        ? favorites.filter((id) => !ids.includes(id))
+                        : [...new Set([...favorites, ...ids])],
+                      pinned,
+                    );
+                    select(null);
+                  },
+                },
+                ...(group.every((x) => x.sender_id === userId)
+                  ? [
+                      {
+                        symbol: '⌫',
+                        label: ar ? 'حذف' : 'Delete',
+                        press: () =>
+                          Alert.alert(ar ? 'حذف للجميع؟' : 'Delete for everyone?', undefined, [
+                            { text: ar ? 'رجوع' : 'Cancel' },
+                            {
+                              text: ar ? 'حذف' : 'Delete',
+                              style: 'destructive',
+                              onPress: () => {
+                                select(null);
+                                void work(async () => {
+                                  try {
+                                    for (const x of group) await act('remove', x.id);
+                                  } finally {
+                                    await refresh();
+                                  }
+                                });
+                              },
+                            },
+                          ]),
+                      },
+                    ]
+                  : []),
+                ...(!multi.length
+                  ? [
+                      {
+                        symbol: '⋯',
+                        label: ar ? 'المزيد' : 'More',
+                        press: () => {
+                          forwardTo(false);
+                          expand(!expanded);
+                        },
+                      },
+                    ]
+                  : []),
+              ].map((item) => (
+                <Pressable
+                  key={item.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  onPress={item.press}
+                  style={{
+                    minWidth: 39,
+                    height: 48,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: ink, fontSize: 23 }}>{item.symbol}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {!expanded && !forward && !multi.length && !chosen?.removed && (
+              <View
+                style={{
+                  position: 'absolute',
+                  zIndex: 20,
+                  top: anchor,
+                  ...(m.sender_id === userId ? { left: 3 } : { right: 3 }),
+                  borderRadius: 26,
+                  padding: 3,
+                  flexDirection: 'row',
+                  maxWidth: '98%',
+                  backgroundColor: dark ? '#382B25' : '#FFF9F0',
+                  boxShadow: '0px 4px 14px #48250138',
+                }}
+              >
+                {['❤️', '👍', '😂', '😮', '😢', '🙏'].map((icon) => (
+                  <Pressable
+                    key={icon}
+                    accessibilityLabel={icon}
+                    onPress={() => modify(m, 'react', icon)}
+                    style={{
+                      width: 44,
+                      height: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 22,
+                      backgroundColor: chosen?.own === icon ? '#C98C493D' : 'transparent',
+                    }}
+                  >
+                    <Text style={{ fontSize: 24 }}>{icon}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </>
+        )}
+
         <View
           style={{
             flexDirection: 'row',
@@ -1516,11 +1789,16 @@ function Conversation({
         )}
         <ScrollView
           ref={scroll}
+          onScrollBeginDrag={() => {
+            restore.current = null;
+            select(null);
+          }}
           onLayout={() => {
             if (nearEnd.current && !searching) bottom();
           }}
           scrollEventThrottle={100}
           onScroll={({ nativeEvent: e }) => {
+            offset.current = e.contentOffset.y;
             nearEnd.current =
               e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 70;
             setAway(!nearEnd.current);
@@ -1569,6 +1847,11 @@ function Conversation({
                   </GlassPanel>
                 )}
                 <View
+                  collapsable={false}
+                  ref={(el) => {
+                    if (el) targets.current.set(m.id, el);
+                    else targets.current.delete(m.id);
+                  }}
                   onLayout={(e) => {
                     positions.current[m.id] = e.nativeEvent.layout.y;
                     if (jumpTo.current === m.id)
@@ -1579,35 +1862,102 @@ function Conversation({
                   }}
                   style={{
                     backgroundColor:
-                      highlight === m.id || selected?.id === m.id ? '#D5994844' : 'transparent',
+                      highlight === m.id ||
+                      selected?.id === m.id ||
+                      (selected && multi.includes(m.id))
+                        ? '#D5994844'
+                        : 'transparent',
                     borderRadius: 20,
                   }}
                 >
-                  <SwipeReply ar={ar} mine={m.sender_id === userId} onReply={() => reply(m)}>
-                    <Bubble
-                      hold={() => openActions(m)}
-                      name={contact.display_name}
-                      metadata={marks[m.id]}
-                      original={
-                        quoteParts(m.content).quote
-                          ? parent(m.id, quoteParts(m.content).quote)
-                          : undefined
-                      }
-                      user={userId}
-                      jump={jump}
-                      message={{ ...m, delivered: m.delivered || !!marks[m.id]?.received }}
-                      avatar={m.sender_id !== userId ? avatar : ''}
-                      mine={m.sender_id === userId}
-                      read={
-                        !!marks[m.id]?.seen ||
-                        (!!peerState?.peer_read_at &&
-                          (Date.parse(m.created_at) < Date.parse(peerState.peer_read_at) ||
-                            (Date.parse(m.created_at) === Date.parse(peerState.peer_read_at) &&
-                              m.id <= (peerState.peer_read_id ?? ''))))
-                      }
-                      ar={ar}
-                    />
-                  </SwipeReply>
+                  <View
+                    style={{
+                      paddingBottom: marks[m.id]?.reactions ? 17 : 0,
+                      opacity: selected && selected.id !== m.id && !multi.includes(m.id) ? 0.56 : 1,
+                    }}
+                  >
+                    <SwipeReply ar={ar} mine={m.sender_id === userId} onReply={() => reply(m)}>
+                      <Bubble
+                        heart={() => {
+                          if (!marks[m.id]?.removed && !activeVoice && !progress) {
+                            tap();
+                            modify(m, 'react', '❤️');
+                          }
+                        }}
+                        nextVoice={
+                          !searching && list[i + 1]?.kind === 'audio' ? list[i + 1]?.id : undefined
+                        }
+                        hold={() => openActions(m)}
+                        name={contact.display_name}
+                        metadata={marks[m.id]}
+                        original={
+                          quoteParts(m.content).quote
+                            ? parent(m.id, quoteParts(m.content).quote)
+                            : undefined
+                        }
+                        user={userId}
+                        jump={jump}
+                        message={{ ...m, delivered: m.delivered || !!marks[m.id]?.received }}
+                        avatar={m.sender_id !== userId ? avatar : ''}
+                        mine={m.sender_id === userId}
+                        read={
+                          !!marks[m.id]?.seen ||
+                          (!!peerState?.peer_read_at &&
+                            (Date.parse(m.created_at) < Date.parse(peerState.peer_read_at) ||
+                              (Date.parse(m.created_at) === Date.parse(peerState.peer_read_at) &&
+                                m.id <= (peerState.peer_read_id ?? ''))))
+                        }
+                        ar={ar}
+                      />
+                    </SwipeReply>
+                    {selected && (
+                      <Pressable
+                        accessibilityLabel={ar ? 'تحديد الرسالة' : 'Select message'}
+                        style={StyleSheet.absoluteFill}
+                        onPress={() => openActions(m)}
+                      />
+                    )}
+                    {!!marks[m.id]?.reactions && (
+                      <Pressable
+                        hitSlop={4}
+                        onPress={() => {
+                          const meta = marks[m.id];
+                          Alert.alert(
+                            ar ? 'التفاعلات' : 'Reactions',
+                            [
+                              meta?.own ? (ar ? 'أنت ' : 'You ') + meta.own : '',
+                              meta?.other ? contact.display_name + ' ' + meta.other : '',
+                            ]
+                              .filter(Boolean)
+                              .join('\n') || meta?.reactions,
+                            [
+                              { text: ar ? 'إغلاق' : 'Close' },
+                              ...(meta?.own
+                                ? [
+                                    {
+                                      text: ar ? 'إزالة تفاعلي' : 'Remove reaction',
+                                      onPress: () => modify(m, 'react', meta.own),
+                                    },
+                                  ]
+                                : []),
+                            ],
+                          );
+                        }}
+                        style={{
+                          position: 'absolute',
+                          bottom: 0,
+                          ...(m.sender_id === userId ? { left: 13 } : { right: 13 }),
+                          backgroundColor: dark ? '#3B2B21' : '#FFF9F1',
+                          borderRadius: 18,
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          boxShadow: '0px 2px 5px #663B1826',
+                        }}
+                      >
+                        <Text style={{ fontSize: 16 }}>{marks[m.id]?.reactions}</Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
               </Fragment>
             ))}
@@ -1701,9 +2051,15 @@ function Conversation({
         )}
         {attachment && (
           <GlassPanel style={s.preview}>
-            {attachment.kind === 'audio' ? (
+            {attachment.kind === 'image' ? (
+              <Image
+                source={{ uri: attachment.uri }}
+                style={{ flex: 1, height: 130, borderRadius: 15 }}
+                resizeMode="contain"
+              />
+            ) : attachment.kind === 'audio' ? (
               <View style={{ flex: 1 }}>
-                <VoicePlayer avatar="" ar={ar} url={attachment.uri} />
+                <VoicePlayer fileName={attachment.name} avatar="" ar={ar} url={attachment.uri} />
               </View>
             ) : (
               <Text style={[s.label, { flex: 1 }]} numberOfLines={1}>
@@ -1720,30 +2076,120 @@ function Conversation({
           </GlassPanel>
         )}
         {activeVoice && (
-          <GlassPanel style={s.preview}>
-            <Text style={{ color: dark ? '#FFB7A8' : '#962C23', fontWeight: '800' }}>
-              ● {Math.floor(recording.durationMillis / 60000)}:
-              {String(Math.floor(recording.durationMillis / 1000) % 60).padStart(2, '0')}
-            </Text>
-            <Text style={[s.label, { flex: 1, textAlign: 'center' }]}>
-              {voiceMode === 'stopping'
-                ? ar
-                  ? 'لحظة…'
-                  : 'Finishing…'
-                : voiceMode === 'lock'
-                  ? ar
-                    ? 'التسجيل مثبّت · اضغط ■ للحفظ'
-                    : 'Locked · Tap ■ to save'
+          <GlassPanel style={{ padding: 10, borderRadius: 24, gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text
+                style={{
+                  color: dark ? '#FFB7A8' : '#962C23',
+                  fontWeight: '800',
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
+                {paused ? '||' : '●'} {Math.floor(recording.durationMillis / 60000)}:
+                {String(Math.floor(recording.durationMillis / 1000) % 60).padStart(2, '0')}
+              </Text>
+              <View
+                style={{
+                  flex: 1,
+                  height: 35,
+                  flexDirection: 'row',
+                  gap: 2,
+                  alignItems: 'center',
+                  direction: 'ltr',
+                }}
+              >
+                {Array.from({ length: 30 }, (_, i) => (
+                  <View
+                    key={i}
+                    style={{
+                      flex: 1,
+                      borderRadius: 3,
+                      height: 3 + 28 * (wave[i] ?? 0),
+                      backgroundColor: dark ? '#FFDBA3' : '#8A4A22',
+                      opacity: i < wave.length ? 1 : 0.22,
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+            {voiceMode === 'lock' ? (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-around',
+                  alignItems: 'center',
+                }}
+              >
+                <Pressable
+                  style={s.send}
+                  accessibilityLabel={ar ? 'حذف التسجيل' : 'Discard recording'}
+                  onPress={() => void finishVoice(false)}
+                >
+                  <Text style={{ color: '#952519', fontSize: 22 }}>×</Text>
+                </Pressable>
+                <Pressable
+                  style={s.send}
+                  accessibilityLabel={
+                    paused
+                      ? ar
+                        ? 'متابعة التسجيل'
+                        : 'Resume recording'
+                      : ar
+                        ? 'إيقاف مؤقت'
+                        : 'Pause recording'
+                  }
+                  onPress={togglePause}
+                >
+                  {paused ? (
+                    <View
+                      style={{ height: 16, width: 16, borderRadius: 8, backgroundColor: '#AB3326' }}
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: 14,
+                        height: 18,
+                        borderLeftWidth: 5,
+                        borderRightWidth: 5,
+                        borderColor: '#AB3326',
+                      }}
+                    />
+                  )}
+                </Pressable>
+                <Pressable
+                  style={{ minHeight: 44, justifyContent: 'center' }}
+                  accessibilityLabel={ar ? 'إيقاف التسجيل' : 'Stop recording'}
+                  onPress={() => void finishVoice(true)}
+                >
+                  <Text style={s.label}>{ar ? 'معاينة' : 'Preview'}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={s.send}
+                  accessibilityLabel={ar ? 'إرسال التسجيل' : 'Send recording'}
+                  onPress={() => void finishVoice(true, true)}
+                >
+                  <Material gold radius={21} />
+                  <Text style={s.symbol}>➜</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={[s.label, { textAlign: 'center' }]}>
+                {voiceMode === 'stopping'
+                  ? '…'
                   : ar
-                    ? '↑ للتثبيت · اسحب جانبًا للإلغاء'
-                    : '↑ Lock · Slide aside to cancel'}
-            </Text>
-            <Pressable hitSlop={10} onPress={() => void finishVoice(false)}>
-              <Text style={s.label}>{ar ? 'حذف' : 'Delete'}</Text>
-            </Pressable>
+                    ? '↑ اسحب للتثبيت   ·   اسحب جانبًا للإلغاء'
+                    : '↑ Lock   ·   Slide sideways to cancel'}
+              </Text>
+            )}
           </GlassPanel>
         )}
-        <GlassPanel style={s.composer}>
+        <GlassPanel
+          style={[
+            s.composer,
+            (voiceMode === 'lock' || voiceMode === 'stopping') && { display: 'none' },
+          ]}
+        >
           <Pressable
             disabled={!ready || busy || activeVoice || !!editing}
             accessibilityLabel={ar ? 'إرفاق' : 'Attach'}
@@ -1783,10 +2229,10 @@ function Conversation({
             multiline
             maxLength={4096 - prefix.length}
           />
-          {!editing && !attachment && !input.trim() && !activeVoice && (
+          {!editing && !attachment && !input.trim() && (
             <Pressable
               accessibilityRole="button"
-              disabled={!ready || busy}
+              disabled={!ready || busy || activeVoice}
               accessibilityLabel={ar ? 'الكاميرا' : 'Camera'}
               onPress={() => void choose('camera')}
               style={s.circle}
@@ -1815,8 +2261,8 @@ function Conversation({
               accessibilityLabel={
                 activeVoice
                   ? ar
-                    ? 'إيقاف التسجيل'
-                    : 'Stop recording'
+                    ? 'تسجيل جارٍ'
+                    : 'Recording in progress'
                   : ar
                     ? 'تسجيل صوت'
                     : 'Record voice'
@@ -1839,7 +2285,7 @@ function Conversation({
               >
                 <Material gold radius={21} />
                 {activeVoice ? (
-                  <Text style={[s.symbol, { color: '#622916' }]}>■</Text>
+                  <Text style={[s.symbol, { color: '#622916' }]}>↑</Text>
                 ) : (
                   <Image
                     source={require('../assets/tutor/oral.png')}
@@ -1888,6 +2334,8 @@ function Conversation({
   );
 }
 function Bubble({
+  heart,
+  nextVoice,
   hold,
   name,
   metadata,
@@ -1900,9 +2348,17 @@ function Bubble({
   read,
   ar,
 }: {
+  heart: () => void;
+  nextVoice?: string;
   hold: () => void;
   name: string;
-  metadata?: { reactions?: string; edited?: boolean; parent?: string };
+  metadata?: {
+    own?: string;
+    other?: string;
+    reactions?: string;
+    edited?: boolean;
+    parent?: string;
+  };
   original?: Msg;
   user: string;
   jump: (id: string) => void;
@@ -1976,6 +2432,25 @@ function Bubble({
         Alert.alert(ar ? 'تعذر فتح الرابط' : 'Cannot open link'),
       );
   };
+  const last = useRef(0);
+  const delayed = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (delayed.current) clearTimeout(delayed.current);
+    },
+    [],
+  );
+  function touch(single?: () => void) {
+    const now = Date.now();
+    if (now - last.current < 290) {
+      if (delayed.current) clearTimeout(delayed.current);
+      last.current = 0;
+      heart();
+      return;
+    }
+    last.current = now;
+    if (single) delayed.current = setTimeout(single, 300);
+  }
   const photo = message.kind === 'image';
   const time = new Date(message.created_at).toLocaleTimeString(ar ? 'ar' : 'en', {
     hour: '2-digit',
@@ -1986,6 +2461,7 @@ function Bubble({
   ) : null;
   return (
     <Pressable
+      onPress={() => touch()}
       onLongPress={hold}
       style={[
         s.bubble,
@@ -2039,7 +2515,7 @@ function Bubble({
             if (error || !url) {
               setError(false);
               setRetry((x) => x + 1);
-            } else setExpanded(true);
+            } else touch(() => setExpanded(true));
           }}
         >
           {url && !error ? (
@@ -2100,7 +2576,16 @@ function Bubble({
           </Modal>
         </Pressable>
       ) : message.kind === 'audio' && url ? (
-        <VoicePlayer hold={hold} renew={renew} avatar={avatar} url={url} ar={ar} />
+        <VoicePlayer
+          noteId={message.id}
+          nextVoice={nextVoice}
+          fileName={message.attachment_name}
+          hold={hold}
+          renew={renew}
+          avatar={avatar}
+          url={url}
+          ar={ar}
+        />
       ) : message.kind === 'file' && url ? (
         <Pressable onLongPress={hold} onPress={() => void Linking.openURL(url)} style={s.preview}>
           <Text style={{ fontSize: 22 }}>📄</Text>
@@ -2163,7 +2648,7 @@ function Bubble({
           </Text>
         </Pressable>
       )}
-      {!!metadata?.reactions && <Text style={{ fontSize: 17 }}>{metadata.reactions}</Text>}
+
       {metadata?.edited && <Text style={{ color, fontSize: 11 }}>{ar ? 'معدّلة' : 'Edited'}</Text>}
       {!photo && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
