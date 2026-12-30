@@ -5,12 +5,14 @@ import { Text } from './Typography';
 import { useAppearance, nightStyles } from '../lib/appearance';
 import { examClock } from '../lib/exam-timing';
 import { useEffect, useState } from 'react';
-import { Pressable, View, ScrollView, Modal, StyleSheet } from 'react-native';
+import { examHtml } from '../lib/exam-pdf';
+import * as Print from 'expo-print';
+import { Alert, Platform, Pressable, View, ScrollView, Modal, StyleSheet } from 'react-native';
 import { AppSurface, GlassPanel, Material, palette, pearlGlass } from './AppSurface';
 import { JewelButton, TitleBar } from './Premium';
 import { freshQuizQuestions, quizReport, type QuizQuestion } from '../lib/interactive-exam';
 export function InteractiveExam({
-  questions,
+  questions, topic,
   locale,
   submitted,
   generating = false,
@@ -19,6 +21,7 @@ export function InteractiveExam({
   onSubmit,
 }: {
   questions: QuizQuestion[];
+  topic?: string;
   generating?: boolean;
   target?: number;
   locale: 'ar' | 'en';
@@ -56,9 +59,34 @@ export function InteractiveExam({
       {ar ? 'الامتحان غير مكتمل' : (french?'Examen incomplet':'Exam incomplete')} · {count} / {target}
     </Text></GlassPanel>;
   }
+  async function exportExam(){
+    try {
+      const html=examHtml({questions,topic,submitted,language:french?'fr':locale});
+      if(Platform.OS==='web'){
+        const tab=window.open('','_blank');
+        if(!tab)throw Error('Print window unavailable');
+        tab.opener=null;
+        tab.document.write(html);
+        tab.document.close();
+        await tab.document.fonts.ready;
+        tab.print();
+      }else{
+        // Android's print dialog offers Save as PDF without broad storage access.
+        await Print.printAsync({html});
+      }
+    } catch {
+      Alert.alert('PDF',ar?'تعذّر فتح نافذة الحفظ. تحقّق من خدمة الطباعة.':french?'Impression indisponible.':'Unable to open print settings.');
+    }
+  }
+  const pdfButton=<Pressable accessibilityRole="button"
+    accessibilityLabel={ar?'حفظ الامتحان بصيغة PDF':french?'Enregistrer en PDF':'Save exam as PDF'}
+    onPress={()=>void exportExam()} style={({pressed})=>({opacity:pressed ? 0.65 : 1,minHeight:44,minWidth:70,alignItems:'center',justifyContent:'center',borderRadius:22,borderWidth:1,borderColor:dark?'#D0A676':'#AF844F',backgroundColor:dark?'#54381F':'#FFF6E6'})}>
+    <Text style={{fontSize:14,fontWeight:'800',color:dark?'#FFE7BA':'#613D13'}}>↓ PDF</Text>
+  </Pressable>;
   return (
     <GlassPanel style={s.card}>
-      <Text style={s.title}>
+      <View style={s.pdfRow}>
+      <Text style={[s.title,{flex:1}]}>
         {submitted
           ? ar
             ? 'نتيجة الامتحان'
@@ -67,6 +95,8 @@ export function InteractiveExam({
             ? 'امتحان تفاعلي'
             : (french?'Examen interactif':'Interactive exam')}
       </Text>
+      {pdfButton}
+      </View>
       <Text style={s.copy}>
         {submitted
           ? score + (ar?' من ':(french?' sur ':' of ')) + count
@@ -110,7 +140,10 @@ export function InteractiveExam({
               }
               onBack={() => setOpen(false)}
             />
-            {!review&&deadline&&<Text style={s.heroText}>{ar?'الوقت المتبقي: ':(french?'Temps restant : ':'Time left: ')}{examClock(deadline)}</Text>}
+            <View style={s.pdfRow}>
+            <Text style={[s.heroText,{flex:1}]}>{review? (ar?'المراجعة':french?'Correction':'Review') : deadline&&<>{ar?'الوقت المتبقي: ':(french?'Temps restant : ':'Time left: ')}{examClock(deadline)}</>}</Text>
+            {pdfButton}
+            </View>
             <ScrollView key={index} contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
               {!review && (
                 <View style={s.hero}>
@@ -220,6 +253,7 @@ export function InteractiveExam({
 const baseStyles = StyleSheet.create({
   page: { flex: 1, padding: 12, gap: 10 },
   card: { padding: 14, borderRadius: 17, gap: 10 },
+  pdfRow: {flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8},
   title: { fontSize: 17, fontWeight: '800', color: palette.ink, lineHeight: 25 },
   copy: { fontSize: 14, color: palette.ink, lineHeight: 21 },
   hero: { alignItems: 'center', gap: 4, paddingVertical: 6 },

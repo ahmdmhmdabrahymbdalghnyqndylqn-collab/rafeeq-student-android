@@ -278,7 +278,7 @@ function TeacherContent() {
       </Text>}
       {message.sources?.map((source,i)=><Text key={i} style={styles.hubDetail}>{source.title} · {source.page}</Text>)}
       {message.general&&<Text style={{color:dark?'#FFE6B9':'#533412',textAlign}}>{ar?'يتضمن أسئلة مبنية على موضوع الدرس دون مرجع من المكتبة.':'Includes topic questions without a library reference.'}</Text>}
-      <InteractiveExam target={message.target??(message.submitted?quiz.length:requestedExamCount(previous?.content??'',quiz.length))}
+      <InteractiveExam topic={message.topic} target={message.target??(message.submitted?quiz.length:requestedExamCount(previous?.content??'',quiz.length))}
         generating={buildingExam===id} questions={quiz} submitted={message.submitted} locale={locale}
         deadline={message.deadline} draft={message.draft} expired={message.expired}
         onStart={()=>{
@@ -600,7 +600,7 @@ function TeacherContent() {
   );
 
   const exportAnswer = useCallback(async () => {
-    const answer = [...messages].reverse().find((message) => message.role === 'assistant'&&(!message.quiz||message.submitted));
+    const answer = [...messages].reverse().find((message) => message.role === 'assistant'&&!message.quiz);
     if (!answer) return;
     const available = await Sharing.isAvailableAsync();
     if (!available) {
@@ -763,7 +763,7 @@ function TeacherContent() {
         {!thinking&&<GlassPressable accessibilityRole="button" onPress={()=>choose(page)} style={styles.subjectButton}>
           <Text style={styles.quickText}>{exam?(ar?'امتحان جديد':(french?'Nouvel examen':'New exam')):(ar?'اختيار درس آخر':(french?'Changer de leçon':'Choose another lesson'))}</Text>
         </GlassPressable>}
-        {answer&&(!exam||answer.submitted)&&<GlassPressable accessibilityRole="button" style={styles.subjectButton} onPress={()=>void exportAnswer()}><Text style={styles.quickText}>PDF</Text></GlassPressable>}
+        {answer&&!answer.quiz&&<GlassPressable accessibilityRole="button" style={styles.subjectButton} onPress={()=>void exportAnswer()}><Text style={styles.quickText}>PDF</Text></GlassPressable>}
         {toolsOpen&&<View style={styles.quick}>{(['lesson','exercise','short','long','summary','review'] as const).map(tool=>
           <GlassPressable key={tool} accessibilityRole="button" style={styles.hubTile} onPress={()=>{setToolsOpen(false);choose(tool);}}>
             <Text style={styles.quickText}>{studyTools[tool][ui]}</Text>
@@ -785,7 +785,7 @@ function TeacherContent() {
             {ar?'اكتب السؤال أو صوّره أو أرفق ملفًا لنحلّه خطوة بخطوة.':'Type your question, take a photo or attach a file for a step-by-step solution.'}
           </Text>}
           {!setup&&<>
-          {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':(french?'Choisir la matière ▾':'Choose subject ▾'))}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant'&&(!m.quiz||m.submitted))} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0,minWidth:56},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
+          {!keyboardOpen&&<View style={styles.subjectToolbar}><Pressable accessibilityRole="button" onPress={()=>setOptions(!options)} style={styles.subjectButton}><Material radius={19}/><Text numberOfLines={1} style={styles.subjectToolbarText}>{subject||(locale==='ar'?'اختر المادة ▾':(french?'Choisir la matière ▾':'Choose subject ▾'))}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="PDF" disabled={!messages.some(m=>m.role==='assistant'&&!m.quiz)} onPress={()=>void exportAnswer()} style={[styles.subjectButton,{flex:0,minWidth:56},!messages.some(m=>m.role==='assistant')&&styles.disabled]}><Material radius={19}/><Text style={styles.subjectToolbarText}>PDF</Text></Pressable></View>}
           </>}
           {options && (
             <ScrollView style={{flexShrink:1,flexGrow:0}} keyboardShouldPersistTaps="handled">
