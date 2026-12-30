@@ -1,3 +1,6 @@
+import {PanResponder,Platform} from 'react-native';
+import {SwipeReply} from './SwipeReply';
+import {dragVoice,quotePrefix,quoteParts} from '../lib/chat-gesture';
 import {badgeRead} from '../lib/chat-badge';
 import { Text, TextInput } from './Typography';
 import { useAppearance, nightStyles } from '../lib/appearance';
@@ -276,6 +279,8 @@ function Conversation({
     return ()=>{live=false};
   },[contact.peer_id]);
   const [rows, setRows] = useState<Msg[]>([]);
+  const [prefix,setPrefix]=useState('');
+  const field=useRef<import('react').ComponentRef<typeof TextInput>>(null);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -291,6 +296,7 @@ function Conversation({
         const draft = JSON.parse(value);
         if (typeof draft.input === 'string') setInput(draft.input);
         if (draft.pending?.id && draft.pending?.room) pending.current = draft.pending;
+        if(typeof draft.prefix==='string'&&draft.prefix.length<200)setPrefix(draft.prefix);
         if (draft.attachment?.uri) setAttachment(draft.attachment);
       })
       .catch(() => undefined)
@@ -307,14 +313,14 @@ function Conversation({
   useEffect(() => {
     if (!ready || sending.current) return;
     const save =
-      input || attachment
+      input || attachment || prefix
         ? AsyncStorage.setItem(
             draftKey,
-            JSON.stringify({ input, attachment, pending: pending.current }),
+            JSON.stringify({ prefix,input, attachment, pending: pending.current }),
           )
         : AsyncStorage.removeItem(draftKey);
     void save.catch(() => undefined);
-  }, [ready, input, attachment, draftKey]);
+  }, [ready, input, attachment, prefix,draftKey]);
   const nearEnd = useRef(true);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
 
@@ -359,17 +365,72 @@ function Conversation({
   };
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recording = useAudioRecorderState(recorder);
-  useEffect(() => {
-    if (!recording.isRecording || recording.durationMillis < 120000) return;
-    void recorder
-      .stop()
-      .then(async () => {
-        await setAudioModeAsync({ allowsRecording: false });
-        if (recorder.uri)
-          setAttachment({ uri: recorder.uri, name: 'voice.m4a', mime: 'audio/mp4', kind: 'audio' });
-      })
-      .catch(() => setError(ar ? 'تعذر حفظ التسجيل' : 'Could not save recording'));
-  }, [recording.isRecording, recording.durationMillis, recorder, ar]);
+  const [voiceMode,modeState]=useState<'idle'|'hold'|'lock'|'stopping'>('idle');
+  const mode=useRef(voiceMode);
+  const at=useRef(0);
+  const live=useRef(true);
+  const startup=useRef<Promise<boolean>>(Promise.resolve(false));
+  const setMode=(v:typeof voiceMode)=>{mode.current=v;if(live.current)modeState(v)};
+  const activeVoice=voiceMode!=='idle';
+  const voiceError=()=>{if(live.current)setError(ar?'تعذّر التسجيل. تأكد من إذن الميكروفون وحاول مجددًا.':'Recording failed. Check microphone permission.')};
+  async function finishVoice(keep:boolean){
+    if(mode.current==='idle'||mode.current==='stopping')return;
+    setMode('stopping');
+    try{
+      if(await startup.current){
+        await recorder.stop();
+        const uri=recorder.uri;
+        if(uri && keep && live.current)setAttachment({uri,name:'voice.m4a',mime:'audio/mp4',kind:'audio'});
+        else if(uri){const file=new File(uri);if(file.exists)file.delete()}
+        else if(keep)voiceError();
+      }
+    }catch{voiceError()}
+    finally{await setAudioModeAsync({allowsRecording:false}).catch(()=>{});setMode('idle')}
+  }
+  function startVoice(){
+    if(!ready||busy||mode.current!=='idle')return;
+    setPanel('none');Keyboard.dismiss();setError('');at.current=Date.now();setMode('hold');
+    startup.current=(async()=>{
+      try{
+        if(!(await requestRecordingPermissionsAsync()).granted)throw Error();
+        if(!live.current||mode.current==='stopping')return false;
+        if(AppState.currentState==='background')throw Error();
+        await setAudioModeAsync({allowsRecording:true,playsInSilentMode:true});
+        await recorder.prepareToRecordAsync();
+        if(!live.current||(mode.current as string)==='stopping'||(AppState.currentState as string)==='background'){await recorder.stop().catch(()=>{});await setAudioModeAsync({allowsRecording:false});if(live.current)setMode('idle');return false}
+        recorder.record();return true
+      }catch{voiceError();await setAudioModeAsync({allowsRecording:false}).catch(()=>{});setMode('idle');return false}
+    })();
+  }
+  const voiceActions=useRef({startVoice,finishVoice,enabled:false});
+  useEffect(()=>{voiceActions.current={startVoice,finishVoice,enabled:ready&&!busy}});
+  useEffect(()=>{
+    live.current=true;
+    const sub=AppState.addEventListener('change',state=>{if(state==='background'&&recorder.isRecording)void voiceActions.current.finishVoice(false)});
+    return ()=>{live.current=false;sub.remove();void voiceActions.current.finishVoice(false)}
+  },[recorder]);
+  useEffect(()=>{if(recording.isRecording&&recording.durationMillis>=120000){const timer=setTimeout(()=>void voiceActions.current.finishVoice(true),0);return ()=>clearTimeout(timer)}},[recording.isRecording,recording.durationMillis]);
+  const startPoint=useRef({x:0,y:0});
+  // PanResponder registers callbacks here. Refs are only read on touch events.
+  // eslint-disable-next-line react-hooks/refs
+  const [mic]=useState(()=>PanResponder.create({
+    onStartShouldSetPanResponder:()=>voiceActions.current.enabled,
+    onPanResponderGrant:e=>{startPoint.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};if(mode.current==='lock')void voiceActions.current.finishVoice(true);else voiceActions.current.startVoice()},
+    onPanResponderMove:(e,g)=>{
+      if(mode.current!=='hold')return;
+      const choice=dragVoice(e.nativeEvent.pageX-startPoint.current.x||g.dx,e.nativeEvent.pageY-startPoint.current.y||g.dy);
+      if(choice==='lock')setMode('lock');
+      if(choice==='discard')void voiceActions.current.finishVoice(false)
+    },
+    onPanResponderRelease:()=>{
+      if(mode.current!=='hold')return;
+      if(Date.now()-at.current<320||!recorder.isRecording)setMode('lock');
+      else void voiceActions.current.finishVoice(true)
+    },
+    onPanResponderTerminationRequest:()=>false,
+    onPanResponderTerminate:()=>{if(mode.current==='hold')void voiceActions.current.finishVoice(false)}
+  }));
+
   const pendingRefresh=useRef(false);
   const refresh = useCallback(async () => {
     if (refreshing.current) {pendingRefresh.current=true;return;}
@@ -527,30 +588,6 @@ function Conversation({
       setError(ar ? 'تعذر اختيار المرفق' : 'Could not select attachment');
     }
   }
-  async function voice() {
-    try {
-      setPanel('none');
-      Keyboard.dismiss();
-      if (recording.isRecording) {
-        await recorder.stop();
-        await setAudioModeAsync({ allowsRecording: false });
-        if (recorder.uri)
-          setAttachment({ uri: recorder.uri, name: 'voice.m4a', mime: 'audio/mp4', kind: 'audio' });
-      } else {
-        if (!(await requestRecordingPermissionsAsync()).granted)
-          throw Error('Microphone permission');
-        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-        await recorder.prepareToRecordAsync();
-        recorder.record();
-      }
-    } catch {
-      setError(
-        ar
-          ? 'تعذر تسجيل الصوت. تحقق من إذن الميكروفون'
-          : 'Could not record. Check microphone permission',
-      );
-    }
-  }
   async function send() {
     if (
       !supabase ||
@@ -584,14 +621,14 @@ function Conversation({
         user: userId,
         peer: contact.peer_id,
         created: Date.now(),
-        content: input.trim() || (ar ? 'مرفق' : 'Attachment'),
+        content: prefix+(input.trim() || (ar ? 'مرفق' : 'Attachment')),
         attachment,
         attempted: !!retry,
       };
       await enqueue(m);
       pending.current = null;
       await AsyncStorage.removeItem(draftKey).catch(() => undefined);
-      changeInput('');
+      changeInput('');setPrefix('');
       setAttachment(null);
       nearEnd.current = true;
       void flushOutbox(userId, notifyCompetitionMessage);
@@ -612,7 +649,7 @@ function Conversation({
         <View style={{flexDirection:'row',direction:ar?'rtl':'ltr',gap:6,alignItems:'center',paddingVertical:6}}>
           <Pressable accessibilityRole="button" accessibilityLabel={ar?'رجوع':'Back'} hitSlop={6}
             style={{minWidth:30,minHeight:46,justifyContent:'center',alignItems:'center'}}
-            onPress={()=>{if(recording.isRecording)void recorder.stop();void setAudioModeAsync({allowsRecording:false});back()}}>
+            onPress={()=>{void finishVoice(false);back()}}>
             <Text style={{fontSize:34,lineHeight:42,color:dark?'#FFF2DF':palette.ink}}>{ar?'›':'‹'}</Text>
           </Pressable>
           <View style={[s.avatar,{width:52,height:52,borderRadius:26,overflow:'hidden'}]}>
@@ -657,6 +694,13 @@ function Conversation({
             <Fragment key={m.id}>
             {(!i||new Date(list[i-1]!.created_at).toDateString()!==new Date(m.created_at).toDateString())&&
               <GlassPanel style={s.day}><Text style={s.label}>{new Date(m.created_at).toDateString()===new Date().toDateString()?(ar?'اليوم':'Today'):new Date(m.created_at).toLocaleDateString(ar?'ar':'en')}</Text></GlassPanel>}
+            <SwipeReply ar={ar} mine={m.sender_id===userId} onReply={()=>{
+              if(busy||activeVoice)return;
+              const preview=m.kind==='image'?(ar?'صورة':'Photo'):m.kind==='audio'?(ar?'رسالة صوتية':'Voice note'):m.attachment_name||m.content;
+              const next=quotePrefix(preview);
+              if(next.length+input.length>500){setError(ar?'اختصر الرسالة أولاً لإضافة الاقتباس':'Shorten the message before replying');return}
+              setPrefix(next);setPanel('none');field.current?.focus()
+            }}>
             <Bubble
               message={m} avatar={m.sender_id!==userId?avatar:''}
               mine={m.sender_id === userId}
@@ -667,7 +711,7 @@ function Conversation({
                     m.id <= (peerState.peer_read_id ?? '')))
               }
               ar={ar}
-            /></Fragment>
+            /></SwipeReply></Fragment>
           ))}
           {outgoing
             .filter((m) => !rows.some((row) => row.id === m.id))
@@ -709,11 +753,13 @@ function Conversation({
             {error}
           </Text>
         ) : null}
+        {!!prefix&&<GlassPanel style={s.preview}>
+          <Text numberOfLines={1} style={[s.label,{flex:1}]}>{prefix.trim()}</Text>
+          <Pressable accessibilityLabel={ar?'إلغاء الرد':'Cancel reply'} hitSlop={10} onPress={()=>setPrefix('')}><Text style={s.heading}>×</Text></Pressable>
+        </GlassPanel>}
         {attachment && (
           <GlassPanel style={s.preview}>
-            <Text style={[s.label, { flex: 1 }]} numberOfLines={1}>
-              {attachment.name}
-            </Text>
+            {attachment.kind==='audio'?<View style={{flex:1}}><VoicePlayer avatar="" ar={ar} url={attachment.uri}/></View>:<Text style={[s.label,{flex:1}]} numberOfLines={1}>{attachment.name}</Text>}
             <Pressable
               accessibilityLabel={ar ? 'حذف المرفق' : 'Remove attachment'}
               disabled={busy}
@@ -723,14 +769,14 @@ function Conversation({
             </Pressable>
           </GlassPanel>
         )}
-        {recording.isRecording && (
-          <Text style={{ color: '#B33333', textAlign: 'center', fontWeight: '800' }}>
-            {ar ? '● تسجيل صوتي' : '● Recording'} {Math.floor(recording.durationMillis / 1000)}s
-          </Text>
-        )}
+        {activeVoice&&<GlassPanel style={s.preview}>
+          <Text style={{color:dark?'#FFB7A8':'#962C23',fontWeight:'800'}}>● {Math.floor(recording.durationMillis/60000)}:{String(Math.floor(recording.durationMillis/1000)%60).padStart(2,'0')}</Text>
+          <Text style={[s.label,{flex:1,textAlign:'center'}]}>{voiceMode==='stopping'?(ar?'لحظة…':'Finishing…'):voiceMode==='lock'?(ar?'التسجيل مثبّت · اضغط ■ للحفظ':'Locked · Tap ■ to save'):(ar?'↑ للتثبيت · اسحب جانبًا للإلغاء':'↑ Lock · Slide aside to cancel')}</Text>
+          <Pressable hitSlop={10} onPress={()=>void finishVoice(false)}><Text style={s.label}>{ar?'حذف':'Delete'}</Text></Pressable>
+        </GlassPanel>}
         <GlassPanel style={s.composer}>
           <Pressable
-            disabled={!ready || busy || recording.isRecording}
+            disabled={!ready || busy || activeVoice}
             accessibilityLabel={ar ? 'إرفاق' : 'Attach'}
             onPress={() => {
               Keyboard.dismiss();
@@ -741,7 +787,7 @@ function Conversation({
             <Text style={s.symbol}>+</Text>
           </Pressable>
           <Pressable
-            disabled={!ready || busy || recording.isRecording}
+            disabled={!ready || busy || activeVoice}
             accessibilityLabel={ar ? 'إيموجي' : 'Emoji'}
             onPress={() => {
               Keyboard.dismiss();
@@ -752,23 +798,23 @@ function Conversation({
             <Text style={s.symbol}>☺</Text>
           </Pressable>
           <TextInput
-            value={input}
+            ref={field} value={input}
             onChangeText={changeInput}
             onFocus={() => setPanel('none')}
-            editable={ready && !busy && !recording.isRecording}
+            editable={ready && !busy && !activeVoice}
             placeholder={ar ? 'اكتب رسالة...' : 'Write a message...'}
             placeholderTextColor={dark?'#DCC5AC':palette.muted}
             style={s.input}
             multiline
-            maxLength={500}
+            maxLength={500-prefix.length}
           />
-          {!attachment&&!input.trim()&&!recording.isRecording&&<Pressable accessibilityRole="button" disabled={!ready||busy} accessibilityLabel={ar?'الكاميرا':'Camera'} onPress={()=>void choose('camera')} style={s.circle}>
+          {!attachment&&!input.trim()&&!activeVoice&&<Pressable accessibilityRole="button" disabled={!ready||busy} accessibilityLabel={ar?'الكاميرا':'Camera'} onPress={()=>void choose('camera')} style={s.circle}>
             <Image source={require('../assets/tutor/camera.png')} style={{height:25,width:25,tintColor:dark?'#FFF2DC':'#583518'}}/>
           </Pressable>}
           {input.trim() || attachment ? (
             <Pressable
               accessibilityLabel={ar ? 'إرسال' : 'Send'}
-              disabled={busy || recording.isRecording}
+              disabled={busy || activeVoice}
               onPress={() => void send()}
               style={s.send}
             >
@@ -776,15 +822,14 @@ function Conversation({
               {busy ? <ActivityIndicator /> : <Text style={s.symbol}>➜</Text>}
             </Pressable>
           ) : (
-            <Pressable
-              accessibilityLabel={ar ? 'تسجيل صوت' : 'Record voice'}
-              disabled={!ready || busy}
-              onPress={() => void voice()}
-              style={s.send}
-            >
+            <View {...mic.panHandlers} accessible accessibilityRole="button" accessibilityLabel={activeVoice?(ar?'إيقاف التسجيل':'Stop recording'):(ar?'تسجيل صوت':'Record voice')}
+              onAccessibilityTap={()=>{if(activeVoice)void finishVoice(true);else{startVoice();if(mode.current==='hold')setMode('lock')}}}
+              style={[s.send,Platform.OS==='web'&&({touchAction:'none'} as object)]}>
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill,{alignItems:'center',justifyContent:'center'}]}>
               <Material gold radius={21} />
-              {recording.isRecording?<Text style={s.symbol}>■</Text>:<Image source={require('../assets/tutor/oral.png')} style={{width:30,height:30}}/>}
-            </Pressable>
+              {activeVoice?<Text style={[s.symbol,{color:'#622916'}]}>■</Text>:<Image source={require('../assets/tutor/oral.png')} style={{width:32,height:32}}/>}
+              </View>
+            </View>
           )}
         </GlassPanel>
         {panel === 'attach' && (
@@ -811,7 +856,7 @@ function Conversation({
               <Pressable
                 key={e}
                 accessibilityRole="button"
-                disabled={input.length + e.length > 500 || busy}
+                disabled={input.length+prefix.length + e.length > 500 || busy}
                 onPress={() => changeInput(input + e)}
                 style={{ padding: 7 }}
               >
@@ -878,6 +923,7 @@ function Bubble({
       : ar
         ? 'تم الإرسال'
         : 'Sent';
+  const {quote,body}=quoteParts(message.content||'');
   const photo=message.kind==='image';
   const time=new Date(message.created_at).toLocaleTimeString(ar?'ar':'en',{hour:'2-digit',minute:'2-digit'});
   const ticks=mine?<Text accessible accessibilityLabel={status} style={{fontSize:14,fontWeight:'800',letterSpacing:-2,paddingRight:2,color:read?(dark||photo?'#9DFFD0':'#036445'):photo?'#fff':color}}>{read||message.delivered?'✓✓':'✓'}</Text>:null;
@@ -900,6 +946,7 @@ function Bubble({
       ]}
       testID={mine ? 'my-chat-message' : 'opponent-chat-message'}
     >
+      {!!quote&&<View style={{backgroundColor:'#AF804129',borderStartWidth:3,borderColor:'#B37B3F',borderRadius:10,padding:7}}><Text numberOfLines={2} style={{fontSize:13,color,textAlign:ar?'right':'left'}}>{quote}</Text></View>}
       {photo ? (
         <Pressable accessibilityRole="button" accessibilityLabel={ar?'عرض الصورة':'View photo'} onPress={()=>{if(error||!url){setError(false);setRetry(x=>x+1)}else setExpanded(true)}}>
           {url&&!error?<Image source={{uri:url}} style={s.image} resizeMode="cover" onError={()=>setError(true)}/>:
@@ -934,8 +981,8 @@ function Bubble({
               : 'Loading attachment…'}
         </Text>
       ) : null}
-      {message.content && !(message.attachment_path && /^(مرفق|Attachment)$/i.test(message.content)) ?
-        <Text style={{color,fontSize:17,lineHeight:24,writingDirection:'auto',textAlign:ar?'right':'left',paddingHorizontal:photo?8:0}}>{message.content}</Text>:null}
+      {message.content && !(message.attachment_path && /^(مرفق|Attachment)$/i.test(body)) ?
+        <Text style={{color,fontSize:17,lineHeight:24,writingDirection:'auto',textAlign:ar?'right':'left',paddingHorizontal:photo?8:0}}>{body}</Text>:null}
       {!photo&&<View style={{flexDirection:'row',alignItems:'center',gap:5}}>
         {ticks}<Text style={{fontSize:11,lineHeight:15,color,opacity:0.78}}>{time}</Text>
       </View>}

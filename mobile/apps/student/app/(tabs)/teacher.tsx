@@ -699,7 +699,7 @@ function TeacherContent() {
           <View style={[styles.quick,{direction}]}>
             {(['lesson','exercise','short','long','summary','review'] as const).map(tool=>
               <GlassPressable key={tool} accessibilityRole="button" disabled={thinking} onPress={()=>choose(tool)} style={[styles.hubTile,thinking&&styles.disabled]}>
-                <Image source={studyTools[tool].icon} style={{height:iconHeight,width:'78%',resizeMode:'contain'}}/>
+                <Image source={studyTools[tool].icon} style={{height:iconHeight,width:'78%',resizeMode:'contain',transform:[{scale:1.16}]}}/>
                 <Text style={styles.quickText}>{studyTools[tool][ui]}</Text>
                 {(tool==='short'||tool==='long')&&<Text style={styles.hubDetail}>
                   {tool==='long'?(ar?'١٥ سؤالًا · متقدّم جدًا':french?'15 questions · Expert':'15 questions · Expert'):(ar?'٣ أسئلة':'3 questions')}
@@ -737,7 +737,7 @@ function TeacherContent() {
                 else if(item==='genius')choose(item);
                 else{setQuery('');setLab(item);}
               }}>
-                <Image source={tutorIcons[item]} style={{width:62,height:51,resizeMode:'contain'}}/>
+                <Image source={tutorIcons[item]} style={{width:62,height:51,resizeMode:'contain',transform:[{scale:1.15}]}}/>
                 <Text style={[styles.quickText,{textAlign:'center'}]}>{item==='daily'?(ar?'سؤال اليوم':french?'Question du jour':'Daily question'):item==='genius'?(french?'Olympiades':studyTools.genius[ui]):labTitles[item][french?2:ar?0:1]}</Text>
               </GlassPressable>)}
           </View>
