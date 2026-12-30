@@ -249,3 +249,22 @@ it('reopens an earlier saved summary and withholds rewards for an untouched expi
  await waitFor(async()=>expect(JSON.parse((await AsyncStorage.getItem(key))!).at(-1).expired).toBe(true));
  expect(await AsyncStorage.getItem('rewards.v1.test-student:exam:untouched')).toBeFalsy();
 });
+
+it('keeps the old exam in the archive, separates exercise messages and answers the reported greeting without network',async()=>{
+ const fetchMock=jest.spyOn(globalThis,'fetch').mockRejectedValue(Error('offline'));
+ try{
+  await AsyncStorage.setItem('rafeeq.chat.test-student',JSON.stringify([
+   {role:'student',content:'أنشئ امتحاناً من 15 سؤالاً',id:'past-q'},
+   {role:'assistant',content:'اختبار قديم',id:'past-a',quiz:[{prompt:'سؤال قديم',options:['a','b','c','d'],answerIndex:0}]},
+   {role:'assistant',content:'من محادثة أخرى',id:'chat-1'}
+  ]));
+  const screen=await render(<LocaleProvider><Teacher/></LocaleProvider>);
+  await fireEvent.press(await screen.findByText('حلّ سؤال'));
+  expect(screen.queryByText('من محادثة أخرى')).toBeNull();
+  expect(screen.queryByText('ابدأ الامتحان')).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('معلمك'),'معلم كيفك');
+  await fireEvent.press(screen.getByLabelText('إرسال السؤال'));
+  expect(await screen.findByText(/الحمد لله أنا بخير/)).toBeTruthy();
+  expect(fetchMock).not.toHaveBeenCalled();
+ }finally{fetchMock.mockRestore()}
+});

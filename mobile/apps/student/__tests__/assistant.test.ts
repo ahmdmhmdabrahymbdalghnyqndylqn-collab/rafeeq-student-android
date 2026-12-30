@@ -52,3 +52,10 @@ test('opt-out prevents both recall and writes', async () => {
   await rememberStudy('a', 'اشرح الطاقة');
   expect(supabase!.rpc).not.toHaveBeenCalled();
 });
+
+it('answers the exact greetings in the report locally without swallowing real questions',async()=>{
+ for(const q of ['معلم كيفك','كيفك يا معلم؟','يا معلم، كيف حالك؟','كيفك يا رفيق','معلّم كيفك انت','أهلاً يا أستاذ']){
+   expect(await accountReply(q,true,undefined)).toBeTruthy();
+ }
+ expect(await accountReply('يا معلم كيفك اشرح الانقسام',true,undefined)).toBeNull();
+});

@@ -33,6 +33,7 @@ export function useVoiceSession(handlers: Handlers) {
   const completed = useRef(''),
     ended = useRef(false),
     retries = useRef(0);
+  const meter = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const restart = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const callbacks = useRef(handlers);
   const language = () =>
@@ -44,7 +45,7 @@ export function useVoiceSession(handlers: Handlers) {
   const nativeRecorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
     numberOfChannels: 1,
-    bitRate: 64000,
+    bitRate: 64000, isMeteringEnabled:true,
   });
   const recorder = useRef(nativeRecorder).current;
   const nextTurn = useRef<() => void>(() => {});
@@ -57,6 +58,7 @@ export function useVoiceSession(handlers: Handlers) {
   }, []);
   const cancel = useCallback(() => {
     generation.current++;
+    clearInterval(meter.current);
     clearTimeout(restart.current);
     clearTimeout(timer.current);
     controller.current?.abort();
@@ -72,7 +74,7 @@ export function useVoiceSession(handlers: Handlers) {
   }, [change, recorder]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background' || (state !== 'active' && current.current !== 'starting')) {
+      if (state !== 'active' && current.current !== 'starting') {
         cancel();
         callbacks.current.pause?.();
       }
@@ -114,6 +116,7 @@ export function useVoiceSession(handlers: Handlers) {
   async function submitRecording() {
     if (current.current !== 'recording') return;
     const id = generation.current;
+    clearInterval(meter.current);
     clearTimeout(timer.current);
     change('processing');
     const ac = new AbortController();
@@ -161,8 +164,12 @@ export function useVoiceSession(handlers: Handlers) {
       return;
     }
     const id = generation.current;
+    const wasListening=current.current==='listening';
+    clearTimeout(timer.current);
+    clearTimeout(restart.current);
     change('starting');
     try {
+      if(wasListening) Mic.abort();
       await setAudioModeAsync({ allowsRecording: true });
       if (id !== generation.current) {
         await setAudioModeAsync({ allowsRecording: false });
@@ -177,8 +184,18 @@ export function useVoiceSession(handlers: Handlers) {
       }
       recorder.record();
       change('recording');
+      let lastSpeech=0, samples=0;
+      meter.current=setInterval(()=>{
+        if(id!==generation.current||current.current!=='recording')return;
+        const db=recorder.getStatus?.().metering;
+        if(typeof db!=='number')return;
+        callbacks.current.volume?.(Math.min(1,Math.max(0,(db+55)/45)));
+        if(db>-38){samples++;lastSpeech=Date.now()}
+        if(samples>=2&&Date.now()-lastSpeech>2800)void submitRecording();
+      },160);
       timer.current = setTimeout(() => void submitRecording(), 30000);
     } catch {
+      if(id===generation.current)void setAudioModeAsync({allowsRecording:false}).catch(()=>undefined);
       if (id === generation.current)
         fail(
           'تعذّر التسجيل. تأكد أن الميكروفون غير مستخدم.',
@@ -201,7 +218,7 @@ export function useVoiceSession(handlers: Handlers) {
       },
     });
   }
-  async function start() {
+  async function start(forceRecording=false) {
     if (current.current !== 'idle') return;
     const id = ++generation.current;
     change('starting');
@@ -209,7 +226,7 @@ export function useVoiceSession(handlers: Handlers) {
     retries.current = 0;
     callbacks.current.error('', false);
     try {
-      await Speech.stop();
+      await Speech.stop().catch(()=>undefined);
       if (id !== generation.current) return;
       const permission = await Mic.requestPermissionsAsync();
       if (id !== generation.current) return;
@@ -226,11 +243,17 @@ export function useVoiceSession(handlers: Handlers) {
         cancel();
         return;
       }
-      if (!Mic.isRecognitionAvailable()) {
+      if (forceRecording || !Mic.isRecognitionAvailable()) {
         await backup();
         return;
       }
       change('listening');
+      timer.current=setTimeout(()=>{
+        if(id!==generation.current||current.current!=='listening')return;
+        if(last.current)finish(last.current);
+        else if(Platform.OS==='android'&&callbacks.current.token)void backup();
+        else finish('');
+      },12000);
       listen();
     } catch {
       if (id === generation.current) await backup();
@@ -253,7 +276,8 @@ export function useVoiceSession(handlers: Handlers) {
     ended.current = true;
     completed.current = last.current;
     if (!last.current && ++retries.current > 1) {
-      finish('');
+      if(Platform.OS==='android'&&callbacks.current.token)void backup();
+      else finish('');
       return;
     }
     const id = generation.current;
@@ -287,7 +311,9 @@ export function useVoiceSession(handlers: Handlers) {
   useSpeechRecognitionEvent('error', (e) => {
     if (current.current !== 'listening' || ended.current) return;
     if (e.error === 'aborted') {
-      cancel();
+      if(last.current)finish(last.current);
+      else if(Platform.OS==='android'&&callbacks.current.token)void backup();
+      else finish('');
       return;
     }
     if (e.error === 'not-allowed') {
@@ -348,5 +374,5 @@ export function useVoiceSession(handlers: Handlers) {
     } else if (current.current === 'idle') void start();
     else cancel();
   }
-  return { phase, start, toggle, cancel, speak };
+  return { phase, start, toggle, cancel, speak, record:()=>{cancel();void start(true)} };
 }

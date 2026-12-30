@@ -100,7 +100,7 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
     controller.current = null;
     setSending(false);
   };
-  const { phase, start, toggle, cancel, speak } = useVoiceSession({
+  const { phase, start, toggle, cancel, speak, record } = useVoiceSession({
     ar: lang === 'ar',
     french: lang === 'fr',
     ...prefs,
@@ -521,6 +521,8 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
     );
   const status = sending
     ? t('لحظة…', 'One moment…', 'Un instant…')
+    : phase === 'starting' ? t('بفتح الميكروفون…','Starting microphone…','Ouverture du micro…')
+    : phase === 'processing' ? t('بفهم سؤالك…','Processing…','Traitement…')
     : phase === 'listening'
       ? t('سامعك…', 'Listening…', 'Je vous écoute…')
       : phase === 'speaking'
@@ -699,6 +701,7 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
                   ))}
                 </View>
                 <Text style={{ fontSize: 16, color: gold, fontWeight: '700' }}>{status}</Text>
+                {phase==='idle'&&!sending&&!question&&<Text style={{fontSize:13,color:ink,textAlign:'center'}}>{t('ضغطة مطوّلة على المايك لتسجيل رسالة','Hold the mic to record a message','Appui long pour enregistrer')}</Text>}
                 {!!question && (
                   <Text
                     style={{ color: ink, textAlign: 'center', fontSize: 21, fontWeight: '800' }}
@@ -780,8 +783,10 @@ export function HomeVoice({ ar, close }: { ar: boolean; close: () => void }) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={status}
+                  onLongPress={()=>{abort();setAnswer('');setQuestion('');record()}}
                   onPress={() => {
                     if (sending) pause();
+                    if(phase==='idle'){setQuestion('');setAnswer('')}
                     toggle();
                   }}
                   style={{ borderRadius: 34, padding: 16, backgroundColor: '#905B25' }}

@@ -3,13 +3,13 @@
     "name": "Rafeeq",
     "slug": "rafeeqrafeeq-student",
     "scheme": "rafeeq",
-    "version": "1.2.41",
+    "version": "1.2.42",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/champagne/launcher.png",
     "android": {
       "package": "com.rafeeq.student",
-      "versionCode": 45,
+      "versionCode": 46,
       "permissions": ["android.permission.RECORD_AUDIO","android.permission.VIBRATE"],
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {

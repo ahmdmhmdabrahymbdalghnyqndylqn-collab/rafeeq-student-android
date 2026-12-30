@@ -32,6 +32,11 @@ import { displayExamLines,teacherPrompt } from '../../lib/exam-colors';
 import { keyboardInset } from '../../lib/keyboard-inset';
 import { requestedExamCount, examBatchPrompt, examPairs, uniquePairs, formatExam, type ExamPair } from '../../lib/long-exam';
 
+async function within<T>(job:Promise<T>,ms:number,fallback:T){
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{return await Promise.race([job,new Promise<T>(resolve=>{timer=setTimeout(()=>resolve(fallback),ms)})])}
+  finally{clearTimeout(timer)}
+}
 const REQUEST_TIMEOUT_MS = 90_000;
 const QUIZ_BATCH_SIZE = 3;
 const QUIZ_BATCH_TIMEOUT_MS = 60_000;
@@ -187,7 +192,13 @@ function TeacherContent() {
   const dedicated=page==='short'||page==='long'||page==='genius'||page==='lesson'||page==='summary'||page==='review';
   const messages=useMemo(()=>{
     if(page==='archive')return records.filter(m=>m.quiz).reverse();
-    if(!dedicated)return records.filter(m=>!m.tool);
+    if(!dedicated)return records.filter((m,i)=>{
+      if(page==='exercise')return m.tool==='exercise';
+      if(m.tool)return false;
+      // Older releases stored exams without a tool. Keep them in the archive.
+      if(m.quiz|| (m.role==='student'&&records[i+1]?.quiz))return false;
+      return m.role!=='student'||!isQuizRequest(m.content)||!!records[i+1]?.tool;
+    });
     const active=records.filter(m=>m.tool===page);
     const selected=active.findIndex(m=>m.id===savedResult);
     if(selected>=0)return active.slice(Math.max(0,selected-1),selected+1);
@@ -333,13 +344,13 @@ function TeacherContent() {
   useEffect(()=>{const id=requestAnimationFrame(measureKeyboard);return()=>cancelAnimationFrame(id);},[windowHeight,measureKeyboard]);
   const focused=useRef(true);
   const prefix=useRef('');
-  const {phase,toggle,cancel,speak:voiceReply,start:startVoice}=useVoiceSession({ar:locale==='ar',french,token:session?.access_token,
+  const {phase,toggle,cancel,record,speak:voiceReply,start:startVoice}=useVoiceSession({ar:locale==='ar',french,token:session?.access_token,
     partial:q=>setInput((prefix.current+' '+q).trim()),
     final:q=>{const text=(prefix.current+' '+q).trim().slice(0,1100);prefix.current='';void send(text,1,false,true)},
     error:(message,denied)=>{setBlocked(denied);setError(message)}
   });
   const listening=phase!=='idle';
-  const microphone=()=>{if(!listening){prefix.current=input;Keyboard.dismiss()}toggle()};
+  const microphone=()=>{if(!listening){prefix.current=input;setError('');setBlocked(false);Keyboard.dismiss()}toggle()};
   const resetPage=useCallback(()=>{
     Keyboard.dismiss();
     setLab(null);setQuery('');setPage('hub');
@@ -391,7 +402,7 @@ function TeacherContent() {
       sendingRef.current=true;
 
       void trackUsage('teacher_request');
-      const context={tool:dedicated?page:undefined,topic:[subject,unit.trim()].filter(Boolean).join(' · ')};
+      const context={tool:dedicated||page==='exercise'?page:undefined,topic:[subject,unit.trim()].filter(Boolean).join(' · ')};
       const studentMessage: ChatMessage = {...context, id: makeId(), role: 'student', content: file ? question + '\n' + (video?(locale==='ar'?'لقطات من المقطع':'Video frames'):file.name) : question };
       const key=JSON.stringify([historyKey,context.tool,locale,subject,unit.trim(),question,groups]);
       const cacheKey=historyKey+'.partial';
@@ -408,7 +419,7 @@ function TeacherContent() {
         if(spoken&&focused.current)voiceReply(value);
       };
       const previous=messages[messages.length-1];
-      const localAnswer = !file && !isQuizRequest(question) && await accountReply(question,locale==='ar',session?.user,previous?.role==='assistant'?previous.content:'').catch(()=>null);
+      const localAnswer = !file && !isQuizRequest(question) && await within(accountReply(question,locale==='ar',session?.user,previous?.role==='assistant'?previous.content:'').catch(()=>null),4000,null);
       if (localAnswer) {
         speak(localAnswer);
         setMessages((current) => [
@@ -423,7 +434,7 @@ function TeacherContent() {
       Keyboard.dismiss();
       requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
 
-      const contextual=file||isQuizRequest(question)?question:await resumeStudy(question,session?.user.id).catch(()=>question);
+      const contextual=file||isQuizRequest(question)?question:await within(resumeStudy(question,session?.user.id).catch(()=>question),2500,question);
       const interactive=!file && isQuizRequest(question);
       const count = file ? 0 : requestedExamCount(question, groups > 1 ? groups * 3 : interactive?3:0);
       let general=resume?.general??false;
@@ -448,7 +459,7 @@ function TeacherContent() {
           const remaining=examDeadline-Date.now();
           if(remaining<=0)throw Object.assign(new Error('Exam request timed out'),{name:'AbortError'});
           const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), Math.min(remaining,interactive?QUIZ_BATCH_TIMEOUT_MS:REQUEST_TIMEOUT_MS));
+          const timeout = setTimeout(() => controller.abort(), Math.min(remaining,interactive?QUIZ_BATCH_TIMEOUT_MS:file?REQUEST_TIMEOUT_MS:40_000));
           try {
             const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450).replace(/[0-9٠-٩]+(?=\s*[- ]?\s*(?:سؤال|أسئلة|اسئلة|questions?))/giu,String(wanted))+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة صحيحة واحدة، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, one correct answer and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):contextual;
             const lessonInstruction=locale==='ar'?'اختبر الطالب حصراً في هذا الدرس: ':'Test only this lesson: ';
@@ -627,7 +638,7 @@ function TeacherContent() {
 
   const [setup,setSetup]=useState(false);
   const choose=useCallback((tool:StudyTool)=>{
-    if(tool!=='chat'&&tool!=='archive')setError('');
+    setError('');setRetryQuiz(null);setInput('');setAttachment(null);setBlocked(false);
     setSavedResult(null);
     setPage(tool);setLab(null);setPendingExam(null);
     const needsLesson=tool!=='archive'&&tool!=='chat'&&tool!=='exercise';
@@ -637,7 +648,7 @@ function TeacherContent() {
       setPendingExam({question:examPrompts[tool][locale],groups:tool==='long'?5:1});
     }
     if(!needsLesson&&tool!=='archive')requestAnimationFrame(()=>threadRef.current?.scrollToEnd({animated:false}));
-  },[locale,setLab,setPendingExam,setPage,setOptions,setSetup,setError,setSavedResult]);
+  },[locale,setLab,setPendingExam,setPage,setOptions,setSetup,setError,setSavedResult,setRetryQuiz,setInput,setAttachment,setBlocked]);
   useFocusEffect(useCallback(()=>{
     const {tool,q='',nonce}=params;
     if(!tool||!nonce||routed.current===nonce)return;
@@ -764,7 +775,7 @@ function TeacherContent() {
   return (
     <AppSurface>
       <View ref={rootRef} collapsable={false} onLayout={measureKeyboard} style={styles.flex}>
-        <View style={[styles.page,{paddingBottom:keyboardOverlap+8}]}>
+        <View style={[styles.page,{paddingBottom:keyboardOverlap+3}]}>
           <TitleBar title={studyTools[page][ui]} onBack={back} />
           {setup&&!keyboardOpen&&<View style={styles.teacherHero}>
             <Image source={studyTools[page].icon} style={[styles.heroRobot,{height:Math.min(130,windowHeight*.14)}]}/>
@@ -849,6 +860,11 @@ function TeacherContent() {
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
             >
+            {!messages.length&&!keyboardOpen&&!thinking&&!listening&&<View style={{alignItems:'center',gap:7,paddingVertical:12}}>
+              <PearlBot size={82}/>
+              <Text style={{textAlign:'center',fontSize:17,fontWeight:'800',color:dark?'#FFEAC8':'#512F12'}}>{ar?(page==='exercise'?'ابعث سؤالك ونحلّه سوا':'أهلًا، شو حاب تسأل؟'):french?'Que veux-tu savoir ?':'What would you like to ask?'}</Text>
+              <Text style={{textAlign:'center',color:dark?'#EBD5BA':'#684524'}}>{ar?'اضغط المايك للحكي أو اضغط مطوّلًا للتسجيل':french?'Micro pour parler, appui long pour enregistrer':'Tap the mic to talk or hold it to record'}</Text>
+            </View>}
             {!keyboardOpen&&!thinking&&!pendingExam&&((page==='chat'&&!messages.length)||toolsOpen) && <View style={styles.quick}>
               {(['lesson','exercise','summary','review','short','long'] as const).map((tool,index)=>
                 <QuickButton key={tool} iconIndex={index} label={studyTools[tool][ui]}
@@ -875,8 +891,6 @@ function TeacherContent() {
                   </Text>
                 </View>
               )}
-              {listening&&<Pressable onPress={microphone}><Text style={{textAlign:'center',padding:7,color:dark?'#FFF3DC':'#432B16'}}>{phase==='recording'?(locale==='ar'?'جارٍ التسجيل · اضغط لإرسال الصوت':'Recording · tap to send'):phase==='listening'?(locale==='ar'?'سامعك · اضغط للإيقاف':'Listening · tap to stop'):(locale==='ar'?'إيقاف المحادثة الصوتية':'Stop voice session')}</Text></Pressable>}
-              {blocked&&<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings()}><Text style={{color:dark?'#EACCAA':'#895821',padding:12}}>{locale==='ar'?'فتح إعدادات رفيق':'Open Rafeeq settings'}</Text></Pressable>}
               {error&&retryQuiz&& !thinking ? <Pressable accessibilityRole="button" style={styles.subjectConfirm} onPress={()=>{const retry=retryQuiz;if(retry)void send(retry.question,retry.groups,true)}}><Text style={{color:'white',fontWeight:'800'}}>{locale==='ar'?'إعادة المحاولة':(french?'Réessayer':'Retry')}</Text></Pressable>:null}
               {error ? (
                 <Text accessibilityRole="alert" style={[styles.error, { textAlign }]}>
@@ -887,6 +901,10 @@ function TeacherContent() {
             {!keyboardOpen&&!!messages.length&&!thinking&&!pendingExam&&<Pressable accessibilityRole="button" accessibilityState={{expanded:toolsOpen}} onPress={()=>setToolsOpen(open=>!open)} style={styles.toolToggle}><Text style={styles.quickText}>{locale==='ar'?(toolsOpen?'إخفاء أدوات الدراسة':'أدوات الدراسة'):(toolsOpen?(french?'Masquer les outils':'Hide study tools'):(french?'Outils':'Study tools'))}</Text></Pressable>}
 
           </View>
+            {listening&&<Pressable accessibilityRole="button" onPress={microphone} style={{alignItems:'center',padding:8,marginBottom:4,backgroundColor:dark?'#593D24':'#F9E2BD',borderRadius:21}}>
+              <Text accessibilityLiveRegion="polite" style={{textAlign:'center',fontWeight:'800',color:dark?'#FFF4DC':'#563514'}}>{phase==='recording'?(ar?'جارٍ التسجيل · اضغط لإرسال الصوت':'Recording · tap to send'):phase==='listening'?(ar?'سامعك · اضغط عند الانتهاء':'Listening · tap when done'):phase==='starting'?(ar?'بفتح المايك…':'Starting…'):phase==='processing'?(ar?'بفهم سؤالك…':'Processing…'):(ar?'اضغط للمقاطعة':'Tap to interrupt')}</Text>
+            </Pressable>}
+            {blocked&&<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings()}><Text style={{textAlign:'center',color:dark?'#EACCAA':'#895821',padding:10}}>{ar?'فتح إعدادات رفيق':'Open Rafeeq settings'}</Text></Pressable>}
             {attachment && <Pressable disabled={thinking} accessibilityRole="button" onPress={() => setAttachment(null)} style={{padding:8}}>
               {attachment.mimeType?.startsWith('image/') && <Image source={{uri:attachment.uri}} style={{width:44,height:44,borderRadius:10}}/>}<Text numberOfLines={1} style={{color:dark?'#F2DFC9':palette.ink}}>{attachment.name} · {locale==='ar'?'إزالة':'Remove'}</Text>
             </Pressable>}
@@ -901,14 +919,15 @@ function TeacherContent() {
                 accessibilityRole="button"
                 accessibilityLabel={locale==='ar'?'الميكروفون':'Microphone'}
                 disabled={thinking&&!listening} onPress={microphone}
-                style={styles.micButton}
+                onLongPress={()=>{if(!thinking){prefix.current=input;setError('');Keyboard.dismiss();record()}}}
+                style={[styles.micButton,listening&&{backgroundColor:'#B57932',borderColor:'#FFDA87',borderWidth:2}]}
               ><Material radius={22}/>
                 {listening?<Text style={styles.micText}>■</Text>:<Image source={require('../../assets/crystal/mic.png')} style={{tintColor:dark?'white':'#493218',width:23,height:23,resizeMode:'contain'}}/>}
               </Pressable>
               <TextInput
                 accessibilityLabel={t('teacher')}
                 value={input}
-                onChangeText={value=>{if(listening)cancel();setInput(value)}}
+                onChangeText={value=>{if(listening)cancel();setError('');setInput(value)}}
                 onFocus={() => {setOptions(false);requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));}}
                 placeholder={locale==='ar'?'اكتب سؤالك هنا ...':(french?'Pose ta question…':'Type your question here ...')}
                 placeholderTextColor={dark?'#F0DBC3':palette.muted}

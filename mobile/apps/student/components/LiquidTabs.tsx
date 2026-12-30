@@ -7,7 +7,7 @@ import {Text} from './Typography';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   Animated, AccessibilityInfo,
-  Image,
+
   Keyboard,
   PanResponder,
   Pressable,
@@ -178,7 +178,13 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
             accessibilityState={{ selected: i === selected }}
             onLongPress={()=>{tap();setMenu(name)}} onPress={() => move(i)}
           >
-            {name==="teacher"?<PearlBot size={39*densityScale}/>:<Image
+            <Animated.View style={{alignItems:'center',justifyContent:'center',transform:i===selected?[
+              {translateY:ripple.interpolate({inputRange:[0,.36,1],outputRange:[0,name==='index'?-5:-3,0]})},
+              {rotate:ripple.interpolate({inputRange:[0,.3,.64,1],outputRange:['0deg',name==='competition'?'-15deg':name==='teacher'?'10deg':'0deg',name==='competition'?'11deg':'0deg','0deg']})},
+              {scaleX:ripple.interpolate({inputRange:[0,.35,.68,1],outputRange:[1,name==='library'?.68:1.08,1.12,1]})},
+              {scaleY:ripple.interpolate({inputRange:[0,.33,.6,1],outputRange:[1,name==='planner'?.62:1.09,1.12,1]})}
+            ]:[]}}>
+            {name==="teacher"?<PearlBot size={39*densityScale}/>:<Animated.Image
               accessible={false}
               source={name==='index'?symbols.index:icon}
               style={{
@@ -188,6 +194,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
                 ...(name==='index'?{width:24,height:39*densityScale,tintColor: dark ? '#FFF5DD' : '#663508'}:{}),
               }}
             />}
+            </Animated.View>
             {name==='competition'&&count>0&&<View style={{position:'absolute',right:3,top:0,borderRadius:14,minWidth:19,paddingHorizontal:3,backgroundColor:'#7A361D',borderWidth:1,borderColor:'#FFF0CC'}}><Text style={{color:'#FFF9EA',fontSize:11,textAlign:'center'}}>{count>99?'99+':count}</Text></View>}
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.76} style={[s.label,{fontSize:Math.max(10,12*densityScale),fontWeight:i===selected?'900':'600',color:dark?'#FFF4DC':i===selected?'#864608':'#332217'}]}>{label}</Text>
           </Pressable>

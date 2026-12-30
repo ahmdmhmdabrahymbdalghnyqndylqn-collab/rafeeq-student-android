@@ -1,9 +1,9 @@
-import {tap} from '../lib/feedback';
+import {tap,useFeedback} from '../lib/feedback';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Animated,
+  Animated, AppState,Platform,useWindowDimensions,
   AccessibilityInfo,
   Easing,
   Image,
@@ -206,26 +206,51 @@ export function AppSurface({
   light?: boolean;
 }) {
   const { direction } = useLocale();
+  const {motion}=useFeedback();
+  const {width}=useWindowDimensions();
+  const [shine]=useState(()=>new Animated.Value(1));
+  const [tilt]=useState(()=>new Animated.Value(0));
   const [progress] = useState(() => new Animated.Value(1));
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      let subscription:{remove:()=>void}|undefined;
+      let state:{remove:()=>void}|undefined;
+      if(!motion)return;
       void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
         if (!active || reduce) return;
+        shine.setValue(0);
+        Animated.timing(shine,{toValue:1,duration:1050,delay:100,easing:Easing.inOut(Easing.quad),isInteraction:false,useNativeDriver:true}).start();
+        if(home&&Platform.OS==='android'){
+          void import('expo-sensors').then(async({Accelerometer})=>{
+            if(!await Accelerometer.isAvailableAsync()||!active)return;
+            const observe=()=>{
+              if(!active||subscription)return;
+              Accelerometer.setUpdateInterval(130);
+              subscription=Accelerometer.addListener(({x})=>{
+                Animated.timing(tilt,{toValue:Math.min(1,Math.max(-1,x*2.2)),duration:170,isInteraction:false,useNativeDriver:true}).start();
+              });
+            };
+            if(AppState.currentState==='active')observe();
+            state=AppState.addEventListener('change',v=>{if(v==='active')observe();else{subscription?.remove();subscription=undefined}});
+          }).catch(()=>undefined)
+        }
         progress.setValue(0);
         Animated.timing(progress, {
           toValue: 1,
-          duration: 380,
+          duration: 205,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }).start();
       });
       return () => {
         active = false;
+        subscription?.remove();state?.remove();
+        shine.stopAnimation();shine.setValue(1);tilt.stopAnimation();tilt.setValue(0);
         progress.stopAnimation();
         progress.setValue(1);
       };
-    }, [progress]),
+    }, [progress,shine,tilt,motion,home]),
   );
 
   const { dark } = useAppearance();
@@ -262,7 +287,10 @@ export function AppSurface({
             {children}
           </Animated.View>
           <View pointerEvents="none" style={[StyleSheet.absoluteFill,{overflow:'hidden'}]}>
-            <Animated.View style={{height:'150%',width:'32%',position:'absolute',top:'-25%',left:'34%',experimental_backgroundImage:'linear-gradient(90deg,#FFFFFF00,#FFEBC4AA,#FFFFFF00)',opacity:progress.interpolate({inputRange:[0,.45,1],outputRange:[0,.22,0]}),transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[-420,420]})},{rotate:'21deg'}]}}/>
+            {home&&<Animated.View style={{position:'absolute',height:'135%',top:'-20%',width:90,left:'35%',opacity:tilt.interpolate({inputRange:[-1,0,1],outputRange:[.26,0,.26]}),experimental_backgroundImage:'linear-gradient(90deg,#FFFFFF00,#FFE8B8,#FFFFFF00)',transform:[{translateX:Animated.multiply(tilt,width*.36)},{rotate:'24deg'}]}}/>}
+            <Animated.View testID="pearl-sweep" style={{height:'180%',width:'34%',position:'absolute',top:'-40%',left:'33%',experimental_backgroundImage:'linear-gradient(90deg,#FFF7E200,#FFEBC48C,#FFFFFF,#FFE8B577,#FFFFFF00)',opacity:shine.interpolate({inputRange:[0,.36,.65,1],outputRange:[0,dark?.28:.42,dark?.24:.38,0]}),transform:[{translateX:shine.interpolate({inputRange:[0,1],outputRange:[-width,width]})},{rotate:'22deg'}]}}>
+              <View style={{height:'100%',width:1.5,backgroundColor:'#FFFFFF',alignSelf:'center'}}/>
+            </Animated.View>
           </View>
         </View>
       </SafeAreaView>

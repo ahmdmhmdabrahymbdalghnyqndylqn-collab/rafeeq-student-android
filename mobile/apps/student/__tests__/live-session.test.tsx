@@ -51,3 +51,19 @@ it('waits through Android segment ends, submits once after silence and cancels p
     jest.useRealTimers();
   }
 });
+
+it('keeps a transcript on recognizer abort and releases a stuck microphone',async()=>{
+ jest.useFakeTimers();
+ try{
+  const final=jest.fn(),error=jest.fn();
+  const {result,unmount}=await renderHook(()=>useVoiceSession({ar:true,partial:jest.fn(),final,error}));
+  const event=(key:string,data:unknown)=>[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name===key)![1](data);
+  await act(async()=>{await result.current.start()});
+  await act(async()=>{event('result',{results:[{transcript:'معلم كيفك'}],isFinal:true});event('error',{error:'aborted'});jest.advanceTimersByTime(2500)});
+  expect(final).toHaveBeenCalledWith('معلم كيفك');
+  await act(async()=>{result.current.cancel();await result.current.start();jest.advanceTimersByTime(16000)});
+  expect(result.current.phase).toBe('idle');
+  expect(error.mock.lastCall?.[0]).toBeTruthy();
+  await unmount();
+ }finally{jest.useRealTimers()}
+});

@@ -7,13 +7,13 @@ adb shell getprop ro.build.version.sdk
 adb shell getprop ro.product.cpu.abilist
 adb install --no-streaming previous.apk
 adb shell dumpsys package "$pkg" > evidence/before.txt
-grep -F 'versionName=1.2.40' evidence/before.txt
+grep -F 'versionName=1.2.41' evidence/before.txt
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 sleep 8
-adb install --no-streaming -r Rafeeq-1.2.41.apk
+adb install --no-streaming -r Rafeeq-1.2.42.apk
 adb shell dumpsys package "$pkg" > evidence/after.txt
-grep -F 'versionName=1.2.41' evidence/after.txt
-grep -F 'versionCode=45 ' evidence/after.txt
+grep -F 'versionName=1.2.42' evidence/after.txt
+grep -F 'versionCode=46 ' evidence/after.txt
 grep -F 'firstInstallTime=' evidence/before.txt > evidence/first.txt
 grep -F 'firstInstallTime=' evidence/after.txt > evidence/updated.txt
 cmp evidence/first.txt evidence/updated.txt

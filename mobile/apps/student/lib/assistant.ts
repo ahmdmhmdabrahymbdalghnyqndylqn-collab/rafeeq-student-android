@@ -12,7 +12,10 @@ export function instantReply(question: string, locale: 'ar' | 'en'): string | nu
     .replace(/[؟?!.,،]/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim()
-    .toLocaleLowerCase();
+    .toLocaleLowerCase()
+    .replace(/^(?:يا )?(?:معلم(?:ي|ك)?|استاذ(?:ي)?|رفيق|مستر|مس)\s+/u,'')
+    .replace(/\s+(?:يا )?(?:معلم(?:ي|ك)?|استاذ(?:ي)?|رفيق|مستر|مس)$/u,'')
+    .trim();
   if (
     /^(?:(?:طيب|طب|يعني|يا رفيق|تمام|و) )*(?:انت |انتا |حضرتك )?(?:كويس|بخير|تمام|منيح|كيفك انت|كيف حالك انت|عامل ايه انت|ازيك|كيف امورك|كيف صحتك|شو اخبارك انت)$/u.test(
       normalized,
@@ -28,7 +31,7 @@ export function instantReply(question: string, locale: 'ar' | 'en'): string | nu
   if (/^(شكرا|شكرا الك|يسلمو|تسلم|thanks|thank you)$/u.test(normalized))
     return locale === 'ar' ? 'العفو، بأي وقت!' : "You're welcome!";
   if (
-    !/^(?:(?:هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم) )?(هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم|كيف حالك|كيفك|شو اخبارك|شو الأخبار|عامل ايه|عامل إيه|اخبارك|أخبارك|hello|hi|how are you)$/u.test(
+    !/^(?:(?:هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم) )?(هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم|كيف حالك|كيفك|شو اخبارك|شو الاخبار|عامل ايه|عامل إيه|اخبارك|أخبارك|hello|hi|how are you)$/u.test(
       normalized,
     )
   )
