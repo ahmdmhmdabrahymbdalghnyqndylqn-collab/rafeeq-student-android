@@ -1,9 +1,11 @@
+import {useLocale} from '../lib/locale';
+import {PearlBot} from './PearlBot';
 import {Ring} from './Achievements';
 import { Text } from './Typography';
 import { useAppearance, nightStyles } from '../lib/appearance';
 import { examClock } from '../lib/exam-timing';
 import { useEffect, useState } from 'react';
-import { Pressable, View, ScrollView, Modal, StyleSheet, Image } from 'react-native';
+import { Pressable, View, ScrollView, Modal, StyleSheet } from 'react-native';
 import { AppSurface, GlassPanel, Material, palette, pearlGlass } from './AppSurface';
 import { JewelButton, TitleBar } from './Premium';
 import { freshQuizQuestions, quizReport, type QuizQuestion } from '../lib/interactive-exam';
@@ -32,6 +34,7 @@ export function InteractiveExam({
   const s = dark ? nightStyles(baseStyles) : baseStyles;
 
   const ar = locale === 'ar';
+  const {french}=useLocale();
   const [open, setOpen] = useState(false);
   const [,tick]=useState(0);
   const review=!!submitted;
@@ -50,7 +53,7 @@ export function InteractiveExam({
   if (!count || !q) return null;
   if (generating || count !== target || freshQuizQuestions([],questions,target).length !== target) {
     return <GlassPanel style={s.card}><Text style={s.copy}>
-      {ar ? 'الامتحان غير مكتمل' : 'Exam incomplete'} · {count} / {target}
+      {ar ? 'الامتحان غير مكتمل' : (french?'Examen incomplet':'Exam incomplete')} · {count} / {target}
     </Text></GlassPanel>;
   }
   return (
@@ -59,31 +62,31 @@ export function InteractiveExam({
         {submitted
           ? ar
             ? 'نتيجة الامتحان'
-            : 'Exam result'
+            : (french?'Résultat':'Exam result')
           : ar
             ? 'امتحان تفاعلي'
-            : 'Interactive exam'}
+            : (french?'Examen interactif':'Interactive exam')}
       </Text>
       <Text style={s.copy}>
         {submitted
-          ? score + (ar?' من ':' of ') + count
+          ? score + (ar?' من ':(french?' sur ':' of ')) + count
           : ar
             ? 'أجب أولاً، ثم تحصل على التصحيح الكامل.'
-            : 'Answer first, then get your full correction.'}
+            : (french?'Réponds pour voir la correction.':'Answer first, then get your full correction.')}
       </Text>
-      <Text style={s.copy}>{expired?(ar?'انتهى الوقت':'Time expired'):review?
-        (ar?'عدد الأخطاء: ':'Mistakes: ')+mistakes.length:deadline?
-        (ar?'الوقت المتبقي: ':'Time left: ')+examClock(deadline):
-        (ar?'دقيقة لكل سؤال · المدة الإجمالية ':'One minute per question · ')+count+(ar?' دقيقة':' minutes total')}</Text>
+      <Text style={s.copy}>{expired?(ar?'انتهى الوقت':(french?'Temps écoulé':'Time expired')):review?
+        (ar?'عدد الأخطاء: ':(french?'Erreurs : ':'Mistakes: '))+mistakes.length:deadline?
+        (ar?'الوقت المتبقي: ':(french?'Temps restant : ':'Time left: '))+examClock(deadline):
+        (ar?'دقيقة لكل سؤال · المدة الإجمالية ':(french?'Une minute par question · ':'One minute per question · '))+count+(ar?' دقيقة':(french?' minutes au total':' minutes total'))}</Text>
       <JewelButton
         label={
           submitted
             ? ar
               ? 'مراجعة الإجابات'
-              : 'Review answers'
-            : deadline ? (ar?'متابعة الامتحان':'Resume exam') : ar
+              : (french?'Voir les réponses':'Review answers')
+            : deadline ? (ar?'متابعة الامتحان':(french?'Reprendre':'Resume exam')) : ar
               ? 'ابدأ الامتحان'
-              : 'Start exam'
+              : (french?'Commencer':'Start exam')
         }
         onPress={() => {
           setIndex(!review&&missing>=0?missing:0);
@@ -91,7 +94,7 @@ export function InteractiveExam({
           setOpen(true);
         }}
       />
-      {review&&mistakes.length>0&&<JewelButton label={ar?'مراجعة أخطائي':'Review mistakes'} onPress={()=>{setIndex(mistakes[0]!);setOpen(true);}}/>}
+      {review&&mistakes.length>0&&<JewelButton label={ar?'مراجعة أخطائي':(french?'Revoir mes erreurs':'Review mistakes')} onPress={()=>{setIndex(mistakes[0]!);setOpen(true);}}/>}
       <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
         <AppSurface>
           <View style={s.page}>
@@ -100,37 +103,35 @@ export function InteractiveExam({
                 review
                   ? ar
                     ? 'نتيجة الامتحان'
-                    : 'Exam result'
+                    : (french?'Résultat':'Exam result')
                   : ar
                     ? 'امتحان تفاعلي'
-                    : 'Interactive exam'
+                    : (french?'Examen interactif':'Interactive exam')
               }
               onBack={() => setOpen(false)}
             />
-            {!review&&deadline&&<Text style={s.heroText}>{ar?'الوقت المتبقي: ':'Time left: '}{examClock(deadline)}</Text>}
+            {!review&&deadline&&<Text style={s.heroText}>{ar?'الوقت المتبقي: ':(french?'Temps restant : ':'Time left: ')}{examClock(deadline)}</Text>}
             <ScrollView key={index} contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
               {!review && (
                 <View style={s.hero}>
-                  <Image
-                    source={require('../assets/pearl/bot.png')}
-                    style={{ width: 105, height: 82, resizeMode: 'contain' }}
-                  />
-                  <Text style={s.heroText}>{ar ? 'اختبار تفاعلي' : 'Interactive exam'}</Text>
+                  <PearlBot size={82} mood="thinking"/>
+                  <Text style={s.heroText}>{ar ? 'اختبار تفاعلي' : (french?'Examen interactif':'Interactive exam')}</Text>
                 </View>
               )}
               {review && (
                 <GlassPanel style={s.card}>
-                  <View style={{alignItems:'center',gap:4}}><Ring value={Math.round(100*score/count)}/><Text style={s.title}>{score}{ar?' من ':' of '}{count}</Text></View>
+                  <View style={{alignItems:'center'}}><PearlBot size={80} mood={score===count?'win':score>=count/2?'happy':'encourage'}/></View>
+                  <View style={{alignItems:'center',gap:4}}><Ring value={Math.round(100*score/count)}/><Text style={s.title}>{score}{ar?' من ':(french?' sur ':' of ')}{count}</Text></View>
                   <Text style={s.copy}>
-                    {ar ? 'صحيحة: ' : 'Correct: '}
-                    {score} · {ar ? 'خاطئة: ' : 'Wrong: '}
+                    {ar ? 'صحيحة: ' : (french?'Correctes : ':'Correct: ')}
+                    {score} · {ar ? 'خاطئة: ' : (french?'Erreurs : ':'Wrong: ')}
                     {count - score}
                   </Text>
                 </GlassPanel>
               )}
               <GlassPanel style={s.card}>
                 <Text style={s.copy}>
-                  {index + 1}{ar?' من ':' of '}{count}
+                  {index + 1}{ar?' من ':(french?' sur ':' of ')}{count}
                 </Text>
                 <View style={s.track}>
                   <View style={[s.fill, { width: ((index + 1) / count) * 100 + '%' }]}>
@@ -168,10 +169,10 @@ export function InteractiveExam({
                     </Pressable>
                   );
                 })}
-                {review&&submitted?.[index]===undefined&&<Text style={s.copy}>{ar?'لم تجب عن هذا السؤال':'You left this unanswered'}</Text>}
+                {review&&submitted?.[index]===undefined&&<Text style={s.copy}>{ar?'لم تجب عن هذا السؤال':(french?'Sans réponse':'You left this unanswered')}</Text>}
                 {review && (
                   <Text style={{ color:dark?'#90F6D9':'#075333',fontSize:16,lineHeight:26, fontWeight: '800' }}>
-                    {ar ? 'الإجابة الصحيحة: ' : 'Correct answer: '}
+                    {ar ? 'الإجابة الصحيحة: ' : (french?'Bonne réponse : ':'Correct answer: ')}
                     {q.options[q.correct]}
                     {q.explanation ? '\n' + q.explanation : ''}
                   </Text>
@@ -180,26 +181,26 @@ export function InteractiveExam({
             </ScrollView>
             <View style={s.row}>
               <JewelButton
-                label={ar ? 'السابق' : 'Previous'}
+                label={ar ? 'السابق' : (french?'Précédent':'Previous')}
                 disabled={index === 0}
                 onPress={() => setIndex((i) => i - 1)}
                 style={{ flex: 1 }}
               />
               <JewelButton
-                label={!review&&index===count-1&&missing>=0?(ar?'السؤال المتبقي':'Unanswered'):ar?'التالي':'Next'}
+                label={!review&&index===count-1&&missing>=0?(ar?'السؤال المتبقي':(french?'Sans réponse':'Unanswered')):ar?'التالي':(french?'Suivant':'Next')}
                 disabled={index===count-1&&(review||missing<0||missing===index)}
                 onPress={() => setIndex((i) => i===count-1?missing:i+1)}
                 style={{ flex: 1 }}
               />
             </View>
-            {review&&mistakes.length>0&&<JewelButton label={ar?'الخطأ التالي':'Next mistake'} onPress={()=>setIndex(mistakes.find(i=>i>index)??mistakes[0]!)}/>}
+            {review&&mistakes.length>0&&<JewelButton label={ar?'الخطأ التالي':(french?'Erreur suivante':'Next mistake')} onPress={()=>setIndex(mistakes.find(i=>i>index)??mistakes[0]!)}/>}
             {!review && (
               <JewelButton
                 label={
-                  (ar ? 'إنهاء وتصحيح' : 'Submit and grade') +
+                  (ar ? 'إنهاء وتصحيح' : (french?'Terminer et corriger':'Submit and grade')) +
                   ' · ' +
                   Object.keys(draft).length +
-                  (ar?' من ':' of ') +
+                  (ar?' من ':(french?' sur ':' of ')) +
                   count
                 }
                 disabled={generating || Object.keys(draft).length !== count}

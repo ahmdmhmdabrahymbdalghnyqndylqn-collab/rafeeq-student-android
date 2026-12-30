@@ -1,3 +1,6 @@
+import {useLocalSearchParams} from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {useAuth} from '../../lib/auth';
 import {Text, TextInput} from '../../components/Typography';
 import {useAppearance,nightStyles} from '../../lib/appearance';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -39,6 +42,24 @@ export default function LibraryScreen() {
     const normalized = query.trim().toLocaleLowerCase(locale === 'ar' ? 'ar' : 'en');
     return books.filter((book) => (!subject || book.subject === subject) && (!normalized || `${book.title} ${book.subject}`.toLocaleLowerCase(locale === 'ar' ? 'ar' : 'en').includes(normalized)));
   }, [books, locale, query, subject]);
+  const {tool,book,nonce}=useLocalSearchParams<{tool?:string;book?:string;nonce?:string}>();
+  const key='last.book.'+useAuth().session?.user.id;
+  useEffect(()=>{
+    if(selected)void AsyncStorage.setItem(key,String(selected.id)).catch(()=>undefined)
+  },[key,selected]);
+  useEffect(()=>{
+    if(state!=='ready')return;
+    let active=true;
+    if(book){
+      const term=book.trim().toLowerCase();
+      const timer=setTimeout(()=>{setSubject('');setQuery(term);
+      const found=books.filter(b=>(b.title+' '+b.subject).toLowerCase().includes(term));
+      setSelected(found.length===1?found[0]:null);},0);return ()=>clearTimeout(timer)
+    }else if(tool==='last')void AsyncStorage.getItem(key).then(id=>{
+      if(active)setSelected(books.find(b=>String(b.id)===id)??null)
+    }).catch(()=>undefined);
+    return ()=>{active=false}
+  },[state,book,books,tool,nonce,key]);
   const textAlign = direction === 'rtl' ? 'right' : 'left';
 
   const open = useCallback(async (url: string) => {

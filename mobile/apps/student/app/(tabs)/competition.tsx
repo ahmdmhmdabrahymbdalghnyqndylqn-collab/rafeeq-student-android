@@ -87,7 +87,9 @@ export default function CompetitionScreen() {
   const [room, setRoom] = useState<Room | null>(null);
   const [historyOpen,setHistoryOpen]=useState(false);
   const [contactsOpen,setContactsOpen]=useState(false);
+  const {tool,nonce}=useLocalSearchParams<{tool?:string;nonce?:string}>();
   const [section,setSection]=useState<'menu'|'setup'|'available'>('menu');
+  useEffect(()=>{const timer=setTimeout(()=>{if(tool==='setup')setSection('setup');if(tool==='messages')setContactsOpen(true)},0);return ()=>clearTimeout(timer)},[tool,nonce]);
   const [chatPeer,setChatPeer]=useState<string|undefined>();
   const [userId, setUserId] = useState('');
   const {peer,notification,roomId:requestedRoomId}=useLocalSearchParams<{peer?:string;notification?:string;roomId?:string}>();

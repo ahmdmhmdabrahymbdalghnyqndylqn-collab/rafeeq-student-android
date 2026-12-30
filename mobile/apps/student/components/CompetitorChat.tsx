@@ -1,3 +1,4 @@
+import {badgeRead} from '../lib/chat-badge';
 import { Text, TextInput } from './Typography';
 import { useAppearance, nightStyles } from '../lib/appearance';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -378,6 +379,7 @@ function Conversation({
         for (const m of fresh) m.delivered = delivered.has(m.id);
       }
       const newest = fresh.find((m) => m.sender_id === contact.peer_id);
+      if(nearEnd.current)badgeRead(fresh.map(m=>m.id));
       void signal(nearEnd.current && newest && newest.id !== lastRead.current ? newest.id : null);
       setRows((old) =>
         sort(Array.from(new Map([...old, ...fresh].map((m) => [m.id, m])).values())),

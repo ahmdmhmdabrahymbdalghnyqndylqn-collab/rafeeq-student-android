@@ -1,3 +1,5 @@
+import {useEffect} from 'react';
+import {loadFeedback} from '../lib/feedback';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
@@ -6,10 +8,10 @@ import { AppearanceProvider,useAppearance } from '../lib/appearance';
 import { LocaleProvider } from '../lib/locale';
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+  handleNotification: async n => n.request.content.data?.type==='daily-challenge'?{shouldShowBanner:false,shouldShowList:false,shouldPlaySound:false,shouldSetBadge:false}:({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
-function RootStack(){const {dark}=useAppearance();return <><StatusBar style={dark?"light":"dark"}/><Stack screenOptions={{animation:"fade",headerShown:false,contentStyle:{backgroundColor:dark?'#2A1C0D':'#FFFFFF'}}}/></>;}
+function RootStack(){useEffect(()=>{void loadFeedback()},[]);const {dark}=useAppearance();return <><StatusBar style={dark?"light":"dark"}/><Stack screenOptions={{animation:"fade",headerShown:false,contentStyle:{backgroundColor:dark?'#2A1C0D':'#FFFFFF'}}}/></>;}
 export default function RootLayout() {
   return (
     <LocaleProvider>

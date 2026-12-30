@@ -1,5 +1,6 @@
+import {TapTarget as Pressable} from './TapTarget';
 import {Text} from './Typography';
-import {Image, Pressable, StyleSheet, View, type ImageSourcePropType, type ViewStyle} from 'react-native';
+import {Image, StyleSheet, View, type ImageSourcePropType, type ViewStyle} from 'react-native';
 import {useAppearance,nightStyles} from '../lib/appearance';
 import {AquaHeader,brandImage} from './AquaHeader';
 import {router} from 'expo-router';

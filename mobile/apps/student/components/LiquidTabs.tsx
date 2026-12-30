@@ -1,8 +1,12 @@
+import {useChatBadge} from '../lib/chat-badge';
+import {TabShortcuts} from './TabShortcuts';
+import {tap,useFeedback} from '../lib/feedback';
+import {PearlBot} from './PearlBot';
 import {Text} from './Typography';
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
-  Animated, AccessibilityInfo, Vibration, Platform,
+  Animated, AccessibilityInfo,
   Image,
   Keyboard,
   PanResponder,
@@ -28,12 +32,15 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
     0,
     entries.findIndex((e) => e[0] === state.routes[state.index]?.name),
   );
+  const [menu,setMenu]=useState("");
+  const {motion}=useFeedback();
+  const count=useChatBadge();
   const reduce=useRef(false);
   useEffect(()=>{
-    void AccessibilityInfo.isReduceMotionEnabled().then(v=>{reduce.current=v});
-    const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',v=>{reduce.current=v});
+    void AccessibilityInfo.isReduceMotionEnabled().then(v=>{reduce.current=!motion||v});
+    const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',v=>{reduce.current=!motion||v});
     return ()=>sub.remove();
-  },[]);
+  },[motion]);
   const cell = width / entries.length;
   const [position] = useState(() => new Animated.Value(0));
   const diameter=Math.min(59,cell*.89,Math.max(43,59*densityScale));
@@ -73,7 +80,7 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
   useEffect(() => {
     if (dragging.current) return;
     if (cell > 0 && lastSelected.current !== selected) {
-      if(!reduce.current&&Platform.OS==="android")Vibration.vibrate(9);
+      tap();
       if(!reduce.current){
         ripple.setValue(0);
         Animated.timing(ripple,{toValue:1,duration:670,useNativeDriver:true}).start();
@@ -169,9 +176,9 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
             accessibilityRole="tab"
             accessibilityLabel={label}
             accessibilityState={{ selected: i === selected }}
-            onPress={() => move(i)}
+            onLongPress={()=>{tap();setMenu(name)}} onPress={() => move(i)}
           >
-            <Image
+            {name==="teacher"?<PearlBot size={39*densityScale}/>:<Image
               accessible={false}
               source={name==='index'?symbols.index:icon}
               style={{
@@ -180,10 +187,12 @@ export function LiquidTabs({ state, entries }: TabProps & { entries: readonly En
                 resizeMode: 'contain',
                 ...(name==='index'?{width:24,height:39*densityScale,tintColor: dark ? '#FFF5DD' : '#663508'}:{}),
               }}
-            />
+            />}
+            {name==='competition'&&count>0&&<View style={{position:'absolute',right:3,top:0,borderRadius:14,minWidth:19,paddingHorizontal:3,backgroundColor:'#7A361D',borderWidth:1,borderColor:'#FFF0CC'}}><Text style={{color:'#FFF9EA',fontSize:11,textAlign:'center'}}>{count>99?'99+':count}</Text></View>}
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.76} style={[s.label,{fontSize:Math.max(10,12*densityScale),fontWeight:i===selected?'900':'600',color:dark?'#FFF4DC':i===selected?'#864608':'#332217'}]}>{label}</Text>
           </Pressable>
         ))}
+        <TabShortcuts name={menu} close={()=>setMenu("")}/>
       </View>
     </View>
   );

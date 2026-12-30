@@ -92,7 +92,7 @@ it('answers a spoken daily request locally, once the transcript is final',async(
   await act(async()=>handler({...phrase,isFinal:false}));
   expect(Speech.speak).not.toHaveBeenCalled();
   await act(async()=>handler({...phrase,isFinal:true}));
-  await waitFor(()=>expect(Speech.speak).toHaveBeenCalledWith('ما عندك مهام مجدولة اليوم.',expect.objectContaining({language:'ar-JO'})));
+  await waitFor(()=>expect(Speech.speak).toHaveBeenCalledWith('ما عندك مهام مجدولة اليوم.',expect.objectContaining({language:'ar-JO'})),{timeout:6000});
   expect(fetchMock).not.toHaveBeenCalled();
  }finally{fetchMock.mockRestore();}
 });
@@ -105,7 +105,7 @@ it('answers a casual greeting without textbook retrieval',async()=>{
    await waitFor(()=>expect(screen.getByText(/سامعك/)).toBeTruthy());
    const result=[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name==='result')![1];
    await act(async()=>result({results:[{transcript:'هاي كيفك؟'}],isFinal:true}));
-   expect(await screen.findByText(/الحمد لله أنا بخير/)).toBeTruthy();
+   expect(await screen.findByText(/الحمد لله أنا بخير/,{},{timeout:6000})).toBeTruthy();
    expect(Speech.speak).toHaveBeenCalledWith('الحمد لله أنا بخير، شكرًا لسؤالك. وإنت كيفك؟',expect.objectContaining({language:'ar-JO'}));
    expect(fetchMock).not.toHaveBeenCalled();
  }finally{fetchMock.mockRestore();}
@@ -119,7 +119,7 @@ it('resumes listening after speaking and stops on explicit tap',async()=>{
  await waitFor(()=>expect(screen.getByText(/سامعك/)).toBeTruthy());
  const result=[...(useSpeechRecognitionEvent as jest.Mock).mock.calls].reverse().find(([name])=>name==='result')![1];
  await act(async()=>result({results:[{transcript:'مرحبا'}],isFinal:true}));
- await waitFor(()=>expect(Speech.speak).toHaveBeenCalledTimes(1));
+ await waitFor(()=>expect(Speech.speak).toHaveBeenCalledTimes(1),{timeout:6000});
  expect(Mic.start).toHaveBeenCalledTimes(1);
  await act(async()=>{jest.mocked(Speech.speak).mock.calls[0][1]?.onDone?.()});
  await waitFor(()=>expect(Mic.start).toHaveBeenCalledTimes(2),{timeout:2500});

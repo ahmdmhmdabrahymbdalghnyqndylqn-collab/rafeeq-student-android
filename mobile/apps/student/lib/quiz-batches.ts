@@ -4,6 +4,7 @@ export async function runQuizBatches(
   ready: () => number,
   attempts: number,
   load: (batch: number, wanted: number) => Promise<void>,
+  concurrency:1|2=2,
 ) {
   let next = 0;
   let reserved = 0;
@@ -23,7 +24,7 @@ export async function runQuizBatches(
       }
     }
   }
-  const results = await Promise.allSettled([worker(), worker()]);
+  const results = await Promise.allSettled(Array.from({length:concurrency},()=>worker()));
   for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
 

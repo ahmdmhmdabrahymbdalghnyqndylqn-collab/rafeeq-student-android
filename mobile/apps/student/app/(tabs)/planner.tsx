@@ -30,6 +30,8 @@ export default function PlannerScreen() {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const [formOpen,setFormOpen]=useState(false);
+  const {tool,nonce}=useLocalSearchParams<{tool?:string;nonce?:string}>();
+  useEffect(()=>{const timer=setTimeout(()=>{if(tool==='add')setFormOpen(true)},0);return ()=>clearTimeout(timer)},[tool,nonce]);
   const formScroll=useRef<ScrollViewInstance>(null);
   const focusedField=useRef(0);
   const fieldFocus=useCallback((y:number)=>{focusedField.current=y;requestAnimationFrame(()=>formScroll.current?.scrollTo({y,animated:true}));},[]);

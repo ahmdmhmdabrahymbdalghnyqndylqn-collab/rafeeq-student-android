@@ -1,3 +1,4 @@
+import {tap} from '../lib/feedback';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -166,6 +167,7 @@ export function GlassPressable({ children, style, ...props }: PressableProps) {
   return (
     <Pressable
       {...props}
+      onPress={props.onPress?event=>{tap();props.onPress?.(event)}:undefined}
       style={(state) => {
         const combined = StyleSheet.flatten([
           dark ? darkPearlGlass : pearlGlass,

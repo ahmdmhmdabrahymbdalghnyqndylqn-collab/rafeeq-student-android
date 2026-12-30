@@ -1,3 +1,6 @@
+import {FocusHost} from '../../components/FocusHost';
+import {LiveVoiceHost} from '../../components/HomeVoice';
+import {refreshDailyReminders} from '../../lib/daily-reminders';
 import {useEffect} from 'react';
 import {supabase} from '../../lib/supabase';
 import { ActivityIndicator, AppState, Image, View } from 'react-native';
@@ -18,6 +21,11 @@ export default function StudentTabsLayout() {
   const { t } = useLocale();
   const { configured, ready, session, profileReady, profileComplete } = useAuth();
   const userId=session?.user.id;
+  useEffect(()=>{if(!userId||!profileComplete)return;
+    const refresh=()=>void refreshDailyReminders(userId).catch(()=>undefined);
+    refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active')refresh()});
+    return ()=>sub.remove()
+  },[userId,profileComplete]);
   useCompetitionPush(profileComplete?userId:undefined);
   useEffect(()=>{const client=supabase;if(!client||!userId)return;const touch=(online:boolean)=>{void client.rpc('rafeeq_touch_presence',{is_online:online});};if(AppState.currentState!=='background'&&AppState.currentState!=='inactive')touch(true);const timer=setInterval(()=>{if(AppState.currentState==='active')touch(true);},25000);const subscription=AppState.addEventListener('change',state=>{if(state==='active')touch(true);});return()=>{clearInterval(timer);subscription.remove();void client.rpc('rafeeq_touch_presence',{is_online:false});};},[userId]);
   if (!ready)
@@ -58,7 +66,7 @@ export default function StudentTabsLayout() {
     direction: 'ltr' as const,
   };
   return (
-    <Tabs
+    <><Tabs
       tabBar={props=><LiquidTabs {...props} entries={routes}/>}
       screenOptions={{
         headerShown: false,
@@ -96,6 +104,6 @@ export default function StudentTabsLayout() {
           }}
         />
       ))}
-    </Tabs>
+    </Tabs><FocusHost key={userId}/><LiveVoiceHost/></>
   );
 }

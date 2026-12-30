@@ -1,3 +1,4 @@
+import { memoryEnabled } from './feedback';
 import { loadStudyTasks, type StudyTask } from './study-plan';
 import { asksAboutToday, dailySummary } from './today';
 import { supabase } from './supabase';
@@ -93,7 +94,9 @@ export async function personalReply(q: string, ar: boolean, last = '') {
   ) {
     const p = await fetchPoints().catch(() => null);
     if (!p)
-      return ar ? 'ما قدرت أحمّل نقاطك الآن، جرّب مرة ثانية.' : 'Your points are unavailable right now.';
+      return ar
+        ? 'ما قدرت أحمّل نقاطك الآن، جرّب مرة ثانية.'
+        : 'Your points are unavailable right now.';
     return ar
       ? 'رصيدك ' +
           p.points +
@@ -174,7 +177,7 @@ export async function rememberStudy(user: string | undefined, q: string, subject
     return;
   try {
     const auth = await supabase.auth.getSession();
-    if (auth.data.session?.user.id !== user) return;
+    if (auth.data.session?.user.id !== user || !(await memoryEnabled(user))) return;
     await supabase.rpc('rafeeq_remember_study', {
       request_text: [subject, q].filter(Boolean).join(' · ').slice(0, 240),
     });
@@ -188,7 +191,9 @@ export async function accountReply(q: string, ar: boolean, user?: Account, last 
     .trim()
     .split(/\s+/)[0];
   if (
-    /^(?:انا مين|أنا مين|شو اسمي|ما اسمي|بتعرف اسمي|مين انا|what.s my name|who am i)[؟?!. ]*$/i.test(q)
+    /^(?:انا مين|أنا مين|شو اسمي|ما اسمي|بتعرف اسمي|مين انا|what.s my name|who am i)[؟?!. ]*$/i.test(
+      q,
+    )
   )
     return name
       ? ar
@@ -203,7 +208,8 @@ export async function accountReply(q: string, ar: boolean, user?: Account, last 
       q,
     )
   ) {
-    if (!user || !supabase) return ar ? 'ما قدرت أفتح الذاكرة الآن.' : 'Memory unavailable.';
+    if (!user || !supabase || !(await memoryEnabled(user.id)))
+      return ar ? 'ما قدرت أفتح الذاكرة الآن.' : 'Memory unavailable.';
     try {
       const { data, error } = await supabase
         .from('rafeeq_tutor_memory')
@@ -225,14 +231,25 @@ export async function accountReply(q: string, ar: boolean, user?: Account, last 
     }
   }
   const reply = await personalReply(q, ar, last);
-  if (reply && name && !last && /^(?:مرحبا|هلا|أهلا|السلام عليكم|صباح الخير|hello|hi)[.!؟? ]*$/i.test(q))
+  if (
+    reply &&
+    name &&
+    !last &&
+    /^(?:مرحبا|هلا|أهلا|السلام عليكم|صباح الخير|hello|hi)[.!؟? ]*$/i.test(q)
+  )
     return ar ? 'أهلًا أستاذ ' + name + '، كيفك اليوم؟' : 'Hello ' + name + '! How are you?';
   return reply;
 }
 
 export async function resumeStudy(question: string, id?: string) {
-  if (!id || !supabase || !isFollowUp(question) || !/آخر|اخر|السابق|وقفنا|last|previous/i.test(question))
+  if (
+    !id ||
+    !supabase ||
+    !isFollowUp(question) ||
+    !/آخر|اخر|السابق|وقفنا|last|previous/i.test(question)
+  )
     return question;
+  if (!(await memoryEnabled(id))) return question;
   try {
     const { data, error } = await supabase
       .from('rafeeq_tutor_memory')
@@ -249,4 +266,11 @@ export async function resumeStudy(question: string, id?: string) {
   } catch {
     return question;
   }
+}
+
+export async function clearStudyMemory(userId: string) {
+  if (!userId || !supabase || (await supabase.auth.getSession()).data.session?.user.id !== userId)
+    throw new Error('Sign in required');
+  const { error } = await supabase.from('rafeeq_tutor_memory').delete().eq('user_id', userId);
+  if (error) throw error;
 }

@@ -179,7 +179,9 @@ export async function configureReminders(enabled: boolean) {
     if (!permission.granted) throw new Error('permission');
   }
   await AsyncStorage.setItem('rafeeq.reminders.' + user, enabled ? 'on' : 'off');
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  const pending=await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(pending.filter(({content:{data}})=>data?.type==='study-start'&&data.userId===user)
+    .map(({identifier})=>Notifications.cancelScheduledNotificationAsync(identifier)));
   for (const task of tasks.filter(
     (item) => !item.completed && Date.parse(item.startsAt) > Date.now(),
   )) {

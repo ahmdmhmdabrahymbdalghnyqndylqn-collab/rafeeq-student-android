@@ -1,3 +1,5 @@
+import { clearStudyMemory } from '../lib/assistant';
+import { useFeedback, setFeedback, tap, memoryEnabled, setMemory } from '../lib/feedback';
 import { ensureChatPush } from '../lib/competition-push';
 import { Text } from '../components/Typography';
 import { router, Redirect } from 'expo-router';
@@ -14,13 +16,16 @@ import { useAuth } from '../lib/auth';
 export default function Preferences() {
   const { dark, toggle } = useAppearance();
   const ink = dark ? '#F5F5F5' : palette.ink;
-  const { locale, setLocale, t } = useLocale();
+  const { locale, french, setLocale, t } = useLocale();
   const { session } = useAuth();
   const [enabled, setEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const feedback = useFeedback();
+  const [recall, setRecall] = useState(false);
   const user = session?.user.id;
   useEffect(() => {
+    if (user) void memoryEnabled(user).then(setRecall);
     if (user) void remindersEnabled(user).then(setEnabled);
   }, [user]);
   if (!session) return <Redirect href="/sign-in" />;
@@ -84,6 +89,102 @@ export default function Preferences() {
             }}
           />
         </GlassPanel>
+        {(['haptics', 'motion', 'memory'] as const).map((field) => {
+          const title =
+            field === 'haptics'
+              ? ar
+                ? 'اهتزاز عند الضغط'
+                : french
+                  ? 'Vibrer au toucher'
+                  : 'Touch vibration'
+              : field === 'motion'
+                ? ar
+                  ? 'حركة الروبوت والشريط'
+                  : french
+                    ? 'Animations'
+                    : 'Bot and tab motion'
+                : ar
+                  ? 'تذكّر طلباتي الصوتية'
+                  : french
+                    ? 'Mémoire vocale'
+                    : 'Remember voice requests';
+          return (
+            <GlassPanel
+              key={field}
+              style={{
+                padding: 14,
+                borderRadius: 18,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <Text style={{ color: ink, fontWeight: '800', flex: 1 }}>{title}</Text>
+              <Switch
+                accessibilityLabel={title}
+                testID={'preference-' + field}
+                trackColor={{ true: '#916130', false: '#888888' }}
+                value={field === 'memory' ? recall : feedback[field]}
+                onValueChange={async (next) => {
+                  try {
+                    if (field === 'memory') {
+                      if (!user) return;
+                      await setMemory(user, next);
+                      setRecall(next);
+                    } else {
+                      await setFeedback(field, next);
+                      if (next) tap();
+                    }
+                  } catch {
+                    setNotice(ar ? 'تعذر حفظ الاختيار' : 'Could not save setting');
+                  }
+                }}
+              />
+            </GlassPanel>
+          );
+        })}
+        <GlassPressable
+          style={{ borderRadius: 18, padding: 14 }}
+          onPress={() => {
+            if (!user) return;
+            const label = ar ? 'حذف ذاكرة معلمك' : french ? 'Effacer la mémoire' : 'Clear tutor memory';
+            Alert.alert(
+              label,
+              ar
+                ? 'سيتم حذف الطلبات المحفوظة للتخصيص. يبقى أرشيفك كما هو.'
+                : french
+                  ? 'Les archives sont conservées.'
+                  : 'Your archive will be kept.',
+              [
+                { text: ar ? 'إلغاء' : french ? 'Annuler' : 'Cancel', style: 'cancel' },
+                {
+                  text: label,
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await setMemory(user, false);
+                      setRecall(false);
+                      await clearStudyMemory(user);
+                      setNotice(ar ? 'تم حذف الذاكرة' : french ? 'Mémoire effacée' : 'Memory cleared');
+                    } catch {
+                      setNotice(
+                        ar
+                          ? 'تعذّر الحذف، تحقق من الاتصال'
+                          : french
+                            ? 'Échec de suppression'
+                            : 'Could not delete memory',
+                      );
+                    }
+                  },
+                },
+              ],
+            );
+          }}
+        >
+          <Text style={{ color: ink, fontWeight: '700' }}>
+            {ar ? 'حذف ذاكرة معلمك' : french ? 'Effacer la mémoire' : 'Clear tutor memory'}
+          </Text>
+        </GlassPressable>
         {notice ? (
           <View>
             <Text accessibilityRole="alert" style={{ color: ink }}>
@@ -99,15 +200,15 @@ export default function Preferences() {
             {ar ? 'لغة التطبيق' : 'App language'}
           </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {(['ar', 'en'] as const).map((value) => (
+            {(['ar', 'en', 'fr'] as const).map((value) => (
               <Pill
                 key={value}
-                active={locale === value}
-                label={value === 'ar' ? 'العربية' : 'English'}
+                active={(french ? 'fr' : locale) === value}
+                label={value === 'ar' ? 'العربية' : value === 'fr' ? 'Français' : 'English'}
                 onPress={() => {
                   void setLocale(value)
                     .then(async () => {
-                      if (user && supabase) {
+                      if (user && supabase && value !== 'fr') {
                         const { error } = await supabase
                           .from('profiles')
                           .update({ preferred_locale: value })

@@ -1,6 +1,8 @@
+import { memoryEnabled } from '../lib/feedback';
 import { accountReply, rememberStudy, resumeStudy } from '../lib/assistant';
 import { notifyCompetitionMessage } from '../lib/competition-push';
 import { supabase } from '../lib/supabase';
+jest.mock('../lib/feedback', () => ({ memoryEnabled: jest.fn(async () => true) }));
 jest.mock('../lib/study-plan', () => ({ loadStudyTasks: async () => [] }));
 jest.mock('../lib/supabase', () => ({
   supabase: {
@@ -40,4 +42,13 @@ test('zero accepted devices is not push success', async () => {
   expect((await notifyCompetitionMessage('mock')).ok).toBe(false);
   (supabase!.functions.invoke as jest.Mock).mockResolvedValueOnce({ data: { accepted: 1 } });
   expect((await notifyCompetitionMessage('mock')).ok).toBe(true);
+});
+
+test('opt-out prevents both recall and writes', async () => {
+  (memoryEnabled as jest.Mock).mockResolvedValue(false);
+  jest.clearAllMocks();
+  expect(await resumeStudy('كمل آخر درس', 'a')).toBe('كمل آخر درس');
+  expect(await accountReply('شو كنت طالب', true, a)).not.toContain('الطاقة');
+  await rememberStudy('a', 'اشرح الطاقة');
+  expect(supabase!.rpc).not.toHaveBeenCalled();
 });

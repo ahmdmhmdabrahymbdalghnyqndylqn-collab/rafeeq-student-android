@@ -1,3 +1,4 @@
+import {badgeReceived,resetBadge} from './chat-badge';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
@@ -101,6 +102,7 @@ export function useCompetitionPush(userId?: string) {
         typeof data.peer === 'string' &&
         typeof data.messageId === 'string'
       ) {
+        badgeReceived(data.messageId,data.peer);
         void client.rpc('rafeeq_receipts', { peer: data.peer, ids: [data.messageId] }).then(
           () => undefined,
           () => undefined,
@@ -127,6 +129,9 @@ export function useCompetitionPush(userId?: string) {
       const data = r.notification.request.content.data;
       const key = r.notification.request.identifier;
       if (lastResponse === key) return;
+      if(data?.type==='daily-challenge'&&data.userId===userId){
+        lastResponse=key;router.navigate('/daily');return;
+      }
       if (
         data?.type === 'study-start' &&
         data.userId === userId &&
@@ -182,6 +187,7 @@ export function useCompetitionPush(userId?: string) {
     });
     return () => {
       clearInterval(outboxTimer);
+      resetBadge();
       active = false;
       received.remove();
       state.remove();

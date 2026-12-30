@@ -1,16 +1,17 @@
+import {TapTarget as Pressable} from '../../components/TapTarget';
+import {dailyHistory,dailyProgress} from '../../lib/daily-history';
 import {AchievementBar} from '../../components/Pearl';
 import {rewardScore,rewardsChanged} from '../../lib/rewards';
-import { HomeVoice } from '../../components/HomeVoice';
+import {PearlBot} from '../../components/PearlBot';
 import { Ring } from '../../components/Achievements';
 import { summarize, fetchPoints } from '../../lib/assistant';
 import { Text } from '../../components/Typography';
-import { router } from 'expo-router';
+import {router,useLocalSearchParams} from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   DeviceEventEmitter,
   Image,
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -54,10 +55,12 @@ export default function HomeScreen() {
   return <Dashboard key={session?.user.id} />;
 }
 function Dashboard() {
-  const [voice, setVoice] = useState(false);
+
   const [points, setPoints] = useState<number | null>(null);
   const [details, setDetails] = useState(false);
-  const { locale } = useLocale(),
+  const {tool,nonce}=useLocalSearchParams<{tool?:string;nonce?:string}>();
+  useEffect(()=>{const timer=setTimeout(()=>{if(tool==='achievements')setDetails(true)},0);return ()=>clearTimeout(timer)},[tool,nonce]);
+  const { locale, french, t } = useLocale(),
     ar = locale === 'ar';
   const { dark, toggle } = useAppearance();
   const { width, height } = useWindowDimensions();
@@ -127,12 +130,14 @@ function Dashboard() {
   }, []);
   const { today, done, minutes, percent, streak } = summarize(tasks, now);
   const [score,setScore]=useState<number|null>(null);
+  const [best,setBest]=useState(0);
   const user=session?.user.id;
   useEffect(()=>{
     if(!user)return;
     let seq=0;
     const refresh=()=>{
       const token=++seq;
+      void dailyHistory(user).then(rows=>{if(token===seq)setBest(dailyProgress(rows).best)}).catch(()=>undefined);
       void rewardScore(user,tasks.filter(t=>t.completed).map(t=>t.id)).then(total=>{if(token===seq)setScore(total)}).catch(()=>{if(token===seq)setScore(null)});
     };
     refresh();
@@ -254,13 +259,13 @@ function Dashboard() {
             {
               id: 'statistics',
               path: '/statistics' as const,
-              label: ar ? 'إحصائياتي' : 'Statistics',
+              label: ar ? 'إحصائياتي' : french?'Statistiques':'Statistics',
               icon: artwork.stats,
             },
             ...[pages[1], pages[3], pages[2]].map((item) => ({
               id: item.path.slice(1),
               path: item.path,
-              label: item.path === '/planner' ? (ar ? 'جدولي' : 'Schedule') : ar ? item.ar : item.en,
+              label: french?t(item.path.slice(1)):item.path === '/planner' ? (ar ? 'جدولي' : 'Schedule') : ar ? item.ar : item.en,
               icon: item.path === '/planner' ? artwork.planner : item.icon,
             })),
           ].map((item) => (
@@ -326,10 +331,7 @@ function Dashboard() {
             onPress={() => router.navigate('/teacher')}
             style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
           >
-            <Image
-              source={artwork.teacher}
-              style={{ width: 67 * size, height: 66 * size, resizeMode: 'contain' }}
-            />
+            <PearlBot best={best} size={66*size}/>
             <Text
               style={{
                 flex: 1,
@@ -339,13 +341,13 @@ function Dashboard() {
                 color: headInk,
               }}
             >
-              {ar ? 'معلمك' : 'Your tutor'}
+              {t('teacher')}
             </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={ar ? 'اسأل بصوتك' : 'Ask by voice'}
-            onPress={() => setVoice(true)}
+            onPress={() => DeviceEventEmitter.emit('rafeeq.live.open')}
             style={{
               ...button,
               width: 44,backgroundColor:dark?"#7D4A20":"#F8D99A",
@@ -358,7 +360,7 @@ function Dashboard() {
           </Pressable>
         </GlassPanel>
       </ScrollView>
-      {voice && <HomeVoice ar={ar} close={() => setVoice(false)} />}
+
       <Modal visible={details} transparent animationType="fade" onRequestClose={() => setDetails(false)}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#2B1B0A80' }}>
           <Pressable style={{ flex: 1 }} onPress={() => setDetails(false)} />

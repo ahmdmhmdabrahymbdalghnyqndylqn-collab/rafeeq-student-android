@@ -101,7 +101,7 @@ export default function SignInScreen() {
     ],
   });
   const styles = useFormStyles();
-  const { direction, locale, setLocale } = useLocale();
+  const { direction, locale, french, setLocale } = useLocale();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -237,7 +237,8 @@ export default function SignInScreen() {
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Pill label="العربية" active={locale === 'ar'} onPress={() => void setLocale('ar')} />
-            <Pill label="English" active={locale === 'en'} onPress={() => void setLocale('en')} />
+            <Pill label="English" active={!french && locale === 'en'} onPress={() => void setLocale('en')} />
+            <Pill label="Français" active={french} onPress={() => void setLocale('fr')} />
           </View>
 
           <Animated.View style={fall(0)}>
