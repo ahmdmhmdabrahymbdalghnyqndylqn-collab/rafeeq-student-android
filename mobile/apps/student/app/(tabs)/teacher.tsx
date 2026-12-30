@@ -42,15 +42,35 @@ const QUIZ_BATCH_SIZE = 3;
 const QUIZ_BATCH_TIMEOUT_MS = 60_000;
 
 const bot = require('../../assets/pearl/bot.png');
+const tutorIcons={
+  archive:require('../../assets/tutor/archive.png'),
+  board:require('../../assets/tutor/board.png'),
+  camera:require('../../assets/tutor/camera.png'),
+  daily:require('../../assets/tutor/daily.png'),
+  exercise:require('../../assets/tutor/exercise.png'),
+  genius:require('../../assets/tutor/genius.png'),
+  lesson:require('../../assets/tutor/lesson.png'),
+  long:require('../../assets/tutor/long.png'),
+  mistakes:require('../../assets/tutor/mistakes.png'),
+  oral:require('../../assets/tutor/oral.png'),
+  report:require('../../assets/tutor/report.png'),
+  rescue:require('../../assets/tutor/rescue.png'),
+  review:require('../../assets/tutor/review.png'),
+  saved:require('../../assets/tutor/saved.png'),
+  short:require('../../assets/tutor/short.png'),
+  spaced:require('../../assets/tutor/spaced.png'),
+  speed:require('../../assets/tutor/speed.png'),
+  summary:require('../../assets/tutor/summary.png'),
+};
 const studyTools = {
-  lesson: {fr:'Explication',ar:'شرح الدرس',en:'Explain a lesson',icon:artwork.library},
-  exercise: {fr:'Résoudre',ar:'حلّ سؤال',en:'Solve a question',icon:artwork.tasks},
-  short: {fr:'Quiz court',ar:'امتحان قصير',en:'Short quiz',icon:artwork.clock},
-  genius: {fr:'Olympiades',ar:'وضع العباقرة',en:'Olympiad mode',icon:artwork.trophy},
-  long: {fr:'Examen long',ar:'امتحان طويل',en:'Long exam',icon:artwork.trophy},
-  summary: {fr:'Résumé',ar:'تلخيص الدرس',en:'Summarize',icon:artwork.books},
-  review: {fr:'Révision',ar:'مراجعة',en:'Review',icon:artwork.stats},
-  archive: {fr:'Mes examens',ar:'امتحاناتي السابقة',en:'Exam archive',icon:artwork.clock},
+  lesson: {fr:'Explication',ar:'شرح الدرس',en:'Explain a lesson',icon:tutorIcons.lesson},
+  exercise: {fr:'Résoudre',ar:'حلّ سؤال',en:'Solve a question',icon:tutorIcons.exercise},
+  short: {fr:'Quiz court',ar:'امتحان قصير',en:'Short quiz',icon:tutorIcons.short},
+  genius: {fr:'Olympiades',ar:'وضع العباقرة',en:'Olympiad mode',icon:tutorIcons.genius},
+  long: {fr:'Examen long',ar:'امتحان طويل',en:'Long exam',icon:tutorIcons.long},
+  summary: {fr:'Résumé',ar:'تلخيص الدرس',en:'Summarize',icon:tutorIcons.summary},
+  review: {fr:'Révision',ar:'مراجعة',en:'Review',icon:tutorIcons.review},
+  archive: {fr:'Mes examens',ar:'امتحاناتي السابقة',en:'Exam archive',icon:tutorIcons.archive},
   chat: {fr:'Mon professeur',ar:'محادثة مع معلمك',en:'Chat with your tutor',icon:bot},
 };
 type StudyTool=keyof typeof studyTools;
@@ -667,7 +687,7 @@ function TeacherContent() {
   const lessonAction=setup&&(page==='lesson'||page==='summary'||page==='review')?page:null;
   const canConfirm=!(pendingExam||lessonAction)||(!!unit.trim()&&!thinking&&!!loaded&&loaded===historyKey);
   if(page==='hub'){
-    const iconHeight=Math.min(64,Math.max(32,windowHeight*.122-57));
+    const iconHeight=Math.min(60,Math.max(46,windowHeight*.12-54));
     return <AppSurface>
       <View style={[styles.page,{paddingHorizontal:16}]}>
         <TitleBar title={t('teacher')} onBack={back}/>
@@ -682,13 +702,13 @@ function TeacherContent() {
                 <Image source={studyTools[tool].icon} style={{height:iconHeight,width:'78%',resizeMode:'contain'}}/>
                 <Text style={styles.quickText}>{studyTools[tool][ui]}</Text>
                 {(tool==='short'||tool==='long')&&<Text style={styles.hubDetail}>
-                  {tool==='long'?(ar?'١٥ سؤالًا · متقدّم جدًا':'15 questions · Expert'):(ar?'٣ أسئلة':'3 questions')}
+                  {tool==='long'?(ar?'١٥ سؤالًا · متقدّم جدًا':french?'15 questions · Expert':'15 questions · Expert'):(ar?'٣ أسئلة':'3 questions')}
                 </Text>}
               </GlassPressable>
             )}
           </View>
           <GlassPressable accessibilityRole="button" style={[styles.chatLink,{flex:0,minHeight:48}]} onPress={()=>choose('archive')}>
-            <Image source={artwork.clock} style={{width:48,height:40,resizeMode:'contain'}}/>
+            <Image source={tutorIcons.archive} style={{width:48,height:40,resizeMode:'contain'}}/>
             <Text style={styles.quickText}>{studyTools.archive[ui]}</Text>
             <Text style={styles.heroCaption}>{ar?'‹':'›'}</Text>
           </GlassPressable>
@@ -711,13 +731,13 @@ function TeacherContent() {
             <Text style={styles.quickText}>{lowData?'✓ ':'○ '}{ar?'إنترنت ضعيف · طلب واحد في كل مرة':french?'Connexion lente · une requête':'Slow network · one request at a time'}</Text>
           </GlassPressable>
           <View style={[styles.quick,{direction}]}>
-            {(['daily','genius',...Object.keys(labTitles)] as ('daily'|'genius'|Lab)[]).map((item,i)=>
+            {(['daily','genius',...Object.keys(labTitles)] as ('daily'|'genius'|Lab)[]).map(item=>
               <GlassPressable key={item} style={styles.hubTile} accessibilityRole="button" onPress={()=>{
                 if(item==='daily')router.push('/daily');
                 else if(item==='genius')choose(item);
                 else{setQuery('');setLab(item);}
               }}>
-                <Image source={[artwork.trophy,artwork.flame,artwork.classroom,artwork.mic,artwork.tasks,artwork.clock,artwork.planner,artwork.duel,artwork.stats,artwork.library][i]} style={{width:60,height:44,resizeMode:'contain'}}/>
+                <Image source={tutorIcons[item]} style={{width:62,height:51,resizeMode:'contain'}}/>
                 <Text style={[styles.quickText,{textAlign:'center'}]}>{item==='daily'?(ar?'سؤال اليوم':french?'Question du jour':'Daily question'):item==='genius'?(french?'Olympiades':studyTools.genius[ui]):labTitles[item][french?2:ar?0:1]}</Text>
               </GlassPressable>)}
           </View>
@@ -1004,7 +1024,7 @@ const baseAppearanceStyles = StyleSheet.create({
   flex: { flex: 1,minHeight:0 },
   examLines:{gap:7},lineContent:{alignItems:'center',gap:7},lineText:{flex:1,minWidth:0},questionLine:{paddingVertical:6},choiceLine:{...pearlGlass,borderRadius:20,paddingHorizontal:8,paddingVertical:6},correctChoice:{backgroundColor:'#CBEFD2',borderColor:'#72BD74',borderWidth:1.5},optionLetter:{width:27,height:27,borderRadius:14,backgroundColor:'#45403B',borderWidth:1,borderColor:'#7C6346',alignItems:'center',justifyContent:'center'},correctLetter:{backgroundColor:'#178744',borderColor:'#9AE9A3'},letterInk:{color:'white',fontWeight:'900'},correctTick:{color:'#13703C',fontSize:19,fontWeight:'900'},questionSymbol:{color:'white',backgroundColor:'#7C6346',borderRadius:9,width:25,textAlign:'center',fontSize:19,fontWeight:'900'},answerLine:{backgroundColor:'#FBF5EE',borderRadius:19,paddingHorizontal:9,paddingVertical:8,borderWidth:1.5,borderColor:'#7C6346'},answerTrophy:{width:25,height:25,borderRadius:6,resizeMode:'contain'},explanationLine:{...pearlGlass,borderRadius:15,padding:8},questionInk:{color:'#1E1C19',fontWeight:'900'},choiceInk:{color:'#45403B',fontWeight:'600'},correctInk:{color:'#12562C',fontWeight:'800'},answerInk:{color:'#17603D',fontWeight:'900'},explanationInk:{color:'#45403B',fontWeight:'700'},subjectToolbar:{flexDirection:'row',gap:7},subjectButton:{flex:1,...pearlGlass,borderRadius:19,paddingVertical:7,paddingHorizontal:12,alignItems:'center'},subjectToolbarText:{color:palette.navy,fontWeight:'800',fontSize:12},subjectConfirm:{...sapphire,borderRadius:18,padding:8,alignItems:'center'},micButton:{...pearlGlass,width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},micText:{fontSize:21,color:palette.navy},avatarPlaceholder:{backgroundColor:palette.blue,alignItems:'center',justifyContent:'center'},
   hub:{flexGrow:1,justifyContent:'space-evenly',paddingVertical:6,gap:12},
-  hubTile:{width:'48.5%',borderRadius:26,alignItems:'center',justifyContent:'center',paddingVertical:5,gap:2},
+  hubTile:{width:'48.5%',borderRadius:26,alignItems:'center',justifyContent:'center',paddingVertical:9,gap:4},
   hubDetail:{color:palette.muted,textAlign:'center',fontSize:13,fontWeight:'600'},
   chatLink:{flex:1,minHeight:60,borderRadius:28,flexDirection:'row',alignItems:'center',justifyContent:'space-evenly',paddingHorizontal:6},
   teacherHero:{alignItems:'center',gap:4,flexShrink:0},heroRobot:{width:160,height:114,resizeMode:'contain'},heroCaption:{color:palette.ink,fontWeight:'700',fontSize:20,textAlign:'center'},

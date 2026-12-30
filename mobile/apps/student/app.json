@@ -28,7 +28,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/pearl/mark.png",
+          "icon": "./assets/tutor/notification.png",
           "color": "#A87236",
           "defaultChannel": "competition-messages-v2"
         }

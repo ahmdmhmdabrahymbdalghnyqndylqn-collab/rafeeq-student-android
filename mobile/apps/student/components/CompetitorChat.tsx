@@ -1,7 +1,7 @@
 import {badgeRead} from '../lib/chat-badge';
 import { Text, TextInput } from './Typography';
 import { useAppearance, nightStyles } from '../lib/appearance';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -263,6 +263,18 @@ function Conversation({
   const { dark } = useAppearance();
   const s = dark ? nightStyles(baseStyles) : baseStyles;
 
+  const [avatar,setAvatar]=useState('');
+  const [searching,setSearching]=useState(false);
+  const [search,setSearch]=useState('');
+  const {toggle}=useAppearance();
+  useEffect(()=>{
+    let live=true;
+    const bucket=supabase?.storage?.from('rafeeq-avatars');
+    if(bucket)void bucket.createSignedUrl(contact.peer_id+'.jpg',3600).then(({data})=>{
+      if(live&&data?.signedUrl)setAvatar(data.signedUrl);
+    }).catch(()=>undefined);
+    return ()=>{live=false};
+  },[contact.peer_id]);
   const [rows, setRows] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -597,58 +609,30 @@ function Conversation({
   return (
     <KeyboardFrame>
       <View style={{ flex: 1, minHeight: 0, gap: 8 }}>
-        <TitleBar
-          title={contact.display_name}
-          onBack={() => {
-            if (recording.isRecording) void recorder.stop();
-            void setAudioModeAsync({ allowsRecording: false });
-            back();
-          }}
-        />
-        <Text
-          style={{
-            textAlign: 'center',
-            alignSelf: 'center',
-            paddingHorizontal: 14,
-            paddingVertical: 5,
-            borderRadius: 15,
-            overflow: 'hidden',
-            backgroundColor: contact.online
-              ? dark
-                ? '#153D2C'
-                : '#E0F6E9'
-              : dark
-                ? '#453527'
-                : '#FFF6E6',
-            color: contact.online
-              ? dark
-                ? '#8BF1BA'
-                : '#116338'
-              : dark
-                ? '#F5E5CA'
-                : palette.muted,
-            fontWeight: '700',
-          }}
-        >
-          {contact.online && peerState?.peer_typing
-            ? ar
-              ? 'يكتب الآن…'
-              : 'Typing…'
-            : contact.online === null
-              ? ar
-                ? '○ تعذر التحقق'
-                : '○ Status unavailable'
-              : contact.online
-                ? ar
-                  ? '● متصل الآن'
-                  : '● Online'
-                : (ar ? '○ غير متصل' : '○ Offline') +
-                  (contact.last_seen
-                    ? ' · ' +
-                      (ar ? 'آخر ظهور: ' : 'Last seen: ') +
-                      new Date(contact.last_seen).toLocaleString(ar ? 'ar' : 'en')
-                    : '')}
-        </Text>
+        <View style={{flexDirection:'row',direction:ar?'rtl':'ltr',gap:6,alignItems:'center',paddingVertical:6}}>
+          <Pressable accessibilityRole="button" accessibilityLabel={ar?'رجوع':'Back'} hitSlop={6}
+            style={{minWidth:30,minHeight:46,justifyContent:'center',alignItems:'center'}}
+            onPress={()=>{if(recording.isRecording)void recorder.stop();void setAudioModeAsync({allowsRecording:false});back()}}>
+            <Text style={{fontSize:34,lineHeight:42,color:dark?'#FFF2DF':palette.ink}}>{ar?'›':'‹'}</Text>
+          </Pressable>
+          <View style={[s.avatar,{width:52,height:52,borderRadius:26,overflow:'hidden'}]}>
+            {avatar?<Image source={{uri:avatar}} onError={()=>setAvatar('')} style={{width:52,height:52}}/>:
+              <Text style={[s.avatarText,{fontSize:22}]}>{contact.display_name?.slice(0,1)}</Text>}
+          </View>
+          <View style={{flex:1,paddingHorizontal:4}}>
+            <Text numberOfLines={1} style={{fontWeight:'800',fontSize:19,color:dark?'#FFF7EC':'#342012',textAlign:ar?'right':'left'}}>{contact.display_name}</Text>
+            <Text numberOfLines={1} style={{fontSize:13,textAlign:ar?'right':'left',color:contact.online?(dark?'#96F5BF':'#236039'):dark?'#E3CCAE':palette.muted}}>
+              {peerState?.peer_typing?(ar?'يكتب الآن…':'Typing…'):contact.online===null?(ar?'غير معروف':'Unknown'):contact.online?(ar?'● متصل الآن':'● Online'):(ar?'○ غير متصل':'○ Offline')}
+            </Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={ar?'البحث في الرسائل المحملة':'Search loaded messages'} onPress={()=>{setSearching(!searching);setSearch('')}} style={s.headButton}>
+            <Text style={s.symbol}>•••</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={ar?'تغيير المظهر':'Change theme'} onPress={toggle} style={s.headButton}>
+            <Text style={s.symbol}>{dark?'☀':'☾'}</Text>
+          </Pressable>
+        </View>
+        {searching&&<GlassPanel style={s.composer}><TextInput autoFocus value={search} onChangeText={setSearch} style={s.input} placeholderTextColor={dark?'#DCC5AC':palette.muted} placeholder={ar?'ابحث في الرسائل المحمّلة':'Search loaded messages'}/></GlassPanel>}
         <ScrollView
           ref={scroll}
           scrollEventThrottle={100}
@@ -669,10 +653,12 @@ function Conversation({
               onPress={() => void loadOlder()}
             />
           )}
-          {rows.map((m) => (
+          {rows.filter(m=>!search.trim()||m.content?.toLowerCase().includes(search.trim().toLowerCase())).map((m,i,list) => (
+            <Fragment key={m.id}>
+            {(!i||new Date(list[i-1]!.created_at).toDateString()!==new Date(m.created_at).toDateString())&&
+              <GlassPanel style={s.day}><Text style={s.label}>{new Date(m.created_at).toDateString()===new Date().toDateString()?(ar?'اليوم':'Today'):new Date(m.created_at).toLocaleDateString(ar?'ar':'en')}</Text></GlassPanel>}
             <Bubble
-              key={m.id}
-              message={m}
+              message={m} avatar={m.sender_id!==userId?avatar:''}
               mine={m.sender_id === userId}
               read={
                 !!peerState?.peer_read_at &&
@@ -681,7 +667,7 @@ function Conversation({
                     m.id <= (peerState.peer_read_id ?? '')))
               }
               ar={ar}
-            />
+            /></Fragment>
           ))}
           {outgoing
             .filter((m) => !rows.some((row) => row.id === m.id))
@@ -771,11 +757,14 @@ function Conversation({
             onFocus={() => setPanel('none')}
             editable={ready && !busy && !recording.isRecording}
             placeholder={ar ? 'اكتب رسالة...' : 'Write a message...'}
-            placeholderTextColor={palette.muted}
+            placeholderTextColor={dark?'#DCC5AC':palette.muted}
             style={s.input}
             multiline
             maxLength={500}
           />
+          {!attachment&&!input.trim()&&!recording.isRecording&&<Pressable accessibilityRole="button" disabled={!ready||busy} accessibilityLabel={ar?'الكاميرا':'Camera'} onPress={()=>void choose('camera')} style={s.circle}>
+            <Image source={require('../assets/tutor/camera.png')} style={{height:25,width:25,tintColor:dark?'#FFF2DC':'#583518'}}/>
+          </Pressable>}
           {input.trim() || attachment ? (
             <Pressable
               accessibilityLabel={ar ? 'إرسال' : 'Send'}
@@ -794,7 +783,7 @@ function Conversation({
               style={s.send}
             >
               <Material gold radius={21} />
-              <Text style={s.symbol}>{recording.isRecording ? '■' : '🎙'}</Text>
+              {recording.isRecording?<Text style={s.symbol}>■</Text>:<Image source={require('../assets/tutor/oral.png')} style={{width:30,height:30}}/>}
             </Pressable>
           )}
         </GlassPanel>
@@ -836,12 +825,12 @@ function Conversation({
   );
 }
 function Bubble({
-  message,
+  message,avatar,
   mine,
   read,
   ar,
 }: {
-  message: Msg;
+  message: Msg;avatar:string;
   mine: boolean;
   read: boolean;
   ar: boolean;
@@ -849,27 +838,34 @@ function Bubble({
   const { dark } = useAppearance();
   const s = dark ? nightStyles(baseStyles) : baseStyles;
 
+  const [expanded,setExpanded]=useState(false);
+  const [retry,setRetry]=useState(0);
   const [url, setUrl] = useState('');
   const [error, setError] = useState(false);
   useEffect(() => {
     if (!message.attachment_path || !supabase) return;
     let active = true;
+    let renewed=0;
     const refresh = async () => {
+      if(Date.now()-renewed<720000)return;
+      try{
       const { data, error } = await supabase!.storage
         .from(bucket)
         .createSignedUrl(message.attachment_path!, 900);
       if (active) {
         setError(!!error);
-        if (data) setUrl(data.signedUrl);
+        if (data){renewed=Date.now();setUrl(data.signedUrl);}
       }
+      }catch{if(active)setError(true)}
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), 780000);
+    const resume=AppState.addEventListener('change',v=>{if(v==='active')void refresh()});
+    const timer = setInterval(() => {if(AppState.currentState==='active')void refresh()}, 780000);
     return () => {
       active = false;
-      clearInterval(timer);
+      clearInterval(timer);resume.remove();
     };
-  }, [message.attachment_path]);
+  }, [message.attachment_path,retry]);
   const color = dark ? '#FFF9F0' : '#281C10';
   const status = read
     ? ar
@@ -882,6 +878,9 @@ function Bubble({
       : ar
         ? 'تم الإرسال'
         : 'Sent';
+  const photo=message.kind==='image';
+  const time=new Date(message.created_at).toLocaleTimeString(ar?'ar':'en',{hour:'2-digit',minute:'2-digit'});
+  const ticks=mine?<Text accessible accessibilityLabel={status} style={{fontSize:14,fontWeight:'800',letterSpacing:-2,paddingRight:2,color:read?(dark||photo?'#9DFFD0':'#036445'):photo?'#fff':color}}>{read||message.delivered?'✓✓':'✓'}</Text>:null;
   return (
     <View
       style={[
@@ -889,22 +888,34 @@ function Bubble({
         mine ? s.mine : s.theirs,
         mine
           ? {
-              backgroundColor: dark ? '#88551DE6' : '#F5C36DCC',
-              borderColor: dark ? '#FFC876' : '#A86A17',
+              backgroundColor: dark ? '#60412DE0' : '#F6DDC2CE',
+              borderColor: dark ? '#D2AB7A' : '#FFF9EA',
             }
           : {
-              backgroundColor: dark ? '#34291DED' : '#FFFCF5CC',
-              borderColor: dark ? '#C6B8D6' : '#C7BAA8',
+              backgroundColor: dark ? '#35291DCC' : '#FFFAF3AC',
+              borderColor: dark ? '#C1A687' : '#FFFFFF',
             },
+        {experimental_backgroundImage:dark?'linear-gradient(152deg,#FFEFD621,#FEE3BA05 46%,#FFD58812)':'linear-gradient(150deg,#FFFFFF9C,#FFFFFF06 46%,#FFF5E885)'},
+        photo&&{width:'86%',maxWidth:380,paddingHorizontal:4,paddingVertical:4},
       ]}
       testID={mine ? 'my-chat-message' : 'opponent-chat-message'}
     >
-      {message.kind === 'image' && url ? (
-        <Pressable onPress={() => void Linking.openURL(url)}>
-          <Image source={{ uri: url }} style={s.image} resizeMode="contain" />
+      {photo ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={ar?'عرض الصورة':'View photo'} onPress={()=>{if(error||!url){setError(false);setRetry(x=>x+1)}else setExpanded(true)}}>
+          {url&&!error?<Image source={{uri:url}} style={s.image} resizeMode="cover" onError={()=>setError(true)}/>:
+            <View style={[s.image,{justifyContent:'center',alignItems:'center'}]}>{error?<Text style={{color}}>{ar?'اضغط لإعادة تحميل الصورة':'Retry photo'}</Text>:<ActivityIndicator color="#A77843"/>}</View>}
+          <View style={{position:'absolute',bottom:7,left:8,flexDirection:'row',alignItems:'center',gap:5,backgroundColor:'#2718089C',paddingHorizontal:9,paddingVertical:3,borderRadius:14}}>
+            {ticks}<Text style={{color:'#fff',fontSize:12}}>{time}</Text>
+          </View>
+          <Modal visible={expanded} transparent animationType="fade" onRequestClose={()=>setExpanded(false)}>
+            <Pressable accessibilityLabel={ar?'إغلاق':'Close'} onPress={()=>setExpanded(false)} style={{flex:1,backgroundColor:'#110F0DF7',justifyContent:'center'}}>
+              <Image source={{uri:url}} style={{width:'100%',height:'90%'}} resizeMode="contain"/>
+              <Text style={{color:'white',fontSize:25,position:'absolute',top:48,right:24}}>×</Text>
+            </Pressable>
+          </Modal>
         </Pressable>
       ) : message.kind === 'audio' && url ? (
-        <VoicePlayer url={url} ar={ar} />
+        <VoicePlayer avatar={avatar} url={url} ar={ar} />
       ) : message.kind === 'file' && url ? (
         <Pressable onPress={() => void Linking.openURL(url)} style={s.preview}>
           <Text style={{ fontSize: 22 }}>📄</Text>
@@ -923,22 +934,15 @@ function Bubble({
               : 'Loading attachment…'}
         </Text>
       ) : null}
-      <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',gap:6}}>
-        {message.content && !(message.attachment_path && /^(مرفق|Attachment)$/i.test(message.content)) ?
-          <Text style={{color,fontSize:15,lineHeight:21,flexShrink:1,writingDirection:'auto'}}>{message.content}</Text>:null}
-        <View style={{flexDirection:'row',alignItems:'center',gap:4,marginLeft:'auto'}}>
-          <Text style={{fontSize:11,lineHeight:16,color,opacity:0.85}}>
-            {new Date(message.created_at).toLocaleTimeString(ar?'ar':'en',{hour:'2-digit',minute:'2-digit'})}
-          </Text>
-          {mine&&<Text accessible accessibilityLabel={status} style={{fontSize:13,lineHeight:17,fontWeight:'800',letterSpacing:-2,paddingRight:2,color:read?(dark?'#94FFCA':'#07532B'):color}}>
-            {read||message.delivered?'✓✓':'✓'}
-          </Text>}
-        </View>
-      </View>
+      {message.content && !(message.attachment_path && /^(مرفق|Attachment)$/i.test(message.content)) ?
+        <Text style={{color,fontSize:17,lineHeight:24,writingDirection:'auto',textAlign:ar?'right':'left',paddingHorizontal:photo?8:0}}>{message.content}</Text>:null}
+      {!photo&&<View style={{flexDirection:'row',alignItems:'center',gap:5}}>
+        {ticks}<Text style={{fontSize:11,lineHeight:15,color,opacity:0.78}}>{time}</Text>
+      </View>}
     </View>
   );
 }
-function VoicePlayer({ url, ar }: { url: string; ar: boolean }) {
+function VoicePlayer({ url, ar,avatar }: { url: string; ar: boolean;avatar:string }) {
   const { dark } = useAppearance();
   const s = dark ? nightStyles(baseStyles) : baseStyles;
   const player = useAudioPlayer(url);
@@ -955,20 +959,15 @@ function VoicePlayer({ url, ar }: { url: string; ar: boolean }) {
         }
       }}
     >
-      <Text style={s.symbol}>{status.playing ? 'Ⅱ' : '▶'}</Text>
-      <View style={{ flex: 1, height: 4, backgroundColor: '#D5D4D3', borderRadius: 3 }}>
-        <View
-          style={{
-            width:
-              (status.duration ? Math.min(100, (status.currentTime / status.duration) * 100) : 0) +
-              '%',
-            height: 4,
-            backgroundColor: '#BA9C7A',
-            borderRadius: 3,
-          }}
-        />
+      <View style={[s.headButton,{width:33,height:33,borderRadius:17}]}>
+        {status.playing?<Text style={s.symbol}>Ⅱ</Text>:<View style={{marginLeft:3,borderLeftWidth:12,borderLeftColor:dark?'#FFE9C8':'#6C3A14',borderTopWidth:8,borderBottomWidth:8,borderTopColor:'transparent',borderBottomColor:'transparent'}}/>}
       </View>
-      <Text style={{ color: palette.ink, fontSize: 11 }}>{Math.floor(status.duration || 0)}s</Text>
+      <View style={{flex:1,flexDirection:'row',alignItems:'center',gap:2}}>
+        {[5,9,15,12,6,21,30,14,22,10,6,12,21,16,11,26,15,18,10,7,12,9,5,8].map((h,i)=>
+          <View key={i} style={{flex:1,height:h,borderRadius:3,backgroundColor:i<24*status.currentTime/(status.duration||1)?'#AF691C':dark?'#E6C28B':'#A4805B'}}/>)}
+      </View>
+      <Text style={{color:dark?'#FFF1D6':'#402911',fontSize:12}}>{Math.floor((status.duration||0)/60)}:{String(Math.floor(status.duration||0)%60).padStart(2,'0')}</Text>
+      {avatar?<Image source={{uri:avatar}} style={{width:32,height:32,borderRadius:16}}/>:null}
     </Pressable>
   );
 }
@@ -996,18 +995,16 @@ const baseStyles = StyleSheet.create({
   heading: { fontSize: 16, fontWeight: '800', color: palette.ink },
   label: { fontSize: 13, color: palette.ink, fontWeight: '600' },
   error: { backgroundColor: '#FCE4E4', color: '#9A2929', padding: 8, borderRadius: 10 },
+  day:{alignSelf:'center',paddingVertical:4,paddingHorizontal:18,borderRadius:20,marginVertical:3},
+  headButton:{...pearlGlass,borderRadius:22,width:43,height:43,alignItems:'center',justifyContent:'center'},
   thread: {
     flexGrow: 1,
-    gap: 5,
-    padding: 8,
-    direction: 'ltr',
-    ...pearlGlass,
-    borderRadius: 17,
+    gap: 10,paddingVertical:8,paddingHorizontal:3,direction:'ltr',
   },
-  bubble: { ...pearlGlass, maxWidth:'84%', paddingVertical:6,paddingHorizontal:10,borderRadius:16,gap:3 },
-  mine: { alignSelf: 'flex-start', backgroundColor: '#F0DBC3', borderBottomLeftRadius: 4 },
-  theirs: { alignSelf: 'flex-end', backgroundColor: '#FAF2E9', borderBottomRightRadius: 4 },
-  image: { width: 200, height: 160, borderRadius: 12, backgroundColor: '#FFFFFF' },
+  bubble:{maxWidth:'84%',minWidth:84,paddingVertical:7,paddingHorizontal:13,borderRadius:21,gap:3,borderWidth:1.5,boxShadow:'0px 4px 9px #5D381526, inset 0px 2px 3px #FFFFFF60'},
+  mine:{alignSelf:'flex-start'},
+  theirs:{alignSelf:'flex-end'},
+  image:{width:'100%',aspectRatio:1.36,borderRadius:16,backgroundColor:'#A68C6533'},
   preview: { flexDirection: 'row', alignItems: 'center', padding: 8, gap: 9, borderRadius: 12 },
   composer: {
     ...pearlGlass,
@@ -1051,7 +1048,7 @@ const baseStyles = StyleSheet.create({
     gap: 8,
     padding: 7,
     borderRadius: 12,
-    backgroundColor: '#FBF5EE',
-    minWidth: 170,
+    backgroundColor: 'transparent',
+    minWidth: 190,width:235,maxWidth:'100%',
   },
 });
