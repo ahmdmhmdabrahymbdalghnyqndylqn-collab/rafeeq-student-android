@@ -1,0 +1,30 @@
+name: Publish tested 1.2.44 Android packages
+on:
+  push:
+    branches: [release/rafeeq-1.2.44]
+    paths: [.github/workflows/publish-1-2-44.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify signed Android build and publish only the two tested package variants
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          source=e2b2fcd83db101d0836d55ca7f9970c2ac2c519f
+          gh api "repos/$GH_REPO/actions/artifacts/18267827255" | jq -e --arg source "$source" '.name=="verified-apks" and .workflow_run.id==52812459868 and .workflow_run.head_sha==$source and .expired==false'
+          gh api "repos/$GH_REPO/actions/artifacts/18267827255/zip" > packages.zip
+          echo 'c4bf91dc1740cb74d7f75d5602c2b3c22be651c9775b794bf6f11c138dbd595d  packages.zip' | sha256sum -c -
+          unzip packages.zip Rafeeq-1.2.44.apk Rafeeq-1.2.44-phone.apk
+          echo "89bc09195b5fb05fa20dd99b9e8c0a8efa9d459e4ccc8246ec8ecc6c29e3efdb  Rafeeq-1.2.44-phone.apk" | sha256sum -c -
+          echo "4018d4026418bab706495717ff2458a236dc105565480e43892869288fb09e50  Rafeeq-1.2.44.apk" | sha256sum -c -
+          for apk in *.apk; do
+            unzip -tq "$apk"
+            sha256sum "$apk"
+          done
+          gh release create rafeeq-1.2.44 Rafeeq-1.2.44-phone.apk Rafeeq-1.2.44.apk --target "$source" --prerelease --latest=false --title 'Rafeeq Student 1.2.44 Pearl' --notes 'الرد بالسحب وتثبيت التسجيل الصوتي ومعاينة الصوت وأيقونات معلمك الجديدة. ثبّت فوق النسخة السابقة دون حذفها. اختر ملف phone للهواتف بمعالج ARM أو الملف الشامل للأجهزة الأخرى. يتطلب أندرويد 7 أو أحدث.'
