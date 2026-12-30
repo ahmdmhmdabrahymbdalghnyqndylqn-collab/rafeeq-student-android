@@ -1,3 +1,4 @@
+import {watchInbox} from './inbox';
 import {badgeReceived,resetBadge} from './chat-badge';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -81,6 +82,7 @@ export function useCompetitionPush(userId?: string) {
   useEffect(() => {
     const client = supabase;
     if (!client || !userId || Platform.OS !== 'android') return;
+    const stopInbox=watchInbox(userId);
     let active = true,
       busy = false;
     const register = async (request = false) => {
@@ -187,6 +189,7 @@ export function useCompetitionPush(userId?: string) {
     });
     return () => {
       clearInterval(outboxTimer);
+      stopInbox();
       resetBadge();
       active = false;
       received.remove();

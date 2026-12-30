@@ -80,3 +80,16 @@ it('drains only the signed-in account in order and ignores overlapping retries',
   expect(await queued('other')).toEqual([other]);
   await discard(other);
 });
+
+it('keeps short replies compact and only shows checkmarks for sent/read state', async()=>{
+  const db=supabase as unknown as {rpc: (name:string)=>Promise<{data:unknown}>};
+  const original=db.rpc;
+  db.rpc=async name=>name==='rafeeq_chat_messages'?{data:[{id:'short',sender_id:'student',content:'Hello',kind:'text',created_at:'2026-12-29T12:00:00Z'}]}:original(name);
+  try{
+    const screen=await render(<CompetitorChat userId="student" initialPeer="peer" visible locale="en" close={()=>{}} />);
+    await screen.findByText('Hello');
+    expect(screen.getByText('✓')).toBeTruthy();
+    expect(screen.queryByText(/Saved on server|^Sent$|^You$/)).toBeNull();
+    await screen.unmount();
+  }finally{db.rpc=original;}
+});

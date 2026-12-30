@@ -137,7 +137,7 @@ export function CompetitorChat({
       }
     };
     const resume = () => {
-      void client.rpc('rafeeq_touch_presence', { is_online: true });
+      void client.rpc('rafeeq_touch_presence', { is_online: true }).then(()=>undefined,()=>undefined);
       void refresh();
     };
     if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive') resume();
@@ -146,7 +146,7 @@ export function CompetitorChat({
     });
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') void refresh();
-    }, 15000);
+    }, 9000);
     return () => {
       live = false;
       clearInterval(timer);
@@ -305,7 +305,7 @@ function Conversation({
   }, [ready, input, attachment, draftKey]);
   const nearEnd = useRef(true);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
-  const [pushNote, setPushNote] = useState(false);
+
   const scroll = useRef<ScrollViewInstance>(null);
   const first = useRef(true);
   const [peerState, setPeerState] = useState<PeerState | null>(null);
@@ -358,8 +358,9 @@ function Conversation({
       })
       .catch(() => setError(ar ? 'تعذر حفظ التسجيل' : 'Could not save recording'));
   }, [recording.isRecording, recording.durationMillis, recorder, ar]);
+  const pendingRefresh=useRef(false);
   const refresh = useCallback(async () => {
-    if (refreshing.current) return;
+    if (refreshing.current) {pendingRefresh.current=true;return;}
     refreshing.current = true;
     try {
       const { data, error } = await supabase!.rpc('rafeeq_chat_messages', {
@@ -370,17 +371,19 @@ function Conversation({
         return;
       }
       const fresh = (data ?? []) as Msg[];
+      setRows(old=>sort(Array.from(new Map([...old,...fresh].map(m=>[m.id,m])).values())));
       const ids = fresh.slice(0, 100).map((m) => m.id);
       if (ids.length) {
         const result = await supabase!.rpc('rafeeq_receipts', { peer: contact.peer_id, ids });
         const delivered = new Set(
           (result.data ?? []).map((row: { message_id: string }) => row.message_id),
         );
-        for (const m of fresh) m.delivered = delivered.has(m.id);
+        if(!result.error)fresh.forEach((m,i)=>{fresh[i]={...m,delivered:delivered.has(m.id)};});
       }
       const newest = fresh.find((m) => m.sender_id === contact.peer_id);
-      if(nearEnd.current)badgeRead(fresh.map(m=>m.id));
-      void signal(nearEnd.current && newest && newest.id !== lastRead.current ? newest.id : null);
+      const reading=nearEnd.current && AppState.currentState==='active';
+      if(reading)badgeRead(fresh.map(m=>m.id));
+      void signal(reading && newest && newest.id !== lastRead.current ? newest.id : null);
       setRows((old) =>
         sort(Array.from(new Map([...old, ...fresh].map((m) => [m.id, m])).values())),
       );
@@ -393,6 +396,7 @@ function Conversation({
       setError(ar ? 'تعذر تحديث الرسائل' : 'Could not refresh messages');
     } finally {
       refreshing.current = false;
+      if(pendingRefresh.current){pendingRefresh.current=false;void refresh();}
     }
   }, [contact.peer_id, ar, signal]);
   useEffect(() => {
@@ -422,7 +426,7 @@ function Conversation({
     let last = Date.now();
     const timer = setInterval(() => {
       if (AppState.currentState !== 'active') return;
-      const interval = ready ? 10000 : 2500;
+      const interval = ready ? 5000 : 3000;
       if (Date.now() - last >= interval) {
         last = Date.now();
         void refresh();
@@ -450,7 +454,7 @@ function Conversation({
       if (event.user !== userId || event.peer !== contact.peer_id) return;
       update();
       if (event.sent) void refresh();
-      if (event.pushFailed) setPushNote(true);
+
     });
     update();
     void flushOutbox(userId, notifyCompetitionMessage);
@@ -719,15 +723,6 @@ function Conversation({
             {error}
           </Text>
         ) : null}
-        {pushNote && (
-          <Pressable onPress={() => setPushNote(false)}>
-            <Text style={{ color: dark ? '#F8EDE1' : '#493722', textAlign: 'center', padding: 6 }}>
-              {ar
-                ? 'حُفظت الرسالة. تعذّر تأكيد إرسال الإشعار.  ×'
-                : 'Message saved. Push unconfirmed.  ×'}
-            </Text>
-          </Pressable>
-        )}
         {attachment && (
           <GlassPanel style={s.preview}>
             <Text style={[s.label, { flex: 1 }]} numberOfLines={1}>
@@ -885,8 +880,8 @@ function Bubble({
         ? 'تم التسليم'
         : 'Delivered'
       : ar
-        ? 'قبِلها الخادم'
-        : 'Saved on server';
+        ? 'تم الإرسال'
+        : 'Sent';
   return (
     <View
       style={[
@@ -904,15 +899,6 @@ function Bubble({
       ]}
       testID={mine ? 'my-chat-message' : 'opponent-chat-message'}
     >
-      <Text
-        style={{
-          fontWeight: '800',
-          fontSize: 12,
-          color: mine ? (dark ? '#FFE0A6' : '#5E3303') : dark ? '#E3D7FE' : '#574767',
-        }}
-      >
-        {mine ? (ar ? 'أنت' : 'You') : ar ? 'المنافس' : 'Opponent'}
-      </Text>
       {message.kind === 'image' && url ? (
         <Pressable onPress={() => void Linking.openURL(url)}>
           <Image source={{ uri: url }} style={s.image} resizeMode="contain" />
@@ -937,56 +923,17 @@ function Bubble({
               : 'Loading attachment…'}
         </Text>
       ) : null}
-      <Text style={{ color, fontSize: 15, lineHeight: 22 }}>{message.content}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-        <Text style={{ fontSize: 12, color }}>
-          {new Date(message.created_at).toLocaleTimeString(ar ? 'ar' : 'en', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-        </Text>
-        {mine && (
-          <View
-            accessible
-            accessibilityLabel={status}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 5,
-              borderRadius: 14,
-              paddingHorizontal: 8,
-              paddingVertical: 2,
-              backgroundColor: read
-                ? dark
-                  ? '#153D2C'
-                  : '#E0F6E9'
-                : dark
-                  ? '#241C16CC'
-                  : '#FFFBF1DD',
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 17,
-                fontWeight: '800',
-                letterSpacing: -3,
-                paddingRight: 3,
-                color: read ? (dark ? '#8BF1BA' : '#116338') : color,
-              }}
-            >
-              {read || message.delivered ? '✓✓' : '✓'}
-            </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: '700',
-                color: read ? (dark ? '#8BF1BA' : '#116338') : color,
-              }}
-            >
-              {status}
-            </Text>
-          </View>
-        )}
+      <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',gap:6}}>
+        {message.content && !(message.attachment_path && /^(مرفق|Attachment)$/i.test(message.content)) ?
+          <Text style={{color,fontSize:15,lineHeight:21,flexShrink:1,writingDirection:'auto'}}>{message.content}</Text>:null}
+        <View style={{flexDirection:'row',alignItems:'center',gap:4,marginLeft:'auto'}}>
+          <Text style={{fontSize:11,lineHeight:16,color,opacity:0.85}}>
+            {new Date(message.created_at).toLocaleTimeString(ar?'ar':'en',{hour:'2-digit',minute:'2-digit'})}
+          </Text>
+          {mine&&<Text accessible accessibilityLabel={status} style={{fontSize:13,lineHeight:17,fontWeight:'800',letterSpacing:-2,paddingRight:2,color:read?(dark?'#94FFCA':'#07532B'):color}}>
+            {read||message.delivered?'✓✓':'✓'}
+          </Text>}
+        </View>
       </View>
     </View>
   );
@@ -1051,13 +998,13 @@ const baseStyles = StyleSheet.create({
   error: { backgroundColor: '#FCE4E4', color: '#9A2929', padding: 8, borderRadius: 10 },
   thread: {
     flexGrow: 1,
-    gap: 9,
+    gap: 5,
     padding: 8,
     direction: 'ltr',
     ...pearlGlass,
     borderRadius: 17,
   },
-  bubble: { ...pearlGlass, maxWidth: '84%', padding: 11, borderRadius: 17, gap: 5, minWidth: 75 },
+  bubble: { ...pearlGlass, maxWidth:'84%', paddingVertical:6,paddingHorizontal:10,borderRadius:16,gap:3 },
   mine: { alignSelf: 'flex-start', backgroundColor: '#F0DBC3', borderBottomLeftRadius: 4 },
   theirs: { alignSelf: 'flex-end', backgroundColor: '#FAF2E9', borderBottomRightRadius: 4 },
   image: { width: 200, height: 160, borderRadius: 12, backgroundColor: '#FFFFFF' },

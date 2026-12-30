@@ -8,15 +8,35 @@ async function firebaseAccess(){
  if(cached&&cached.expiry>Date.now()+60000)return cached.token;
  const raw=Deno.env.get('FIREBASE_SERVICE_ACCOUNT');
  if(!raw)throw Error('FCM configuration missing');
- const a=JSON.parse(raw);
+ let a;
+ let source=raw.trim().replace(/^FIREBASE_SERVICE_ACCOUNT\s*=\s*/,'').replace(/^'([\s\S]*)'$/,'$1');
+ if(/^ey|^ew/.test(source)){
+  try{source=new TextDecoder().decode(Uint8Array.from(atob(source.replace(/\s/g,'')),c=>c.charCodeAt(0)))}catch{throw Error('FCM_ENCODING')}
+ }
+ try{
+   a=JSON.parse(source);
+   if(typeof a==='string')a=JSON.parse(a);
+ }catch{
+   // Some secret managers expand escaped newlines in the PEM inside JSON.
+   const clean=source.replace(/\\"/g,'"');
+   const pem=clean.match(/-----BEGIN PRIVATE KEY-----[\s\S]+?-----END PRIVATE KEY-----/)?.[0];
+   const email=clean.match(/"client_email"\s*:\s*"([^"]+)"/)?.[1];
+   const id=clean.match(/"project_id"\s*:\s*"([^"]+)"/)?.[1];
+   if(!pem)throw Error(clean.includes('client_email')?'FCM_NO_PEM':'FCM_NO_JSON');
+   if(!email||!id)throw Error('FCM_NO_METADATA');
+   a={project_id:id,client_email:email,private_key:pem};
+ }
  if(a.project_id!==project||typeof a.client_email!=='string'||typeof a.private_key!=='string')throw Error('FCM configuration invalid');
- const pem=a.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,'');
- const key=await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(pem),v=>v.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+ const pem=a.private_key.replace(/\\n/g,'').replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,'');
+ let key;try{key=await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(pem),v=>v.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);}catch{throw Error('FCM_KEY')}
  const now=Math.floor(Date.now()/1000),aud='https://oauth2.googleapis.com/token';
  const assertion=json({alg:'RS256',typ:'JWT'})+'.'+json({iss:a.client_email,scope:'https://www.googleapis.com/auth/firebase.messaging',aud,iat:now,exp:now+3600});
  const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,text.encode(assertion));
  const res=await fetch(aud,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:assertion+'.'+encode(new Uint8Array(sig))}),signal:AbortSignal.timeout(12000)});
- if(!res.ok)throw Error('FCM authorization failed');
+ if(!res.ok){
+  const code=(await res.json().catch(()=>null))?.error;
+  throw Error(code==='invalid_grant'?'FCM_GRANT':code==='invalid_client'?'FCM_CLIENT':'FCM_OAUTH');
+ }
  const result=await res.json();
  if(typeof result.access_token!=='string')throw Error('FCM authorization invalid');
  cached={token:result.access_token,expiry:Date.now()+Number(result.expires_in||3600)*1000};return cached.token;
@@ -105,5 +125,9 @@ Deno.serve(async req=>{
   }
   const done=await server.rpc('rafeeq_finish_push',{requested_message:id});if(done.error)return reply(503,{error:'Unable to confirm push',accepted});
   return reply(200,{accepted,invalid,reason:accepted>0?'FCM_ACCEPTED':'NO_REGISTERED_DEVICE'});
- }catch{return reply(503,{error:'Notification service unavailable'});}
+ }catch(e){
+  const reason=e instanceof Error&&/^(FCM[_A-Z]+|FCM configuration (missing|invalid))$/.test(e.message)?e.message:e instanceof Error?('PUSH_'+e.name.replace(/[^a-zA-Z]/g,'').slice(0,30)):'PUSH_UNAVAILABLE';
+  console.error('Notification unavailable',reason);
+  return reply(503,{error:'Notification service unavailable',reason});
+ }
 });

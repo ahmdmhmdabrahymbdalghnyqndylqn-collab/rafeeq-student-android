@@ -120,7 +120,7 @@ export default function CompetitionScreen() {
   const textAlign = direction === 'rtl' ? 'right' : 'left';
   const roomId = room?.id;
   useEffect(()=>{if(room?.status==='finished')DeviceEventEmitter.emit('rafeeq.points.changed')},[roomId,room?.status]);
-  useEffect(()=>{const client=supabase;if(!client||!userId)return;let active=true;const fetchWaiting=async()=>{const {data,error}=await client.rpc('waiting_competitions');if(active){setWaitingError(!!error);if(!error)setWaiting((data??[]) as Waiting[]);}};void fetchWaiting();const timer=setInterval(()=>{if(AppState.currentState==='active')void fetchWaiting();},15000);return()=>{active=false;clearInterval(timer);};},[userId]);
+  useEffect(()=>{const client=supabase;if(!client||!userId||roomId)return;let active=true;const fetchWaiting=async()=>{const {data,error}=await client.rpc('waiting_competitions');if(active){setWaitingError(!!error);if(!error)setWaiting((data??[]) as Waiting[]);}};void fetchWaiting();const timer=setInterval(()=>{if(AppState.currentState==='active')void fetchWaiting();},15000);return()=>{active=false;clearInterval(timer);};},[userId,roomId]);
   useEffect(()=>{const client=supabase;if(!client||!roomId||room?.status!=='finished')return;let active=true;void client.rpc('competition_review',{requested_room_id:roomId}).then(({data,error})=>{if(active&&!error)setReview((data??[]) as Review[]);});return()=>{active=false;};},[roomId,room?.status]);
 
   const load = useCallback(async () => {
@@ -207,13 +207,13 @@ export default function CompetitionScreen() {
           .eq('room_id', roomId)
           .order('ordinal'),
         client.rpc('competition_player_cards',{requested_room_id:roomId}),
-        client.auth.getUser(),
+        client.auth.getSession().then(({data})=>({data:{user:data.session?.user}})),
       ]);
       const next = roomFrom(nextRoom);
       if (!active) return;
-      if (next) {setRoom(next);if(next.status==='active'&&next.answer_deadline_at&&Date.parse(next.answer_deadline_at)<=Date.now())void client.rpc('finish_expired_competition',{requested_room_id:roomId});}
+      if (next) {setRoom(next);if(next.status==='active'&&next.answer_deadline_at&&Date.parse(next.answer_deadline_at)<=Date.now())void client.rpc('finish_expired_competition',{requested_room_id:roomId}).then(()=>undefined,()=>undefined);}
       if(roomMessages)setMessages(current=>Array.from(new Map([...current,...roomMessages as RoomMessage[]].map(m=>[m.id,m])).values()).sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)));
-      setQuestions(questionsFrom(questionRows));
+      if(questionRows?.length){setQuestions(questionsFrom(questionRows));}
       if(playerRows) setPlayers(playerRows as Player[]);
       setUserId(userData.user?.id ?? '');
       if (userData.user) {
@@ -241,7 +241,7 @@ export default function CompetitionScreen() {
     let lastPoll = Date.now();
     const poll = setInterval(() => {
       if (AppState.currentState !== 'active') return;
-      const interval = realtimeReady ? 15000 : 4000;
+      const interval = realtimeReady ? 12000 : 4000;
       if (Date.now() - lastPoll >= interval) { lastPoll = Date.now(); void fetchRoom(); }
     }, 1000);
     const resume = AppState.addEventListener('change', state => { if (state === 'active') void fetchRoom(); });
@@ -322,7 +322,7 @@ export default function CompetitionScreen() {
     void client.functions
       .invoke('competition-round', { body: { roomId: room.id } })
       .then(({ error }) => {
-        if (error)
+        if (error && generationRequestedForRoom.current===room.id)
           setFeedback(
             locale === 'ar'
               ? 'تعذر تجهيز أسئلة المنافسة الآن. يمكنك المحاولة بعد قليل.'
@@ -331,6 +331,16 @@ export default function CompetitionScreen() {
       });
   }, [locale, questions.length, room]);
 
+  // Recover a lost response or an abandoned server lease without starting duplicate rounds.
+  const preparing=room?.status==='active'&&!questions.length&&!room.question_generation_error;
+  useEffect(()=>{
+    if(!preparing||!roomId)return;
+    const timer=setInterval(()=>{
+      if(AppState.currentState!=='active')return;
+      void supabase?.functions.invoke('competition-round',{body:{roomId}}).catch(()=>undefined);
+    },35000);
+    return ()=>clearInterval(timer);
+  },[roomId,preparing]);
   const playerIds=players.map(p=>p.user_id).sort().join(',');
   useEffect(()=>{const client=supabase;if(!client||!playerIds||!roomId)return;let active=true;void Promise.all(playerIds.split(',').map(async id=>{const {data}=await client.storage.from('rafeeq-avatars').createSignedUrl(id+'.jpg',3600);return [id,data?.signedUrl] as const;})).then(rows=>{if(active)setPhotos(Object.fromEntries(rows.filter((row):row is readonly [string,string]=>Boolean(row[1]))));});return()=>{active=false;};},[playerIds,roomId,room?.status]);
   const subjectLabel = useMemo(
@@ -483,7 +493,7 @@ export default function CompetitionScreen() {
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <TitleBar title={room?t('competition'):section==='setup'?(locale==='ar'?'إعداد المنافسة':'Competition setup'):section==='available'?(locale==='ar'?'المتنافسون المتاحون':'Available competitors'):t('competition')} icon={artwork.competition} onBack={!room&&section!=='menu'?()=>setSection('menu'):undefined}/>
         {!room&&section==='menu'&&<><View style={styles.landing}><Image source={artwork.competition} style={{width:90,height:68,resizeMode:'contain'}}/><Text style={{fontSize:22,fontWeight:'900',color:dark?'#F7F7F7':palette.ink}}>{locale==='ar'?'نافس وتعلّم':'Compete and learn'}</Text><Text style={{color:dark?'#C5C5C5':palette.muted,textAlign:'center'}}>{locale==='ar'?'تحدَّ نفسك وتنافس مع طلاب من مختلف الدول':'Challenge yourself with students from different countries'}</Text><CompetitionPoints userId={userId} refreshKey={String(historyOpen)} locale={locale}/><JewelButton label={locale==='ar'?'＋  بدء منافسة جديدة':'＋ New competition'} onPress={()=>setSection('setup')} style={{alignSelf:'stretch'}}/></View>{[{label:locale==='ar'?'المتنافسون المتاحون':'Available competitors',detail:String(waiting.length),action:()=>setSection('available')},{label:locale==='ar'?'سجل المنافسات':'Competition history',detail:'',action:()=>setHistoryOpen(true)},{label:locale==='ar'?'محادثات المنافسين':'Competitor chats',detail:'',action:()=>{setChatPeer(undefined);setContactsOpen(true);}},{label:locale==='ar'?'قواعد المنافسة':'Competition rules',detail:'',action:()=>Alert.alert(locale==='ar'?'قواعد المنافسة':'Competition rules',locale==='ar'?'اختر نفس إعدادات المنافس. لا تظهر الإجابات الصحيحة حتى انتهاء الجولة.':'Match the opponent settings. Correct answers are revealed after the round.')}].map(item=><Pressable key={item.label} onPress={item.action} style={[styles.menuRow,{borderColor:dark?'#BA9362':'#C49656',borderWidth:1.2,backgroundColor:dark?'#35291FF0':'#FFF9ECDD'}]}><Text style={styles.waitingName}>{item.label}</Text><Text style={styles.chatEmpty}>{item.detail}  ‹</Text></Pressable>)}</>}
-        {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material gold radius={20}/><Text style={[styles.startText,{color:"#392304"}]}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
+        {room && <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void leaveWaiting()} style={styles.start}><Material gold radius={20}/><Text style={[styles.startText,{color:"#392304"}]}>{room.status==='waiting'?(locale==='ar'?'إلغاء البحث':'Cancel search'):room.status==='active'?(locale==='ar'?'إلغاء المنافسة':'Cancel competition'):(locale==='ar'?'منافسة جديدة':'New competition')}</Text></Pressable>}
         {!room ? (section==='setup'&&<MatchSetup
             direction={direction}
             locale={locale}
@@ -723,7 +733,7 @@ function CompetitionRoom({
  const {dark}=useAppearance();const styles=dark?nightStyles(baseAppearanceStyles):baseAppearanceStyles;
 
   const textAlign = direction === 'rtl' ? 'right' : 'left';
-  const canChat = room.status === 'active' || room.status === 'finished';
+  const canChat = room.status === 'active' || room.status === 'finished' || (room.status==='cancelled'&&messages.length>0);
   const [chatOpen,setChatOpen]=useState(false);
   const chatScroll=useRef<ScrollViewInstance>(null);
   useEffect(()=>{if(chatOpen)requestAnimationFrame(()=>chatScroll.current?.scrollToEnd({animated:true}));},[messages.length,chatOpen]);
@@ -732,7 +742,7 @@ function CompetitionRoom({
       ? locale === 'ar'
         ? 'جارٍ البحث عن منافس مناسب…'
         : 'Looking for a suitable opponent…'
-      : room.status === 'active' && !questions.length
+      : room.status === 'active' && !questions.length && room.question_generation_error ? (locale==='ar'?'توقف تجهيز الأسئلة':'Preparation stopped') : room.status === 'active' && !questions.length
         ? locale === 'ar'
           ? 'وصل المنافس — معلمك يجهز الأسئلة الآن…'
           : 'Opponent joined — your tutor is preparing questions…'
@@ -753,14 +763,14 @@ function CompetitionRoom({
     <View style={styles.room}>
       <View style={styles.duel}><PlayerCard player={ownPlayer} locale={locale} photo={ownPlayer&&photos[ownPlayer.user_id]}/><Text style={styles.versus}>VS</Text><PlayerCard player={opponent} locale={locale} photo={opponent&&photos[opponent.user_id]}/></View>
       <GlassPanel style={styles.roomStatus}>
-        {room.status !== 'finished' && room.status !== 'cancelled' ? (
+        {room.status !== 'finished' && room.status !== 'cancelled' && !room.question_generation_error && !questions.length ? (
           <ActivityIndicator color={palette.blue} />
         ) : (
           <Text style={styles.statusIcon}>{room.status === 'finished' ? '✓' : '—'}</Text>
         )}
         <Text style={[styles.roomStatusText, { textAlign }]}>{status}</Text>
       </GlassPanel>
-      {room.question_generation_error ? (
+      {room.status==='active'&&!questions.length&&room.question_generation_error ? (
         <View style={styles.generationIssue}>
           <Text style={[styles.generationError, { textAlign }]}>
             {locale === 'ar'
@@ -775,7 +785,7 @@ function CompetitionRoom({
         </View>
       ) : null}
       <GlassPanel style={{padding:12,borderRadius:18}}><Text style={[styles.roomMeta, { textAlign }]}>
-        {room.unit_label||''} {room.lesson_label==='*'?(locale==='ar'?'جميع الدروس':'All lessons'):room.lesson_label||''} · {room.difficulty||''} · {room.max_questions} {locale === 'ar' ? 'أسئلة' : 'questions'}
+        {room.unit_label||''} {room.lesson_label==='*'?(locale==='ar'?'جميع الدروس':'All lessons'):room.lesson_label||''} · {locale==='ar'?(room.difficulty==='hard'?'صعب':room.difficulty==='medium'?'متوسط':'سهل'):room.difficulty} · {room.max_questions} {locale === 'ar' ? 'أسئلة' : 'questions'}
         {room.answer_deadline_at
           ? ` · ${locale === 'ar' ? 'المهلة حتى' : 'Deadline'} ${new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date(room.answer_deadline_at))}`
           : ''}
