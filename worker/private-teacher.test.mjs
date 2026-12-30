@@ -99,7 +99,7 @@ test('spoken greetings wrapped by the app skip retrieval and inference, mixed qu
   let searches=0;
   env.VECTOR_INDEX.query=async()=>{ searches++;return {matches:[]}; };
   const ask=message=>worker.fetch(request('/chat',{message:'أجب باللغة العربية.\n'+message},{authorization:'Bearer test'}),env);
-  for(const greeting of ['طيب أنت كويس؟','هاي كيفك؟','صباح الخير','شُكراً','مين انت؟']){
+  for(const greeting of ['معلم كيفك','كيفك يا معلم؟','يا معلّم، كيفك','طيب أنت كويس؟','هاي كيفك؟','صباح الخير','شُكراً','مين انت؟']){
    const data=await (await ask(greeting)).json();
    assert.ok(data.answer);
    assert.doesNotMatch(data.answer,/اختر المادة|دراستك/);
@@ -302,7 +302,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v9'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v10'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -328,4 +328,19 @@ test('quota cap prevents concurrent requests from reaching inference',async t=>{
  const responses=await Promise.all([1,2].map(()=>worker.fetch(request('/chat',{message:'hello'},{authorization:'Bearer test'}),env)));
  assert.deepEqual(responses.map(r=>r.status),[429,429]);
  assert.equal(writes,2);
+});
+
+test('a text question can still be answered if two inference routes fail',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
+ const env=makeEnv('',[]);
+ const calls=[];
+ env.AI.run=async model=>{
+   calls.push(model);
+   if(calls.length<3)throw Error('temporary');
+   return {response:'٤'};
+ };
+ const response=await worker.fetch(request('/chat',{message:'ما حاصل جمع اثنين واثنين؟'},{authorization:'Bearer test'}),env);
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).answer,'٤');
+ assert.equal(new Set(calls).size,3);
 });

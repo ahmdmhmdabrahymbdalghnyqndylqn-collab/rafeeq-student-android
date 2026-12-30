@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v9 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v10 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -36,7 +36,10 @@ function history(value) {
 }
 
 function quickReply(value, english) {
-  const normalized = value.replace(/[\u064b-\u065f\u0640؟?!.,،]/gu, "").replace(/[أإآ]/gu,"ا").replace(/\s+/gu, " ").trim().toLowerCase();
+  const normalized = value.replace(/[\u064b-\u065f\u0640]/gu, "").replace(/[؟?!.,،]/gu, " ").replace(/[أإآ]/gu,"ا").replace(/\s+/gu, " ").trim().toLowerCase()
+    .replace(/^(?:يا )?(?:معلم(?:ي|ك)?|استاذ(?:ي)?|رفيق|مستر|مس)\s+/u,'')
+    .replace(/\s+(?:يا )?(?:معلم(?:ي|ك)?|استاذ(?:ي)?|رفيق|مستر|مس)$/u,'')
+    .trim();
   if (/^(?:(?:طيب|طب|تمام|هاي|هلا|يا رفيق) )*(?:انت |انتا |حضرتك )?(?:كويس|منيح|بخير|تمام|ازيك|كيفك انت|شو اخبارك انت|كيف امورك|كيف صحتك|طمني عنك|عامل ايه انت)$/u.test(normalized))
     return english ? "I'm fine, thanks! How are you?" : "بخير الحمد لله، تسلم على سؤالك! وإنت كيفك؟";
   if (/^(?:(?:هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم|hi|hello) )?(كيف حالك|كيفك|شو اخبارك|شو الاخبار|عامل ايه|اخبارك|how are you)$/u.test(normalized))
@@ -114,7 +117,7 @@ function matchesTopic(excerpt, topic) {
 async function relevantChunks(env, question, subject, topic = "", limit = MAX_CONTEXT_CHARS) {
   const vector = await embedding(env, question);
   const matches = await env.VECTOR_INDEX.query(vector, {
-    topK: topic ? 12 : 4,
+    topK: topic ? 30 : 10,
     ...(subject ? { filter: { subject } } : {}),
   });
   const ids = (matches.matches || []).map(match => String(match.id)).filter(Boolean);
@@ -125,11 +128,26 @@ async function relevantChunks(env, question, subject, topic = "", limit = MAX_CO
   ).bind(...ids).all();
   const rank = new Map(ids.map((id, index) => [id, index]));
   let remaining = limit;
-  return (result.results || []).sort((a, b) => rank.get(a.id) - rank.get(b.id)).flatMap(chunk => {
+  // Cover different relevant pages before using another passage from the same page.
+  const first=[],rest=[],seen=new Set();
+  for(const c of (result.results||[]).sort((a,b)=>rank.get(a.id)-rank.get(b.id))){
+    if(!rank.has(c.id)||!c.text?.trim()||(subject&&c.subject!==subject)||!matchesTopic(c.text,topic))continue;
+    const key=JSON.stringify([c.book_title,c.page]);
+    (seen.has(key)?rest:first).push(c);seen.add(key);
+  }
+  const budget=topic?Math.max(720,Math.floor(limit/Math.max(1,Math.min(4,first.length)))):limit;
+  return [...first,...rest].flatMap(chunk => {
     if (!rank.has(chunk.id) || (subject && chunk.subject !== subject)) return [];
     const header = `[${chunk.book_title} - صفحة ${chunk.page}]\n`;
     if (!chunk.text?.trim() || remaining < header.length + 100) return [];
-    const excerpt = chunk.text.slice(0, remaining - header.length);
+    const length=Math.min(budget,remaining-header.length);
+    let excerpt=chunk.text.slice(0,length);
+    if(topic&&!matchesTopic(excerpt,topic)){
+      for(let i=Math.floor(length/2);i<chunk.text.length;i+=Math.floor(length/2)){
+        excerpt=chunk.text.slice(i,i+length);
+        if(matchesTopic(excerpt,topic))break;
+      }
+    }
     if (!matchesTopic(excerpt, topic)) return [];
     remaining -= header.length + excerpt.length + 2;
     return [{ ...chunk, text: excerpt }];
@@ -327,16 +345,23 @@ function verifiedQuiz(raw, avoid, count, exam = true) {
   return questions.length?JSON.stringify({questions}):null;
 }
 
+async function bounded(job,ms){
+  let timer;
+  try{return await Promise.race([job,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Timed out')),ms)})])}
+  finally{clearTimeout(timer)}
+}
+
 async function tutorAnswer(env,params,structured,avoid,count,chunks,unit) {
   const candidates=[
     [CHAT_MODEL,params],
     ['@cf/meta/llama-3.3-70b-instruct-fp8-fast',{
       messages:params.messages,temperature:0.25,max_tokens:Math.min(4096,params.max_completion_tokens)
-    }]
+    }],
+    ...(!structured?[['@cf/meta/llama-3.1-8b-instruct-fast',{messages:params.messages,max_tokens:800,temperature:0.25}]]:[])
   ];
   for(const [model,input] of candidates){
     try{
-      const result=await env.AI.run(model,input);
+      const result=await bounded(env.AI.run(model,input),structured?30000:model===CHAT_MODEL?12500:8000);
       const raw=result?.response??result?.choices?.[0]?.message?.content;
       const answer=structured?verifiedQuiz(raw,avoid,count):typeof raw==='string'?raw.trim():null;
       if (structured && answer) {
@@ -345,8 +370,8 @@ async function tutorAnswer(env,params,structured,avoid,count,chunks,unit) {
         if (questions.length) return JSON.stringify({questions});
       } else if (answer) return answer;
     }catch(error){
-      if(model!==CHAT_MODEL)throw error;
-      console.warn('Primary tutor unavailable, trying alternate model');
+      if(model===candidates[candidates.length-1][0])throw error;
+      console.warn('Tutor unavailable, trying alternate model');
     }
   }
   return null;
@@ -417,7 +442,7 @@ async function chat(request, env, attached = false) {
   const detailed=!exam&&/(تفصيل|بالتفصيل|شرح طويل|إجابة طويلة|detailed|in depth|step by step)/iu.test(message);
   let chunks=[];
   const bookRequest=exam||/(?:الكتاب|كتاب |كتابي|المنهج|المقرر|الصفحة|صفحة|الوحدة|الدرس|درس |حسب النص|من المكتبة|textbook|book|page [0-9]|curriculum|lesson|chapter)/iu.test(query)||Boolean(subject&&/(?:اشرح|لخص|حل المسألة|فسر|explain|summari[sz]e)/iu.test(query));
-  try { if(!attached&&bookRequest)chunks=await relevantChunks(env, exam ? [subject, unit || query].filter(Boolean).join(" ") : query, subject, exam ? unit : ""); }
+  try { if(!attached&&bookRequest)chunks=await bounded(relevantChunks(env, exam ? [subject, unit || query].filter(Boolean).join(" ") : query, subject, exam ? unit : ""),exam?12000:4500); }
   catch { console.warn('Teacher reference lookup unavailable'); }
   const topicOnly=structured&&!attached&&!chunks.length&&body.allowTopicQuiz===true&&unit.length>1;
   if(exam&&!attached&&!chunks.length&&!topicOnly)return json({error:'تعذّر العثور على نص من الكتاب. حدّد المادة والدرس أو أرفق الصفحة.'},422);
@@ -441,6 +466,7 @@ async function chat(request, env, attached = false) {
   let output;
   if(!attached){
     const result=await tutorAnswer(env,params,structured,avoid,examCount,chunks,unit);
+    if(!result&&!structured)throw Error('No text response');
     if(!result)return json({error:'تعذّر تكوين أسئلة سليمة.'},502);
     output={response:result};
   }else try{
@@ -515,7 +541,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v9" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v10" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
