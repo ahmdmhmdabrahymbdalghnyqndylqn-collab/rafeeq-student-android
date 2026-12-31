@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v32'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v38'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -675,7 +675,7 @@ test('Groq serves plain teacher messages without forwarding auth or room ids',as
  const [{url,opts}]=requests;
  assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');
  assert.equal(opts.headers.Authorization,'Bearer test-provider-key');
- assert.equal(opts.redirect,'error');
+ assert.equal(opts.redirect,'manual');
  assert.ok(!opts.body.includes(roomId));
  assert.doesNotMatch(opts.body,/student-secret|test-provider-key|student@example|attack/);
  assert.equal(calls.length,0);
@@ -760,7 +760,7 @@ test('free routing is restricted to server exercises and fails over on quota',as
  const input={messages:[{role:'user',content:'test'}],max_completion_tokens:500};
  const calls=[];
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
-  calls.push(JSON.parse(opts.body));
+  assert.equal(opts.redirect,'manual');calls.push(JSON.parse(opts.body));
   return calls.length===1?Response.json({choices:[{finish_reason:'stop',message:{content:'approved'}}]}):new Response('',{status:429});
  });
  const ask=kind=>textInference(env,CHAT_MODEL,input,kind);
@@ -783,4 +783,19 @@ test('scheduled textbook generation skips missing bindings and never falls back 
  assert.deepEqual(new Set(warmTopics.map(x=>x[0])),new Set(Object.keys(textbookGroups)));
  const ids=await Promise.all(warmTopics.flatMap(([subject,unit])=>[1,2].map(level=>quizScope(subject,unit,'ar',level,[{}]))));
  assert.equal(new Set(ids).size,ids.length);
+});
+
+test('quota fallback sends only curriculum labels and honors subject boundaries',async t=>{
+ const {libraryFallback}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {libraryFallback}').toString('base64'));
+ const env={AI:{},OPENROUTER_API_KEY:'test'};
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  calls.push(JSON.parse(opts.body));
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'تمثيل الصورة البلاغية باستعارة لفظ من سياق آخر مع قرينة تمنع حمله على معناه الأصلي.'}}]});
+ });
+ for(const query of ['بدي شرح لغة سي بلس بلس','اشرح قانون أوم مع مثال'])assert.ok((await (await libraryFallback(env,query,'',[])).json()).answer.length>100);
+ for(const q of ['اشرح الاستعارة','اشرح الاستعارة 0123456789'])assert.equal(await libraryFallback(env,q,'الفيزياء',[]),undefined);
+ assert.equal(await libraryFallback(env,'اشرح الاستعارة 0123456789','',[]),undefined);
+ assert.ok(await libraryFallback(env,'بدي شرح الاستعارة','',[]));
+ assert.equal(calls.length,1);assert.ok(!JSON.stringify(calls).includes('بدي'));
 });

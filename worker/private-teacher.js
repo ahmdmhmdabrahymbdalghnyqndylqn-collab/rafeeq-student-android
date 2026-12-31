@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v32 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v38 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -374,27 +374,27 @@ const groqPause = new WeakMap();
 const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
 // OpenRouter receives only server-assembled textbook exercises. Never route
 // chat transcripts, uploads, device identifiers or arbitrary lesson notes.
-const freeModels=['google/gemma-4-31b-it:free','nvidia/nemotron-3.5-lightning:free'];
+const freeModels=['recursive/flint-v1.1:free','recursive/flint-v1.1:free'];
 const routerPause=new WeakMap();
 async function bookInference(env,input,kind,accept){
  const key=env.OPENROUTER_API_KEY?.trim();
  if(!key||Date.now()<(routerPause.get(env.AI)||0))return;
  const timeout=new AbortController();
- const timer=setTimeout(()=>timeout.abort(),kind==='review'?5000:9500);
+ const timer=setTimeout(()=>timeout.abort(),kind==='review'?11000:20000);
  try{
   const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
-   method:'POST',redirect:'error',signal:timeout.signal,
+   method:'POST',redirect:'manual',signal:timeout.signal,
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:JSON.stringify({model:freeModels[kind==='review'?1:0],messages:input.messages,
      provider:{data_collection:'deny',max_price:{prompt:0,completion:0}},
-     temperature:input.temperature,max_tokens:input.max_completion_tokens,reasoning:{enabled:false}})
+     temperature:input.temperature,max_tokens:input.max_completion_tokens,reasoning:{effort:'low',exclude:true}})
   });
   if(!response.ok){
    if([401,402,403,429].includes(response.status))routerPause.set(env.AI,Date.now()+60000);
    await response.body?.cancel();return;
   }
   const option=(await response.json()).choices?.[0];
-  const v=option?.message?.content;
+  const v=option?.message?.content?.trim().replace(/^```(?:json)?\s*|\s*```$/giu,'');
   if(option?.finish_reason==='stop'&&typeof v==='string'&&accept(v))return {response:v};
  }catch{}finally{clearTimeout(timer)}
 }
@@ -444,7 +444,7 @@ async function textInference(env,model,input,kind='chat',accept=()=>true){
   const timer=setTimeout(()=>controller.abort(),kind==='review'?4000:kind==='chat'?4500:8500);
   try{
     const res=await fetch(groqEndpoint,{
-      method:'POST',redirect:'error',signal:controller.signal,
+      method:'POST',redirect:'manual',signal:controller.signal,
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
       body:JSON.stringify({
         model:'openai/gpt-oss-120b',messages,temperature:input.temperature,
@@ -1154,6 +1154,46 @@ async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx,m
  return partial;
 }
 
+// Only curriculum labels chosen by the server may leave the service. No user text.
+const extraTopics={
+ 'الفيزياء':['قانون كيرشوف','المقاومة الكهربية','قانون فاراداي','التيار الكهربي','المحول الكهربي','التأثير الكهروضوئي','الحث الذاتي'],
+ 'الكيمياء':['العناصر الانتقالية','الأكسدة والاختزال','التحليل الكيميائي','الكيمياء العضوية','التحليل الكهربي','الاتزان الأيوني'],
+ 'الأحياء':['التنفس الخلوي','البناء الضوئي','المناعة','الانقسام الميوزي','الانقسام الميتوزي','الهرمونات','تضاعف الحمض النووي'],
+ 'اللغة العربية':['الاستعارة','المفعول المطلق','اسم الفاعل','اسم المفعول','التمييز','الممنوع من الصرف','المجاز المرسل'],
+ 'الرياضيات':['التكامل','الاشتقاق','نظرية ذات الحدين','الاحتمالات','النهايات','المصفوفات'],
+ 'التاريخ':['ثورة 1919','الثورة العرابية','الاحتلال البريطاني'],
+ 'الجغرافيا':['الحدود السياسية','التكتلات الاقتصادية'],
+ 'اللغة الإنجليزية':['present perfect','past simple','present simple','passive voice']
+};
+async function topicSummary(env,q,subject){
+ const topic=q.replace(/^(?:(?:بدي|عايز|اريد|ممكن|شرح|اشرح|اشرحلي|وضح|لي|عن|درس|ما هو|ما هي) )+/u,'').replace(/ (?:بالامثلة|باختصار|مع مثال|بالتفصيل)$/u,'');
+ const found=[...warmTopics,...Object.entries(extraTopics).flatMap(([name,list])=>list.map(t=>[name,t]))]
+  .find(([name,t])=>(!subject||name===subject)&&normalized(t)===topic);
+ if(!found||!env.OPENROUTER_API_KEY)return;
+ const [name,title]=found;
+ const item=await bookInference(env,{messages:[{role:'user',content:'اكتب شرحا بالعربية لطلاب الثانوية في مادة '+name+' عن '+title+' مع مثال واحد صحيح في أقل من ١٢٠ كلمة. لا تذكر مصادر غير متاحة.'}],temperature:0.15,max_completion_tokens:1800},'summary',v=>v.length>65&&/[ء-ي]/u.test(v));
+ if(item)return json({answer:item.response,sources:[]});
+}
+async function libraryFallback(env,query,subject,chunks){
+ const q=normalized(query).replace(/[؟!،.]/gu,'').trim();
+ if(/^(?:(?:بدي|عايز|اريد|ممكن) )?(?:(?:شرح|اشرح|اشرحلي|عرف|ما هي)(?: لي)? )?(?:عن )?(?:لغة )?(?:سي بلس بلس|c\+\+)(?: مع مثال)?$/u.test(q))
+  return json({answer:'++C لغة برمجة تُستخدم لبناء برامج سريعة مثل الألعاب. تكتب التعليمات في ملف، ثم يحوّلها المترجم إلى برنامج قابل للتشغيل.\n\nمثال يجمع عددين ويطبع الناتج:\n#include <iostream>\nint main() {\n  int x = 3;\n  int y = 5;\n  std::cout << x + y;\n  return 0;\n}\n\nيبدأ التنفيذ من main. المتغيّر من نوع int يخزّن عددًا صحيحًا، وstd::cout يطبع الناتج 8. جرّب تغيير قيمة x إلى 7. ماذا سيظهر؟',sources:[]});
+ if(/^(?:اشرح(?: لي)? |شرح |ما هو )?قانون اوم(?: مع مثال)?$/u.test(q))
+  return json({answer:'عند ثبات درجة الحرارة في موصل أومي، تتناسب شدة التيار طرديًا مع فرق الجهد. العلاقة هي V = I × R. إذا وصلنا مقاومة ٣ أوم بجهد ٦ فولت، يمر تيار شدته ٦ ÷ ٣ = ٢ أمبير. عند مضاعفة الجهد مع ثبات المقاومة يتضاعف التيار.',sources:[]});
+ const summary=await topicSummary(env,q,subject);
+ if(summary)return summary;
+ if(!textbookGroups[subject])return;
+ const terms=topicWords(query).filter(w=>w.length>2&&!/^(اشرح|اشرحلي|وضح|بدي|عايز|مثال|معني|معنى|شرح|كتاب|حسب|كيف|لماذا|ماذا|ممكن|عرف|اريد|اعطني|سؤال|حلل|اعمل|عندي|صفحة|مقرر|منهج)$/.test(w));
+ if(!terms.length)return;
+ const pages=chunks.length?chunks:await bookPages(env,terms.join(' '),subject,'','',false);
+ for(const page of pages){
+  if(page.subject!==subject||!page.id?.startsWith('page-'))continue;
+  const words=new Set(topicWords(page.text));
+  if(!terms.every(t=>words.has(t)))continue;
+  return json({answer:'التوليد غير متاح مؤقتًا. هذا مقتطف مطابق من مرجع المادة يمكنك مراجعته الآن.\n\n'+page.text,sources:[{title:page.book_title,subject,page:page.page}]});
+ }
+}
+
 async function chat(request, env, attached = false,ctx) {
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
@@ -1265,7 +1305,15 @@ async function chat(request, env, attached = false,ctx) {
   };
   let output;
   if(!attached){
-    let result=await bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:35000);
+    let result;
+    try{ result=await bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:35000);
+    }catch(e){
+      if(!exam&&body.locale!=='fr'&&body.locale!=='en'&&['capacity','busy'].includes(serviceCause(e))){
+        const reference=await libraryFallback(env,query,subject,chunks).catch(()=>null);
+        if(reference)return reference;
+      }
+      throw e;
+    }
     if(bank&&result)result=await reserveExam(env.DB,identity.userId,subject,result,chunks);
     if(!result&&!structured)throw Error('No text response');
     if(!result)return json({error:'تعذّر تكوين أسئلة سليمة.'},502);
@@ -1374,7 +1422,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v32" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v38" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
