@@ -31,6 +31,12 @@ jobs:
           pattern: textbook-*
           merge-multiple: true
           path: worker/textbooks
+      - name: Recover original scans from two answer manuals
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-ara
+          python3 -m pip install pymupdf==1.26.7 Pillow==11.3.0
+          python3 scripts/repair-scans47.py
       - name: Verify the subject and page count in each PDF
         run: python3 scripts/pack-index47.py
       - name: Check authorized Cloudflare deployment credentials
