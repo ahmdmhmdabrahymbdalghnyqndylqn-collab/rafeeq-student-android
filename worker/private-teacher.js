@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v39 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v40 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -1222,7 +1222,7 @@ const lessonNotes={
  "passive voice": "في المبني للمجهول يصبح المفعول به محور الجملة. نستعمل فعل be في الزمن المطلوب والتصريف الثالث. كتب علي الرسالة تصبح The letter was written by Ali."
 };
 async function topicSummary(env,q,subject){
- const topic=q.replace(/^(?:(?:بدي|عايز|اريد|ممكن|شرح|اشرح|اشرحلي|وضح|لي|عن|درس|ما هو|ما هي) )+/u,'').replace(/ (?:بالامثلة|باختصار|مع مثال|بالتفصيل)$/u,'');
+ const topic=lessonName(q);
  const found=[...warmTopics,...Object.entries(extraTopics).flatMap(([name,list])=>list.map(t=>[name,t]))]
   .find(([name,t])=>(!subject||name===subject)&&normalized(t)===topic);
  if(!found)return;
@@ -1232,13 +1232,23 @@ async function topicSummary(env,q,subject){
  const item=await bookInference(env,{messages:[{role:'user',content:'اكتب شرحا بالعربية لطلاب الثانوية في مادة '+name+' عن '+title+' مع مثال واحد صحيح في أقل من ١٢٠ كلمة. لا تذكر مصادر غير متاحة.'}],temperature:0.15,max_completion_tokens:1800},'summary',v=>v.length>65&&/[ء-ي]/u.test(v));
  if(item||lessonNotes[title])return json({answer:item?.response||lessonNotes[title],sources:[]});
 }
-async function libraryFallback(env,query,subject,chunks){
- const q=normalized(query).replace(/[؟!،.]/gu,'').trim();
- if(/^(?:(?:بدي|عايز|اريد|ممكن) )?(?:(?:شرح|اشرح|اشرحلي|عرف|ما هي)(?: لي)? )?(?:عن )?(?:لغة )?(?:سي بلس بلس|c\+\+)(?: مع مثال)?$/u.test(q))
+function lessonName(query){
+ return normalized(query).replace(/[\u200b-\u200f\u061c\u202a-\u202e\u2066-\u2069]/gu,'')
+   .replace(/[؟?!،,.…:]/gu,' ').replace(/\s+/gu,' ').trim()
+   .replace(/^(?:(?:لو سمحت|من فضلك|بدي|عايز|اريد|ممكن|شرح|اشرح(?:ل[ىي])?|وضح(?:ل[ىي])?|عرف|ل[ىي]|عن|درس|ما هو|ما هي|شو هي) )+/u,'')
+   .replace(/(?: (?:لو سمحت|من فضلك|بالامثلة|باختصار|مع مثال|بالتفصيل|ببساطة))+$/u,'');
+}
+function starterLesson(query){
+ const topic=lessonName(query);
+ if(/^(?:(?:ال|ل|لل)?لغ[ةه] )?(?:س[ىي]|c)\s*(?:بلس\s*بلس|\+\s*\+|plus\s*plus)$/u.test(topic))
   return json({answer:'++C لغة برمجة تُستخدم لبناء برامج سريعة مثل الألعاب. تكتب التعليمات في ملف، ثم يحوّلها المترجم إلى برنامج قابل للتشغيل.\n\nمثال يجمع عددين ويطبع الناتج:\n#include <iostream>\nint main() {\n  int x = 3;\n  int y = 5;\n  std::cout << x + y;\n  return 0;\n}\n\nيبدأ التنفيذ من main. المتغيّر من نوع int يخزّن عددًا صحيحًا، وstd::cout يطبع الناتج 8. جرّب تغيير قيمة x إلى 7. ماذا سيظهر؟',sources:[]});
- if(/^(?:اشرح(?: لي)? |شرح |ما هو )?قانون اوم(?: مع مثال)?$/u.test(q))
+ if(topic==='قانون اوم')
   return json({answer:'عند ثبات درجة الحرارة في موصل أومي، تتناسب شدة التيار طرديًا مع فرق الجهد. العلاقة هي V = I × R. إذا وصلنا مقاومة ٣ أوم بجهد ٦ فولت، يمر تيار شدته ٦ ÷ ٣ = ٢ أمبير. عند مضاعفة الجهد مع ثبات المقاومة يتضاعف التيار.',sources:[]});
- const summary=await topicSummary(env,q,subject);
+}
+async function libraryFallback(env,query,subject,chunks){
+ const starter=starterLesson(query);
+ if(starter)return starter;
+ const summary=await topicSummary(env,normalized(query),subject);
  if(summary)return summary;
  if(!textbookGroups[subject])return;
  const terms=topicWords(query).filter(w=>w.length>2&&!/^(اشرح|اشرحلي|وضح|بدي|عايز|مثال|معني|معنى|شرح|كتاب|حسب|كيف|لماذا|ماذا|ممكن|عرف|اريد|اعطني|سؤال|حلل|اعمل|عندي|صفحة|مقرر|منهج)$/.test(w));
@@ -1322,6 +1332,10 @@ async function chat(request, env, attached = false,ctx) {
   else if(!attached)await meter();
   const directAnswer = !attached && !exam && body.locale!=='fr' && quickReply(query, body.locale==='en'||message.startsWith('Respond entirely in English'));
   if (directAnswer) return json({ answer: directAnswer, sources: [] });
+  if(!attached&&!exam&&body.locale==='ar'&&!/بالتفصيل|بالأمثلة|بالامثلة/u.test(query)){
+    const starter=starterLesson(query);
+    if(starter)return starter;
+  }
   const attachmentQuiz=attached&&/(?:اعمل|انشئ|أنشئ|سوّي|سوي|بد[يّ]|make|create|generate).{0,32}(?:اختبار|امتحان|quiz|exam)|^(?:اختبار|امتحان|quiz|exam)/iu.test(query);
   const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions .slice(-40).map(q=>text(q,100)).filter(Boolean):[];
   const structured=exam&&body.quizFormat==='json';
@@ -1481,7 +1495,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v39" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v40" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
