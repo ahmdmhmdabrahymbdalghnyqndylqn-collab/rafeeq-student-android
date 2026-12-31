@@ -54,7 +54,7 @@ jobs:
             exit 1
           fi
           echo "Deployment credentials configured; values are not printed."
-      - name: Deploy only existing teacher worker, preserving runtime variables
+      - name: Deploy private text service and teacher, preserving runtime variables
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -72,6 +72,7 @@ jobs:
             process.stdout.write(id);')
           echo "::add-mask::$account"
           export CLOUDFLARE_ACCOUNT_ID="$account"
+          npx --yes wrangler@4.136.3 deploy --config wrangler.text.jsonc --keep-vars
           npx --yes wrangler@4.136.3 deploy --config wrangler.jsonc --keep-vars
           if bindings=$(npx --yes wrangler@4.136.3 secret list --config wrangler.jsonc --format json); then
             if jq -e 'any(.[]; .name=="GROQ_API_KEY")' <<<"$bindings" >/dev/null; then
@@ -85,7 +86,7 @@ jobs:
       - name: Verify deployed worker revision
         run: |
           for attempt in 1 2 3 4 5; do
-            if curl --fail --silent --show-error --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health | jq -e '.ok == true and .revision == "teacher-pearl-v28"' >/dev/null; then
+            if curl --fail --silent --show-error --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health | jq -e '.ok == true and .revision == "teacher-pearl-v29"' >/dev/null; then
               echo "Expected worker revision is serving."
               exit 0
             fi

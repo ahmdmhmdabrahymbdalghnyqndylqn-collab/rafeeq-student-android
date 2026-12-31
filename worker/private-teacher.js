@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v28 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v29 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -373,7 +373,19 @@ function shuffled(values) {
 const groqPause = new WeakMap();
 const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
 async function textInference(env,model,input,kind='chat',accept=()=>true){
-  const fallback=()=>env.AI.run(model,input);
+  const fallback=async()=>{
+    if(!env.TEACHER_TEXT||model!==CHAT_MODEL)return env.AI.run(model,input);
+    let result;
+    try{
+      result=await env.TEACHER_TEXT.fetch('https://internal/text',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({messages:input.messages,max_completion_tokens:input.max_completion_tokens,temperature:input.temperature})
+      });
+      if(result.ok)return await result.json();
+    }catch{ /* Binding not reachable. Keep the existing local path available. */ }
+    if(result?.status===429)throw Error('Workers AI quota');
+    return env.AI.run(model,input);
+  };
   const key=env.GROQ_API_KEY?.trim();
   if(model!==CHAT_MODEL||!key||Date.now()<(groqPause.get(env)||0)||
      !input.messages.every(m=>typeof m.content==='string'))return fallback();
@@ -1281,7 +1293,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v28" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v29" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
