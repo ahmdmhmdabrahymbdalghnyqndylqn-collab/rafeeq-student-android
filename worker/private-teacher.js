@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v18 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v23 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -72,7 +72,7 @@ async function embeddings(env, values) {
 }
 
 // A single conditional write prevents simultaneous batches from sharing a quota slot.
-async function rateLimit(env, key) {
+async function rateLimit(env, key,limit=MAX_REQUESTS_PER_HOUR) {
   const now = Date.now();
   const windowStart = now - (now % 3600000);
   const result = await env.DB.prepare(`INSERT INTO rate_limits (client_key, window_start, count) VALUES (?, ?, 1)
@@ -82,7 +82,7 @@ async function rateLimit(env, key) {
                    THEN 1 ELSE rate_limits.count + 1 END
     WHERE rate_limits.window_start < excluded.window_start
        OR (rate_limits.window_start = excluded.window_start AND rate_limits.count < ?)
-  `.replace(/\s+/g,' ').trim()).bind(key, windowStart, MAX_REQUESTS_PER_HOUR).run();
+  `.replace(/\s+/g,' ').trim()).bind(key, windowStart, limit).run();
   if (!result.success || !Number.isInteger(result.meta?.changes))throw Error('Quota write failed');
   if (result.meta.changes===0) {
     const error = new Error("RATE_LIMITED");
@@ -415,6 +415,13 @@ async function competition(request, env) {
   const subjects = mixed ? [...new Set(body.subjects.map(s => schoolSubject(text(s, 100))).filter(Boolean))] :
     [subject === "جميع المواد" ? "" : subject];
   if (!subjects.length || subjects.length > 24) return json({ error: "Invalid subject list." }, 400);
+  if(subject==='الفيزياء'&&stemKey(unit)==='1'&&['1','*'].includes(stemKey(lesson)||lesson)&&body.collectVerified===true){
+    const prior=Array.isArray(body.avoidQuestions)?body.avoidQuestions.filter(p=>typeof p==='string').map(stemKey):[];
+    const tier={easy:0,medium:1,hard:2}[difficulty];
+    const candidates=shuffled(preparedFor(subject,'الدرس الأول')).filter(r=>!prior.includes(stemKey(r.question.prompt)));
+    const questions=candidates.filter(r=>r.tier===tier).slice(0,count).map(({question,source})=>({...question,subject,sources:[source]}));
+    if(questions.length)return json({questions});
+  }
   const groups = await Promise.all(subjects.map(name =>
     retrieve(env, [name, focus].filter(Boolean).join(" ") || "مفاهيم دراسية", name, unit,lesson,true,
       Math.max(800, Math.floor(MAX_CONTEXT_CHARS / Math.min(4, subjects.length)))).catch(()=>[])));
@@ -460,8 +467,15 @@ async function competition(request, env) {
       const reviewed=await bounded(reviewQuestions(env, JSON.parse(candidates).questions, references, scope),12000);
       return reviewed.filter(q=>!subjectConflict(batchSubject,q.prompt)).map(q=>({...q,subject:batchSubject,sources}));
     });
-    for (const batch of await Promise.allSettled(batches)) {
-      if (batch.status !== "fulfilled") continue;
+    // Consume completed batches immediately. A slow sibling cannot hold a complete round.
+    const pending=new Set();
+    for(const job of batches){
+      const task=job.then(value=>({task,value}),()=>({task,value:[]}));
+      pending.add(task);
+    }
+    while(pending.size){
+      const batch=await Promise.race(pending);
+      pending.delete(batch.task);
       for (const q of batch.value) {
         const key = questionKey(q.prompt);
         if (seen.has(key)||similarStem(q.prompt,avoid.map(stemKey))) continue;
@@ -470,6 +484,7 @@ async function competition(request, env) {
         const options = shuffled(q.options);
         accepted.push({subject:q.subject,sources:q.sources,prompt:q.prompt, options, answerIndex:options.indexOf(q.options[q.answerIndex])});
       }
+      if(poolMode&&accepted.length>=count)break;
     }
   }
   if (poolMode && accepted.length) return json({questions:shuffled(accepted)});
@@ -542,13 +557,30 @@ function verifiedQuiz(raw, avoid, count, exam = true) {
   return questions.length?JSON.stringify({questions}):null;
 }
 
+function serviceCause(error){
+ const msg=String(error?.message||'');
+ if(/neurons|daily|quota|free allocation|exceeded.*limit/i.test(msg))return 'capacity';
+ if(/429|rate limit/i.test(msg))return 'busy';
+ if(/D1_|sqlite/i.test(msg)){
+   if(/syntax/i.test(msg))return 'storage-syntax';
+   if(/bind|parameter/i.test(msg))return 'storage-input';
+   if(/subrequest/i.test(msg))return 'storage-subrequests';
+   if(/overload/i.test(msg))return 'storage-busy';
+   if(/too many|limit/i.test(msg))return 'storage-limit';
+   if(/no such/i.test(msg))return 'storage-schema';
+   return 'storage';
+ }
+ if(/timed out|timeout/i.test(msg))return 'timeout';
+ const code=msg.match(/(?:^|\s)([0-9]{4,5})[: ]/);
+ return code?'provider-'+code[1]:'unavailable';
+}
 async function bounded(job,ms){
   let timer;
   try{return await Promise.race([job,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Timed out')),ms)})])}
   finally{clearTimeout(timer)}
 }
 
-async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject) {
+async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject,pool=false) {
   const candidates=[
     [CHAT_MODEL,params],
     ['@cf/meta/llama-3.3-70b-instruct-fp8-fast',{
@@ -556,14 +588,14 @@ async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject
     }],
     ...(!structured?[['@cf/meta/llama-3.1-8b-instruct-fast',{messages:params.messages,max_tokens:800,temperature:0.25}]]:[])
   ];
-  for(const [model,input] of candidates){
+  for(const [model,input] of (pool?candidates.slice(0,1):candidates)){
     try{
       const result=await bounded(env.AI.run(model,input),structured?30000:model===CHAT_MODEL?12500:8000);
       const raw=result?.response??result?.choices?.[0]?.message?.content;
       const answer=structured?verifiedQuiz(raw,avoid,count<=3?count+1:count):typeof raw==='string'?raw.trim():null;
       if (structured && answer) {
-        const questions = await reviewQuestions(env, JSON.parse(answer).questions, chunks,
-          {subject,unit, level:examLevel,skill:skillFor(subject)}, model);
+        const questions = await bounded(reviewQuestions(env, JSON.parse(answer).questions, chunks,
+          {subject,unit, level:examLevel,skill:skillFor(subject)}, model),14000);
         const previous=avoid.map(stemKey);
         for(let i=0;i<questions.length;){
           const q=questions[i];
@@ -573,18 +605,270 @@ async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject
         if (questions.length) return JSON.stringify({questions:questions.slice(0,count)});
       } else if (answer) return answer;
     }catch(error){
-      if(model===candidates[candidates.length-1][0])throw error;
+      if(pool||model===candidates[candidates.length-1][0]||serviceCause(error)==='capacity')throw error;
       console.warn('Tutor unavailable, trying alternate model');
     }
   }
   return null;
 }
 
-async function chat(request, env, attached = false) {
+const physicsTiers=[0, 0, 1, 2, 0, 2, 2, 0, 2, 0, 2, 2, 0, 0, 2, 2, 2, 0, 2, 0, 0, 1, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 0, 2, 2, 0, 2, 0, 2, 0, 2, 1, 0, 1, 1, 2, 2, 2, 1, 1, 1, 2, 1, 1, 2, 1, 1, 1, 2, 1];
+const physicsRows=[["16", "عبر مقطع سلك ١٨ كولوم في ٦ ثوان ثم ٦ كولوم في ثانيتين بالاتجاه نفسه. ما الذي يثبته ذلك؟", "تساوي متوسطَي التيار", "ثبات التيار لحظيًا بالضرورة", "تضاعف المتوسط الثاني", "نقص المتوسط الثاني للثلث", "المتوسط ٣ أمبير في الفترتين ولا تصف البيانات التغير اللحظي."],
+ ["16", "سجل عداد شحنة ١٢ كولوم عند الثانية ٣ و٤٢ عند الثانية ٩. ما متوسط التيار بين القراءتين بالأمبير؟", "٥", "٣٫٣٣", "٧", "٤", "نقسم فرق القراءتين ٣٠ كولوم على فرق الزمن ٦ ثوان."],
+ ["16", "مرّ تيار ٢٠٠ مللي أمبير خلال نصف دقيقة. كم إلكترونًا عبر المقطع إذا كانت شحنة الإلكترون مقدارها ١٫٦ × ١٠⁻¹⁹ كولوم؟", "٣٫٧٥ × ١٠¹⁹", "٦ × ١٠¹⁹", "٣٫٧٥ × ١٠²²", "١٫٨٧٥ × ١٠¹⁹", "الشحنة ٠٫٢ × ٣٠ = ٦ كولوم ثم نقسم على مقدار شحنة الإلكترون."],
+ ["16", "في أنبوب مرّت شحنة موجبة ٣ كولوم يمينًا وسالبة مقدارها ٥ كولوم يسارًا خلال ثانيتين. ما التيار الاصطلاحي المتوسط؟", "٤ أمبير يمينًا", "١ أمبير يسارًا", "٤ أمبير يسارًا", "١ أمبير يمينًا", "السالب المتحرك يسارًا يكافئ تيارًا يمينًا فتجمع الشحنتان."],
+ ["16", "أرسل مصدر نبضة ٦ أمبير مدة ثانيتين ثم انعدم التيار ٤ ثوان. إذا تكرر النمط دقيقة كاملة فكم كولومًا مرّ؟", "١٢٠", "٣٦٠", "٦٠", "٢٤٠", "زمن النبضة الكلي ٢٠ ثانية وتضرب في ٦ أمبير."],
+ ["16", "يرتفع التيار خطيًا من صفر إلى ٨ أمبير خلال ٣ ثوان ثم يثبت ثانية. ما الشحنة الكلية بالكولوم؟", "٢٠", "٣٢", "١٦", "١٢", "مساحة المثلث ١٢ ومساحة المستطيل ٨."],
+ ["16", "مرّت شحنة ٢٤ كولوم في ٨ ثوان. كان التيار ٥ أمبير خلال أول ثانيتين، فما متوسطه في الباقي؟", "٧⁄٣ أمبير", "٣ أمبير", "٧ أمبير", "٤⁄٣ أمبير", "يبقى ١٤ كولوم عبرت خلال ٦ ثوان."],
+ ["16", "في منحنى الشحنة التراكمية رأسيًا مع الزمن تضاعف الميل ثم صار الخط أفقيًا. ماذا حدث للتيار؟", "تضاعف ثم انعدم", "تضاعف ثم ثبت على قيمته الأخيرة", "نقص للنصف ثم انعدم", "ظل ثابتًا ثم انعكس", "ميل منحنى الشحنة مقابل الزمن هو التيار، والميل الأفقي صفر."],
+ ["16", "نُقلت شحنة مقدارها ١٠ كولوم شرقًا ثم ٤ كولوم غربًا في زمن كلي ٧ ثوان. احسب مقدار متوسط التيار المحصّل.", "٦⁄٧ أمبير", "٢ أمبير", "١٤ أمبير", "٤⁄٧ أمبير", "الشحنة الصافية في اتجاه الشرق ٦ كولوم."],
+ ["16", "يتضاعف عدد الإلكترونات المارّة خلال زمن صار ثلاثة أمثال مدته الأولى. ما نسبة التيار الجديد إلى القديم؟", "٢⁄٣", "٣⁄٢", "٦", "١⁄٦", "التيار يتناسب مع عدد الإلكترونات مقسومًا على الزمن."],
+ ["16", "جهاز يسحب ٠٫٤ أمبير. خُفّض التيار ٢٥٪، فكم يلزمه لتمرير الشحنة التي كان يمررها في ٩ ثوان؟", "١٢ ثانية", "٦٫٧٥ ثانية", "١١٫٢٥ ثانية", "١٨ ثانية", "الزمن عند ثبات الشحنة يتناسب عكسيًا مع التيار فنقسم ٩ على ٠٫٧٥."],
+ ["16", "شُغّل جهاز ١٠ دقائق بتيار ٣٠٠ مللي أمبير ثم ٥ دقائق بتيار ٦٠٠ مللي أمبير. ما متوسط التيار؟", "٤٠٠ مللي أمبير", "٤٥٠ مللي أمبير", "٥٠٠ مللي أمبير", "٩٠٠ مللي أمبير", "تتساوى شحنتا الفترتين ويكون المتوسط المرجح ٦٠٠٠ مقسومة على ١٥."],
+ ["14", "بذل مصدر ٧٢ جول لنقل شحنة خلال ٤ ثوان بتيار ثابت ٣ أمبير. ما فرق الجهد بالفولت؟", "٦", "٢٤", "١٨", "١٢", "مرّ ١٢ كولوم فنقسم الشغل على الشحنة."],
+ ["14", "ارتفع الجهد ٢٠٪ بينما انخفضت الشحنة المارة إلى نصفها. ما التغيّر في الطاقة المنقولة؟", "تقل ٤٠٪", "تقل ٣٠٪", "تزيد ٦٠٪", "تقل ٦٠٪", "الطاقة حاصل ضرب الجهد والشحنة فتكون ١٫٢ × ٠٫٥ من الأصل."],
+ ["14", "تستهلك مقاومة ١٨٠ جول في دقيقة تحت جهد ثابت ٦ فولت. ما قيمتها بالأوم؟", "١٢", "٢", "٣٦", "٦", "القدرة ٣ واط والمقاومة مربع الجهد مقسومًا على القدرة."],
+ ["14", "لموصلين أوميين فرق الجهد نفسه. ينقل الأول شحنة ضعف الثاني في نصف الزمن. ما نسبة مقاومة الأول إلى الثاني؟", "١⁄٤", "٤", "١", "١⁄٢", "تيار الأول أربعة أمثال الثاني فتكون مقاومته ربعه."],
+ ["14", "عند تغيير الجهد من ٤ إلى ١٠ فولت زاد تيار سلك أومي بمقدار ٠٫٧٥ أمبير. ما قراءة التيار الأولى؟", "٠٫٥ أمبير", "٠٫٣ أمبير", "١٫٢٥ أمبير", "٠٫٧٥ أمبير", "المقاومة ٦ على ٠٫٧٥ أي ٨ أوم والتيار الأول ٤ على ٨."],
+ ["14", "رُسم التيار بالمللي أمبير رأسيًا مقابل الجهد بالفولت. ميل الخط المستقيم المار بالأصل ٢٥. كم أومًا يمثّل؟", "٤٠", "٢٥", "٠٫٠٤", "٤٠٠", "الميل ٠٫٠٢٥ أمبير لكل فولت ومقلوبه المقاومة."],
+ ["14", "لمقاوم أومي خط جهد مقابل تيار يمر بالنقطة ٣ أمبير و٩ فولت. ما ميل الخط عند تبادل المحورين بوحدة أمبير لكل فولت؟", "١⁄٣", "٣", "٢٧", "١⁄٩", "ميل الرسم الأصلي ٣ أوم وعند عكس المحورين يؤخذ المقلوب."],
+ ["14", "قُرئ لموصل ٢ فولت عند ١ أمبير ثم ٦ فولت عند ٢ أمبير. أي حكم تبرره القراءتان فقط؟", "زادت نسبة الجهد إلى التيار ٥٠٪", "تضاعفت المقاومة", "ثبتت المقاومة", "تثبت القراءتان وحدهما أن المادة نحاس", "النسبتان ٢ و٣ أوم ولا تحددان نوع المادة."],
+ ["14", "مصباحان قدرتهما الاسمية ٦٠ و١٢٠ واط عند الجهد نفسه. ما نسبة مقاومة الأول للثاني عند عملهما بالقيم الاسمية؟", "٢", "١⁄٢", "٤", "١", "عند ثبات الجهد تتناسب المقاومة عكسيًا مع القدرة."],
+ ["14", "مقاوم ثابت يحرّر ٣٦ جول في زمن معين. إذا تضاعف التيار وقُسِم الزمن على ثلاثة فما الطاقة الجديدة بالجول؟", "٤٨", "٢٤", "١٤٤", "١٢", "نسبة الطاقة تساوي مربع نسبة التيار مضروبًا في نسبة الزمن أي ٤⁄٣."],
+ ["14", "زاد فرق الجهد على موصل أومي من ١٠ إلى ١٥ فولت. إلى كم يجب خفض زمن التشغيل لتحرير الطاقة نفسها؟", "٤⁄٩ الزمن الأصلي", "٢⁄٣ الزمن الأصلي", "١⁄٣ الزمن الأصلي", "١⁄٢ الزمن الأصلي", "القدرة تصبح ٩⁄٤ من الأصل فينعكس العامل عند حساب الزمن."],
+ ["14", "خلال مرور ٥ كولوم في مقاومة ٨ أوم تحرّر ١٠٠ جول. إذا كان التيار ثابتًا فكم ثانية استغرق المرور؟", "٢", "٤", "٢٫٥", "٢٠", "الجهد ٢٠ فولت والتيار ٢٫٥ أمبير والزمن ٥ على ٢٫٥."],
+ ["14", "جهاز يعمل عند ٢٤ فولت ويمر فيه ٢ أمبير. إذا زادت مقاومته ٥٠٪ مع بقاء الجهد، فما قدرته الجديدة بالواط؟", "٣٢", "٧٢", "٢٤", "٤٨", "القدرة الأصلية ٤٨ واط وتنخفض بقسمتها على ١٫٥."],
+ ["14", "قارن سلكين أوميين، مقاومة الأول ثلاثة أمثال الثاني وجهده ضعف جهد الثاني. ما نسبة طاقة الأول لطاقة الثاني في الزمن نفسه؟", "٤⁄٣", "٢⁄٣", "٦", "١٢", "تتناسب الطاقة مع مربع الجهد مقسومًا على المقاومة."],
+ ["14", "ينتج مسخّن ٣٢٠ جول في ١٠ ثوان ويمر به تيار ٤ أمبير. تحت أي جهد يحرّر ٨٠ جول في المدة نفسها إذا ثبتت مقاومته؟", "٤ فولت", "٨ فولت", "٢ فولت", "١٦ فولت", "الجهد الأصلي ٨ فولت وربع الطاقة يحتاج نصف الجهد."],
+ ["14", "عند زيادة تيار موصل أومي بمقدار ٢ أمبير ارتفعت قدرته من ٩ إلى ٨١ واط دون انعكاس الاتجاه. ما مقاومته؟", "٩ أوم", "٣ أوم", "١٨ أوم", "٤ أوم", "التيار صار ثلاثة أمثاله فكان ١ أمبير، ونقسم ٩ واط على مربعه."],
+ ["14", "جهاز أومي عند ١٢ فولت يسحب ٢٤٠ مللي أمبير. اختر التعديل الذي يبقي تياره ثابتًا عند جهد ٩ فولت.", "خفض المقاومة ١٢٫٥ أوم", "زيادة المقاومة ١٢٫٥ أوم", "خفض المقاومة إلى ٢٥ أوم", "رفع المقاومة إلى ٧٥ أوم", "المقاومة المطلوبة ٣٧٫٥ أوم بدلًا من ٥٠."],
+ ["14", "سلك ثابت المقاومة تضاعف فيه معدل مرور الشحنة، بينما ظلّت كمية الشحنة الكلية كما كانت. ما مصير الطاقة المحوّلة؟", "تتضاعف", "تزداد لأربعة أمثالها", "تثبت", "تنخفض للنصف", "يتضاعف الجهد مع التيار وتبقى الشحنة ثابتة فتتضاعف الطاقة."],
+ ["32", "سلك منتظم شُدّ حتى زاد طوله ٥٠٪ مع ثبات حجمه ومقاوميته. إذا كانت مقاومته ٨ أوم فكم تصبح؟", "١٨ أوم", "١٢ أوم", "٢٤ أوم", "٦ أوم", "تتناسب المقاومة مع مربع الطول عند ثبات الحجم، فنضرب ٨ في ٢٫٢٥."],
+ ["32", "أُعيد تشكيل سلك دون فقد من مادته فانخفض قطره إلى النصف. ما نسبة التيار الجديد إلى القديم عند نفس الجهد والحرارة؟", "١⁄١٦", "١⁄٤", "٤", "١٦", "تصير المساحة ربعًا والطول أربعة أمثال فتزيد المقاومة ١٦ مرة."],
+ ["32", "سلكان من المادة نفسها، طول الأول ثلاثة أمثال الثاني وقطره ضعف قطر الثاني. أيهما يمرر شحنة أكبر في نفس الزمن والجهد؟", "الأول بمعامل ٤⁄٣", "الثاني بمعامل ٤⁄٣", "الأول بمعامل ٢⁄٣", "الثاني بمعامل ٣⁄٢", "نسبة المقاومتين ٣⁄٤ فتنعكس النسبة للتيارين."],
+ ["32", "صُهر سلك مقاومته ٨١ أوم وصُنع منه ثلاثة أسلاك متطابقة طول كل منها ثلث طوله الأصلي. ما مقاومة كل سلك عند نفس الحرارة؟", "٢٧ أوم", "٩ أوم", "٣ أوم", "٨١ أوم", "حجم كل سلك ثلث الحجم وطوله ثلث الطول فتظل المساحة ثابتة."],
+ ["32", "سلكان متساويا الكتلة من نفس المعدن، نصف قطر الأول ثلاثة أمثال الثاني. ما نسبة مقاومة الثاني إلى الأول؟", "٨١", "٩", "٣", "٢٧", "الحجمان متساويان ونسبة المساحتين ٩، فتكون نسبة المقاومتين العكسية ٨١."],
+ ["32", "قُطع سلك منتظم مقاومته ٣٠ أوم إلى جزأين فرق مقاومتيهما ٦ أوم. ما نسبة طول الأطول إلى الأقصر؟", "٣⁄٢", "٥⁄١", "٤⁄٣", "٢⁄١", "مجموع المقاومتين ٣٠ والفرق ٦ فتكونان ١٨ و١٢، والطول يتناسب مع المقاومة."],
+ ["32", "أُزيل ربع طول سلك ثم شُدّ الباقي إلى طول السلك الأصلي مع ثبات حجم الجزء الباقي ومقاوميته. ما معامل تغير المقاومة مقارنة بالسلك الكامل؟", "٤⁄٣", "٣⁄٤", "١٦⁄٩", "١", "مساحة المقطع النهائية ثلاثة أرباع الأصل مع عودة الطول لقيمته الأولى."],
+ ["32", "سلك مقاومته ٦ أوم وطوله ٣ أمتار ومساحة مقطعه ٢ مم². ما مقاومية مادته بالأوم متر؟", "٤ × ١٠⁻⁶", "٤ × ١٠⁻³", "٩ × ١٠⁻⁶", "١ × ١٠⁻⁶", "المقاومية تساوي المقاومة في المساحة بالمتر المربع على الطول."],
+ ["32", "أخطأ طالب فاستخدم القطر مكان نصف القطر عند حساب مقاومية سلك من طوله ومقاومته. ما أثر الخطأ على التوصيلية المحسوبة؟", "ربع القيمة الصحيحة", "أربعة أمثالها", "نصفها", "ضعفها", "المساحة المحسوبة أكبر بأربع مرات، فتزيد المقاومية بذلك العامل وتنخفض التوصيلية لربعها."],
+ ["32", "أسلاك مادتها واحدة. في رسم المقاومة رأسيًا مقابل الطول كان ميل المجموعة أ ضعف ميل ب. كيف ترتبط مساحة مقطع أ بمساحة مقطع ب؟", "نصفها", "ضعفها", "ربعها", "مثلها", "الميل يساوي المقاومية على مساحة المقطع."],
+ ["32", "في تجربة رسم الطول رأسيًا مقابل المقاومة لمادتين متساويتي المقطع، ميل أ ثلاثة أمثال ميل ب. ما نسبة توصيلية أ إلى ب؟", "٣", "١⁄٣", "٩", "١", "الطول على المقاومة يساوي التوصيلية في مساحة المقطع."],
+ ["32", "لموصلين المقاومة نفسها، طول الأول ضعف الثاني ومساحة مقطعه ثلاثة أمثال الثاني. ما نسبة مقاومية الأول للثاني؟", "٣⁄٢", "٢⁄٣", "٦", "١⁄٦", "عند تساوي المقاومة تكون المقاومية متناسبة مع المساحة على الطول."],
+ ["32", "سلك من مادة توصيليتها ضعف توصيلية سلك آخر. إذا تساوى الطول والمقاومة فكيف تكون مساحة مقطع الأول؟", "نصف مساحة الثاني", "ضعف مساحة الثاني", "تساوي مساحة الثاني", "أربعة أمثال مساحة الثاني", "حاصل ضرب التوصيلية والمساحة ثابت عند تساوي الطول والمقاومة."],
+ ["32", "لصنع سلك مقاومته ثابتة استُبدلت مادته بمادة مقاوميتها أربعة أمثال الأولى مع ثبات الطول. كيف نعدّل قطره؟", "نضاعفه", "نجعله أربعة أمثاله", "ننصفه", "نبقيه ثابتًا", "يجب مضاعفة المساحة أربع مرات، فتتضاعف قيمة القطر."],
+ ["32", "سلك طوله متران ومقاومته ١٠ أوم. أريد من مادته سلك طوله ٥ أمتار ومقاومته ٥ أوم. ما نسبة مساحة المقطع الجديدة للقديمة؟", "٥", "٢٫٥", "١٫٢٥", "١٠", "نسبة المساحة تساوي نسبة الطولين مقسومة على نسبة المقاومتين."],
+ ["32", "أُعيد سبك سلك فصارت مقاومته تسعة أمثالها مع ثبات الحجم والحرارة. أي وصف صحيح؟", "طوله ثلاثة أمثال ومساحته ثلث", "طوله تسعة أمثال ومساحته تسع", "طوله ثابت ومساحته تسع", "طوله ثلث ومساحته ثلاثة أمثال", "ثبات الحجم يجعل المقاومة متناسبة مع مربع الطول."],
+ ["32", "زادت مقاومية سلك ٢٥٪ بالحرارة مع إهمال التمدد. كم يلزم تغيير جهد طرفيه لإبقاء القدرة ثابتة؟", "ضرب الجهد في √١٫٢٥", "ضرب الجهد في ١٫٢٥", "خفض الجهد ٢٠٪", "ترك الجهد ثابتًا", "ثبات مربع الجهد على المقاومة يقتضي زيادة الجهد بنسبة الجذر التربيعي."],
+ ["32", "تساوى سلكان في الحجم والمقاومة، لكن مقاومية أ أربعة أمثال ب. كيف يقارن طول أ بطول ب؟", "النصف", "الضعف", "الربع", "المثل", "المقاومة تساوي المقاومية في مربع الطول على الحجم، فينخفض الطول للنصف."],
+ ["32", "سلك منتظم يحمل تيارًا ثابتًا وفرق الجهد بين طرفيه ٣٠ فولت. ما فرق الجهد بين نقطتين عند خُمس طوله وثُلثيه مقاسَين من الطرف نفسه؟", "١٤ فولت", "٢٠ فولت", "٢٦ فولت", "١٠ فولت", "الجزء بينهما ٧⁄١٥ من طول السلك ونضربه في ٣٠."],
+ ["32", "قيس فرق الجهد على ٤٠ سم من سلك منتظم فكان ٦ فولت. عند تضاعف التيار وثبات الحرارة كم يبلغ فرق الجهد على ١٠ سم؟", "٣ فولت", "١٫٥ فولت", "١٢ فولت", "٦ فولت", "المقاومة ربع الأولى والتيار ضعف الأول فينخفض الجهد إلى النصف."],
+ ["32", "قُصّ ٢٠٪ من طول سلك منتظم وأُبقي جهد المصدر نفسه على الجزء الباقي. ما التغيّر النسبي للتيار؟", "يزيد ٢٥٪", "يزيد ٢٠٪", "ينقص ٢٠٪", "ينقص ٢٥٪", "المقاومة ٠٫٨ من الأصل والتيار يصبح ١٫٢٥ من الأصل."],
+ ["32", "إذا نقص قطر سلك ٢٠٪ دون تغير الطول أو نوع المادة، فماذا نفعل بالجهد للحفاظ على نفس التيار؟", "نضربه في ٢٥⁄١٦", "نضربه في ٥⁄٤", "نضربه في ١٦⁄٢٥", "نضربه في ٤⁄٥", "المساحة تصبح ١٦⁄٢٥ فتزداد المقاومة والجهد اللازم بمعامل ٢٥⁄١٦."],
+ ["32", "ثُبّت فرق الجهد أثناء شد سلك منتظم إلى مثلي طوله دون تغير حجمه أو مقاوميته. كم يلزم من زمن لتحويل الطاقة نفسها؟", "أربعة أمثال الزمن", "مثلا الزمن", "ربع الزمن", "نصف الزمن", "المقاومة تصبح أربعة أمثالها والقدرة ربعها فيتضاعف الزمن مرتين."],
+ ["32", "سلكان من معدن واحد وطول واحد. يحرّر الأول تسعة أمثال طاقة الثاني في الزمن نفسه عند مرور التيار نفسه. ما نسبة قطر الأول للثاني؟", "١⁄٣", "٣", "١⁄٩", "٩", "المقاومة الأولى تسعة أمثال الثانية، فمساحته تسع مساحة الثاني وقطره الثلث."],
+ ["32", "ازداد طول سلك منتظم إلى أربعة أمثاله مع ثبات حجمه ومقاوميته. إذا أصبح الجهد ثمانية أمثال قيمته، فما نسبة القدرة الجديدة للأصلية؟", "٤", "٢", "٨", "١⁄٢", "المقاومة ١٦ مثلًا ومربع الجهد ٦٤ مثلًا فتكون النسبة ٤."],
+ ["32", "موصلان متساويا المقاومة والطول، قطر أ يساوي ٥٠٪ من قطر ب. ما نسبة توصيلية مادة أ إلى ب؟", "٤", "٢", "١⁄٢", "١⁄٤", "مساحة أ ربع مساحة ب ويلزم تعويضها بتوصيلية أكبر أربع مرات."],
+ ["32", "هبطت توصيلية سلك إلى ٨٠٪ من قيمتها بسبب تغير الحرارة مع ثبات أبعاده. إذا كان تياره ١٠ أمبير وبقي الجهد ثابتًا، فكم أمبيرًا نقص؟", "٢", "٢٫٥", "٨", "١٫٢٥", "التيار يتناسب طرديًا مع التوصيلية فصار ٨ أمبير."],
+ ["32", "استُبدل سلك طوله ٦ أمتار بآخر من المادة نفسها طوله ٣ أمتار وقطره يساوي ٥٠٪ من قطر الأول. عند ثبات الجهد ما نسبة الشحنة المارة في الزمن نفسه إلى الأصل؟", "١⁄٢", "٢", "٤", "١", "الطول نصف والمساحة ربع فتتضاعف المقاومة وتنخفض الشحنة للنصف."],
+ ["32", "موصل مقاومته ٨ أوم. إذا زادت مساحة مقطعه ٥٠٪ وطوله ٢٥٪، ونقصت مقاومية مادته ١٠٪، فما المقاومة الجديدة؟", "٦ أوم", "٩ أوم", "٧٫٢ أوم", "١٠ أوم", "نضرب ٨ في ٠٫٩ وفي ١٫٢٥ ونقسم على ١٫٥."],
+ ["32", "تضاعف كل من قطر سلك وطوله مع بقاء المادة والحرارة. ما نسبة الطاقة المحررة في السلك الجديد إلى الأصلي عند مرور الشحنة نفسها في الزمن نفسه بتيار ثابت؟", "١⁄٢", "٢", "٤", "١⁄٤", "التيار نفسه والمقاومة تنخفض إلى نصف قيمتها، فتتبعها الطاقة."]];
+// Independently written exercises. Every row carries a topic anchor; never use a
+// generic substitute for an unknown lesson, or send the solution to a room.
+function reserveSet(subject,unit){
+ const topic=stemKey(unit).replace(/^(?:درس|موضوع|الدرس) /,'');
+ const questions=[];
+ const add=(prompt,answer,others,explanation)=>{
+  const options=shuffled([answer,...others].map(String));
+  if(new Set(options).size===4)questions.push({prompt,options,answerIndex:options.indexOf(String(answer)),explanation});
+ };
+ if((!subject||subject==='اللغة العربية')&&/^(?:الاستعارة|استعارة|الاستعاره|الاستعارة بانواعها|الاستعارة المكنية والتصريحية|الاستعارة التصريحية والمكنية|البلاغة|بلاغة|الصور البيانية)$/.test(topic)){
+  const rows=[
+   ['ابتسم الفجر للفلاح','الفجر','إنسان','ابتسم','بداية يوم تبعث التفاؤل'],
+   ['ابتلعت المدينة أحلام الوافدين','المدينة','وحش','ابتلعت','ضياع الآمال في بيئة قاسية'],
+   ['غرس المعلّم الثقة في نفوسهم','الثقة','نبتة','غرس','رعاية الثقة حتى تنمو'],
+   ['نهش القلق راحة المسافر','القلق','حيوان مفترس','نهش','شدة أثر القلق في النفس'],
+   ['عانق الجبل السحاب','الجبل','إنسان','عانق','شدة الارتفاع وقرب القمة من السحاب'],
+   ['طرقت الذكريات باب قلبي','الذكريات','زائر','طرقت','عودة الماضي إلى الوجدان'],
+   ['همس النهر للعابرين','النهر','إنسان','همس','رقة صوت الماء'],
+   ['أثمر الصبر فرجًا','الصبر','شجرة','أثمر','ترتّب الفرج على الصبر'],
+   ['تثاءبت القرية عند الشروق','القرية','إنسان','تثاءبت','بطء استيقاظ القرية'],
+   ['يعزف المطر على زجاج النافذة','المطر','موسيقي','يعزف','انتظام وقع القطرات'],
+   ['افترس الجشع ضميره','الجشع','سبع','افترس','تدمير الحس الأخلاقي'],
+   ['احتضنت المكتبة أحلام الصغار','المكتبة','أم','احتضنت','الرعاية والأمان'],
+   ['ذبل أمله بعد الرفض','الأمل','زهرة','ذبل','تراجع الرجاء تدريجياً'],
+   ['أبحر فكره في المجهول','الفكر','ملاح','أبحر','مغامرة البحث والاستكشاف'],
+   ['خلع الليل رداءه عند الفجر','الليل','إنسان','خلع','انحسار الظلام']
+  ];
+  for(const [i,[line,a,b,c,d]] of rows.entries()){
+   const why='صُوّر '+a+' في هيئة '+b+' محذوف، ودلّ عليه الفعل «'+c+'» للإيحاء بـ'+d+'.';
+   if(i%3===0)add('«'+line+'». أي تحليل يربط نوع الصورة بأثرها؟','مكنية توحي بـ'+d,['تصريحية توحي بـ'+d,'تشبيه بليغ طرفاه ظاهران','مجاز مرسل علاقته السببية'],why);
+   if(i%3===1)add('في «'+line+'» أيّ تغيير يكشف الطرف المحذوف مع بقاء العلاقة الأصلية؟','تشبيه '+a+' بـ'+b+' صراحة',['حذف '+a+' وإبقاء الفعل وحده','اعتبار الفعل دليلاً على الجزئية','جعل '+a+' هو المشبّه به المحذوف'],why);
+   if(i%3===2)add('اعترض ناقد على عدّ «'+line+'» استعارة تصريحية. أي حجّة تصحّ؟','بقي المشبّه ودلّ «'+c+'» على المشبّه به',['ذُكر الطرفان وحُذفت الأداة وحدها','العلاقة سببية ولا تقوم على المشابهة','حُذف المشبّه وذُكر المشبّه به'],why);
+  }
+  const explicit=[
+   ['خطب أسد في الجنود قبل المعركة','أسد','القائد الشجاع','خطب'],
+   ['دخل بدر إلى القاعة يُلقي تحية العرس','بدر','العريس الجميل','يُلقي تحية العرس'],
+   ['حاججتُ بحرًا في النحو فأفحمني','بحرًا','العالِم الغزير المعرفة','في النحو'],
+   ['صعد بلبل إلى المنصة وأنشد قصيدته','بلبل','الشاعر العذب الصوت','أنشد قصيدته'],
+   ['رأيت صقرًا يقود طائرة الإنقاذ','صقرًا','الطيار الماهر','يقود طائرة'],
+   ['في صفّ الحساب نجمة تحلّ أصعب المعادلات','نجمة','التلميذة المتفوقة','تحلّ'],
+   ['سألتُ جبلًا عن سرّ ثباته في المحن فأجابني وهو يرتدي زيّ الجند','جبلًا','الجندي الصامد','يرتدي زيّ الجند'],
+   ['على منصة القضاء ميزان ينطق بالحكم بعد سماع الشهود','ميزان','القاضي العادل','ينطق بالحكم'],
+   ['على المضمار سهم يرتدي قميص الفريق ويسبق العدّائين','سهم','العدّاء السريع','يرتدي قميص الفريق'],
+   ['قبّلتُ يد شمسٍ سهرت على تربيتي','شمسٍ','الأم المعطاءة','تربيتي'],
+   ['على مقاعد الامتحان حاسوب يكتب بقلمه قبل زملائه','حاسوب','التلميذ سريع الحساب','بقلمه'],
+   ['في خندقنا درع يضمّد جروح زملائه','درع','المسعف الحامي لزملائه','يضمّد'],
+   ['قابلنا في المؤتمر موسوعة تجيب عن أسئلتنا من ذاكرتها','موسوعة','الباحثة واسعة الاطلاع','من ذاكرتها'],
+   ['شاهدت في الملعب جدارًا يرتدي قفازين ويصد ركلات الجزاء','جدارًا','حارس المرمى','يرتدي قفازين'],
+   ['في مجلس الصلح حمامة توقّع اتفاق السلام باسم وفدها','حمامة','المندوبة المسالمة','باسم وفدها']
+  ];
+  for(const [i,[line,a,b,c]] of explicit.entries()){
+   const why='حُذف المشبّه وهو '+b+' وصُرّح بلفظ «'+a+'»، والقرينة «'+c+'» تمنع إرادة المعنى الحقيقي في السياق.';
+   if(i%3===0)add('«'+line+'». إذا قصد المتكلم شخصاً بلفظ «'+a+'» فما التحليل الأدق؟','تصريحية حُذف فيها '+b,['مكنية حُذف فيها '+b,'تشبيه بليغ صُرّح بطرفيه','كناية يجوز فيها المعنى الحقيقي هنا'],why);
+   if(i%3===1)add('في قولنا «'+line+'» أُريد بـ«'+a+'» شخص. ما وظيفة «'+c+'»؟','قرينة مانعة لإرادة المعنى الأصلي في تصريحية',['المشبّه به المحذوف في مكنية','وجه شبه ذُكر مع طرفي التشبيه','دليل على علاقة الجزء بالكل'],why);
+   if(i%3===2)add('«'+line+'». كيف تردّ لفظ «'+a+'» الدال على إنسان إلى أصل التشبيه؟','المشبّه '+b+' والمشبّه به «'+a+'»',['المشبّه «'+a+'» والمشبّه به '+b,'المشبّه هو القرينة «'+c+'»','لا أصل تشبيهي لأن العلاقة محلية'],why);
+  }
+  return {subject:'اللغة العربية',id:41,page:15,questions};
+ }
+}
+function matchesPhysicsOne(subject,unit){
+ const label=stemKey(unit).replace(/الكهربائي|الكهربى/g,'الكهربي').replace(/الاولي/g,'الاولى');
+ if(subject&&subject!=='الفيزياء')return false;
+ const named=/^(?:ال)?فيزياء(?: |$)/.test(label);
+ const topic=label.replace(/^(?:ال)?فيزياء */,'').replace(/^(?:الفصل|الباب|الوحدة) (?:الاولى?|1) /,'');
+ const lesson=/^(?:(?:الدرس|درس) )?(?:الاول|1)$/;
+ return (Boolean(subject||named)&&lesson.test(topic))||/^(?:(?:الدرس|درس) (?:الاول|1) )?(?:شدة )?(?:التيار الكهربي(?: و ?قانون اوم)?|قانون اوم)$/.test(topic);
+}
+function preparedFor(subject,unit){
+ if(matchesPhysicsOne(subject,unit)){
+  return physicsRows.map(([page,prompt,correct,b,c,d,explanation],i)=>{
+   const options=shuffled([correct,b,c,d]);
+   const question={prompt,options,answerIndex:options.indexOf(correct),explanation};
+   const source={subject:'الفيزياء',title:page==='14'?'الامتحان فيزياء اسئله 3ث 2027':'الامتحان فيزياء شرح 3ث 2027',page:page==='14'?15:Number(page)};
+   return {question,source,tier:physicsTiers[i]};
+  });
+ }
+ const set=reserveSet(subject,unit);
+ if(!set)return [];
+ return set.questions.map((question,i)=>({question,tier:i%3,source:{subject:set.subject,title:'مرشد بلاغه 3ث 2027',page:set.page}}));
+}
+async function preparedExam(db,owner,rows,avoid,count){
+ if(!rows.length)return null;
+ const subject=rows[0].source.subject;
+ const previous=await examHistory(db,owner,subject);
+ // Client history may contain just the leading 100 characters of a question.
+ const available=shuffled(rows).filter(({question:q})=>!previous.includes(stemKey(q.prompt))&&!avoid.some(p=>stemKey(q.prompt.slice(0,100))===stemKey(p)));
+ available.sort((a,b)=>b.tier-a.tier);
+ const selected=[];
+ for(let i=0;i<3&&selected.length<count&&available.length;i++){
+  const tryRows=available.splice(0,count-selected.length);
+  const results=await db.batch(tryRows.map(({question:q,source})=>db.prepare('INSERT OR IGNORE INTO exam_bank (owner,subject,stem,item,refs,created) VALUES(?,?,?,?,?,?)').bind(owner,subject,stemKey(q.prompt),JSON.stringify(q),JSON.stringify([source]),Date.now())));
+  selected.push(...tryRows.filter((_,j)=>results[j].meta.changes===1));
+ }
+ if(!selected.length)return null;
+ return {basis:'book',answer:JSON.stringify({questions:selected.map(r=>r.question)}),sources:[...new Map(selected.map(r=>[r.source.page,r.source])).values()]};
+}
+
+// The preset contains no custom instructions. Never put a student's prompt, attachments,
+// history or free-form lesson in a shared generation request.
+function longPreset(message) {
+ return /^(?:طلب الطالب: )?(?:أنشئ امتحانًا تفاعليًا من \d+ سؤالًا صعبًا متعدد الخيارات\.|(?:اعمل|اعملي|انشئ|أنشئ)?\s*امتحان طويل[.؟!]?)$|^(?:Student request: )?Create a challenging \d+-question multiple-choice exam\.$/mu.test(message);
+}
+const schemaReady=new WeakSet();
+async function initPool(db){
+ if(schemaReady.has(db))return;
+ await db.prepare(bankSchema).run();
+ await db.batch([
+   db.prepare('CREATE INDEX IF NOT EXISTS exam_recent ON exam_bank(owner,subject,created DESC)'),
+   db.prepare('CREATE TABLE IF NOT EXISTS quiz_pool19 (scope TEXT,stem TEXT,item TEXT,refs TEXT,created INTEGER,PRIMARY KEY(scope,stem))'),
+   db.prepare('CREATE TABLE IF NOT EXISTS quiz_work19 (scope TEXT,slot INTEGER,token TEXT,expires INTEGER,PRIMARY KEY(scope,slot))')
+ ]);
+ schemaReady.add(db);
+}
+async function takePool(db,scope,owner,subject,avoid,count,partial=false){
+ const {results}=await db.prepare(`SELECT stem,item,refs FROM quiz_pool19 p WHERE scope=? AND NOT EXISTS
+ (SELECT 1 FROM exam_bank b WHERE b.owner=? AND b.subject=? AND b.stem=p.stem)
+ ORDER BY created DESC LIMIT 90`).bind(scope,owner,subject).all();
+ if(!results.length)return null;
+ const prior=[...avoid.map(stemKey),...(await db.prepare('SELECT stem FROM exam_bank WHERE owner=? AND subject=? ORDER BY created DESC LIMIT 400').bind(owner,subject).all()).results.map(r=>r.stem)];
+ const picked=[];
+ for(const row of shuffled(results)){
+   if(similarStem(row.stem,prior))continue;
+   prior.push(row.stem);picked.push(row);
+   if(picked.length===count)break;
+ }
+ if(!picked.length||(!partial&&picked.length<count))return null;
+ const changes=await db.batch(picked.map(r=>db.prepare('INSERT OR IGNORE INTO exam_bank (owner,subject,stem,item,refs,created) VALUES(?,?,?,?,?,?)').bind(owner,subject,r.stem,r.item,r.refs,Date.now())));
+ const won=picked.filter((r,i)=>changes[i].meta.changes===1);
+ if(!won.length)return null;
+ const sources=[...new Map(won.flatMap(r=>JSON.parse(r.refs)).map(src=>[JSON.stringify(src),src])).values()];
+ return {answer:JSON.stringify({questions:won.map(r=>JSON.parse(r.item))}),basis:sources.length?'book':'topic',sources};
+}
+async function fillPool(env,scope,subject,unit,chunks,locale,index){
+ const db=env.DB,now=Date.now(),token=crypto.randomUUID();
+ const slot={slot:index};
+ const claimed=await db.prepare('INSERT INTO quiz_work19(scope,slot,token,expires) VALUES(?,?,?,?) ON CONFLICT(scope,slot) DO UPDATE SET token=excluded.token,expires=excluded.expires WHERE expires<?').bind(scope,index,token,now+43000,now).run();
+ if(!claimed.meta.changes)return false;
+ try{
+  const focus=['المقارنة','كشف خطأ','عكس الاستدلال','تحليل حالة','اختبار فرضية','تغيير شرط','تقييم دليل','تطبيق جديد'][slot.slot];
+  const refs=shuffled(chunks).map(c=>c.text.slice(0,680));
+  const skill=skillFor(subject);
+  const instruction=`ولّد ٤ أسئلة مستقلة ومختلفة حصراً في المادة ${subject}. ${locale==='en'?'Write in English.':locale==='fr'?'Réponds en français.':'اكتب بالعربية.'}
+${examLevel} ${skill} ${templateGuide} ${styleFor(chunks)}
+${refs.length?'استند حصراً إلى المراجع.':'التزم بالمعلومات المؤكدة في الدرس ولا تنسبها إلى كتاب.'}
+نوّع المهارات وركّز على ${focus}. أعد JSON فقط {"questions":[{"prompt":"...","options":["...","...","...","..."],"answerIndex":0,"explanation":"تعليل مختصر"}]}. الفهرس يبدأ من صفر.`;
+  const params={messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({unit,refs,variant:token})}],temperature:0.72,chat_template_kwargs:{enable_thinking:false},max_completion_tokens:2100};
+  const result=await bounded(tutorAnswer(env,params,true,[],4,chunks,unit,subject,true),39000);
+  if(!result)return false;
+  const sources=JSON.stringify(chunks.map(c=>({title:c.book_title,subject,page:c.page})));
+  await db.batch(JSON.parse(result).questions.map(q=>db.prepare('INSERT OR IGNORE INTO quiz_pool19(scope,stem,item,refs,created) VALUES(?,?,?,?,?)').bind(scope,stemKey(q.prompt),JSON.stringify(q),sources,Date.now())));
+  return true;
+ }finally{
+  await db.prepare('DELETE FROM quiz_work19 WHERE scope=? AND token=?').bind(scope,token).run();
+ }
+}
+async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx,meter){
+ const db=env.DB;
+ await initPool(db);
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([subject,unit,locale,chunks.length?'book':'topic'])));
+ const scope=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ const read=partial=>takePool(db,scope,owner,subject,avoid,count,partial);
+ const cached=await read(false);
+ if(cached)return cached;
+ const busy=await db.prepare('SELECT 1 FROM quiz_work19 WHERE scope=? AND expires>? LIMIT 1').bind(scope,Date.now()).first();
+ if(!busy&&meter)await meter();
+ let failure;
+ const start=Math.floor(Math.random()*8);
+ const jobs=Array.from({length:busy?0:3},(_,i)=>fillPool(env,scope,subject,unit,chunks,locale,(start+i)%8).catch(e=>{failure=e;return false}));
+ const done=Promise.all(jobs);
+ ctx?.waitUntil(done);
+ let active=true;
+ done.then(()=>{active=false});
+ const deadline=Date.now()+41000;
+ // Keep other students off the inference endpoint while the producers are running.
+ for(let i=0;Date.now()<deadline;i++){
+  await Promise.race([...(active?[done]:[]),new Promise(resolve=>setTimeout(resolve,Math.min(3500,1250+i*400)+Math.random()*450))]);
+  const found=await read(false);
+  if(found)return found;
+  if(!active){
+    const running=await db.prepare('SELECT 1 FROM quiz_work19 WHERE scope=? AND expires>? LIMIT 1').bind(scope,Date.now()).first();
+    if(!running)break;
+  }
+ }
+ const partial=await read(true);
+ if(!partial&&failure)throw failure;
+ return partial;
+}
+
+async function chat(request, env, attached = false,ctx) {
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
+  async function meter(){
   try{await rateLimit(env, "teacher:" + identity.userId)}
   catch(error){if(error?.code==='RATE_LIMITED')throw error; throw Object.assign(Error('Quota'),{stage:'counter'})}
+  }
+  if(attached)await meter();
   let body;
   let documentText = "";
   const endpoint=new URL(request.url).pathname;
@@ -640,11 +924,20 @@ async function chat(request, env, attached = false) {
   const examCount=Number(body.examCount);
   const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
   const query = message.replace(/^(?:أجب باللغة العربية\.|Respond entirely in English, even if the source or question is Arabic\. Translate the explanation, question labels and options; preserve formulas and proper names\.)\r?\n/u,'').trim();
+  const preset=!attached&&exam&&body.quizFormat==='json'&&env.TEXTBOOKS&&longPreset(message);
+  if(preset)await rateLimit(env,'exam-read:'+identity.userId,120);
+  else if(!attached)await meter();
   const directAnswer = !attached && !exam && body.locale!=='fr' && quickReply(query, body.locale==='en'||message.startsWith('Respond entirely in English'));
   if (directAnswer) return json({ answer: directAnswer, sources: [] });
   const attachmentQuiz=attached&&/(?:اعمل|انشئ|أنشئ|سوّي|سوي|بد[يّ]|make|create|generate).{0,32}(?:اختبار|امتحان|quiz|exam)|^(?:اختبار|امتحان|quiz|exam)/iu.test(query);
   const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions .slice(-40).map(q=>text(q,100)).filter(Boolean):[];
   const structured=exam&&body.quizFormat==='json';
+  if(preset&&body.locale!=='en'&&body.locale!=='fr'){
+    const ready=await preparedExam(env.DB,identity.userId,preparedFor(subject,unit),avoid,examCount);
+    if(ready)return json(ready);
+  }
+  const usePool=preset&&examCount<=3&&(subjectSkills.has(subject)||(!subject&&body.allowTopicQuiz===true&&unit.length>1));
+  if(preset&&!usePool)await meter();
   const detailed=!exam&&/(تفصيل|بالتفصيل|شرح طويل|إجابة طويلة|detailed|in depth|step by step)/iu.test(message);
   let chunks=[];
   const bookRequest=exam||/(?:الكتاب|كتاب |كتابي|المنهج|المقرر|الصفحة|صفحة|الوحدة|الدرس|درس |حسب النص|من المكتبة|textbook|book|page [0-9]|curriculum|lesson|chapter)/iu.test(query)||Boolean(subject&&/(?:اشرح|لخص|حل المسألة|فسر|explain|summari[sz]e)/iu.test(query));
@@ -652,6 +945,10 @@ async function chat(request, env, attached = false) {
   catch { console.warn('Teacher reference lookup unavailable'); }
   const topicOnly=structured&&!attached&&!chunks.length&&body.allowTopicQuiz===true&&unit.length>1;
   if(exam&&!attached&&!chunks.length&&!topicOnly)return json({error:'تعذّر العثور على نص من الكتاب. حدّد المادة والدرس أو أرفق الصفحة.'},422);
+  if(usePool){
+    const pooled=await bounded(pooledQuiz(env,identity.userId,subject,unit,body.locale==='fr'?'fr':body.locale==='en'?'en':'ar',avoid,examCount,chunks,ctx,meter),46000);
+    return pooled?json(pooled):json({error:'يجري تجهيز دفعة أخرى من الأسئلة.'},502);
+  }
   const rigor = exam || attachmentQuiz
     ? `\nلكل سؤال حتى في الاختبار القصير: ${examLevel} ${skillFor(subject)} نوّع بين كشف فرضية خفية ومثال مضاد وتمييز تفسيرين متنافسين. بيّن في التعليل لماذا يحسم القيد الإجابة ويستبعد أقرب بديل. لا تكشف الحل في صياغة السؤال. عند وجود مرفق استخدمه حصراً ولا تخترع ما لا يُقرأ.`
     : "";
@@ -674,7 +971,7 @@ async function chat(request, env, attached = false) {
   };
   let output;
   if(!attached){
-    let result=await tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject);
+    let result=await bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:35000);
     if(bank&&result)result=await reserveExam(env.DB,identity.userId,subject,result,chunks);
     if(!result&&!structured)throw Error('No text response');
     if(!result)return json({error:'تعذّر تكوين أسئلة سليمة.'},502);
@@ -748,26 +1045,27 @@ async function ingest(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env,ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
     if (request.method === "GET" && url.pathname === "/health" && url.searchParams.has("library") && env.TEXTBOOKS) {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v18" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v23" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
       if (url.pathname === "/competition") return await competition(request, env);
       if (["/vision","/transcribe","/chat-attachment"].includes(url.pathname)) return await chat(request, env, true);
       if (url.pathname !== "/chat") return json({ error: "Not found." }, 404);
-      return await chat(request, env);
+      return await chat(request, env,false,ctx);
     } catch (error) {
       if (error?.code === "RATE_LIMITED") return json({ error: "لقد وصلت إلى الحد المؤقت للرسائل. جرّب خلال ساعة." }, 429);
+      if(serviceCause(error)==='capacity')return json({stage:'response',cause:'capacity',error:'بلغت خدمة توليد الأسئلة حدّ الاستخدام المؤقت. تبقى الأسئلة الجاهزة متاحة.'},503);
       const stage=['identity','counter'].includes(error?.stage)?error.stage:'response';
       console.error("Teacher service unavailable",stage);
-      return json({ stage,error: "تعذر تجهيز إجابة المعلم الآن. حاول بعد قليل." }, 503);
+      return json({ stage,cause:serviceCause(error),error: "تعذر تجهيز إجابة المعلم الآن. حاول بعد قليل." }, 503);
     }
   },
 };

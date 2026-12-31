@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v18'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v23'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -478,4 +478,126 @@ test('every subject passes its own rubric to both generation and blind review ac
   assert.equal(skills.size,1);
   assert.equal(levels.size,4);
  }
+});
+
+test('cold burst of 100 students, resume at 11, no history leakage and no extra warm inference',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {pooledQuiz,longPreset}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {pooledQuiz,longPreset}').toString('base64'));
+ assert.ok(longPreset('اختبر الطالب حصراً في هذا الدرس: البلاغة\nطلب الطالب: أنشئ امتحانًا تفاعليًا من 3 سؤالًا صعبًا متعدد الخيارات.\nأنشئ 3 أسئلة جديدة متنوعة'));
+ assert.equal(longPreset('أنشئ امتحانًا تفاعليًا من 3 سؤالًا صعبًا متعدد الخيارات. عن موضوع خاص'),false);
+ const sql=new DatabaseSync(':memory:');
+ const db={prepare:query=>{
+  const st=sql.prepare(query);
+  const statement=(args=[])=>({run:()=>({meta:st.run(...args)}),first:()=>st.get(...args),all:()=>({results:st.all(...args)}),bind:(...vals)=>statement(query.includes('?1')?[Object.fromEntries(vals.map((x,i)=>[i+1,x]))]:vals)});
+  return statement();
+ },batch:async items=>items.map(q=>q.run())};
+ let created=0,active=0,peak=0;
+ const env={DB:db,AI:{run:async(_,p)=>{
+   if(p.temperature===0)return {response:{answers:[0,0,0,0]}};
+   peak=Math.max(peak,++active);
+   await new Promise(resolve=>setTimeout(resolve,40));
+   active--;
+   return {response:{questions:Array.from({length:4},()=>({prompt:'سؤال '+(++created),options:['أ','ب','ج','د'],answerIndex:0,explanation:'التفسير'}))}};
+ }}};
+ const jobs=[],ctx={waitUntil:p=>jobs.push(p)};
+ async function take(id,n,lesson='بلاغة'){
+  const data=await pooledQuiz(env,String(id),'اللغة العربية',lesson,'ar',[],n,[{text:'مادة',book_title:lesson,page:3}],ctx);
+  assert.equal(data.sources[0].title,lesson);
+  return JSON.parse(data.answer).questions.map(q=>q.prompt);
+ }
+ try{
+  const all=await Promise.all(Array.from({length:100},async(_,id)=>{
+   const rows=[];
+   for(const n of [3,3,3,2,3,1])rows.push(...await take(id,n));
+   assert.equal(new Set(rows).size,15);
+   return rows;
+  }));
+  assert.equal(all.length,100);
+  assert.ok(peak<=8);assert.ok(created<=32, String(created));
+  await take(0,3,'النحو');
+  await Promise.all(jobs);
+  assert.equal(sql.prepare('select count(*) as n from quiz_work19').get().n,0);
+ }finally{sql.close()}
+});
+
+test('physics lesson one serves four different full exams, isolation and all three competition levels',async()=>{
+ const {preparedFor,preparedExam,verifiedQuiz}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,preparedExam,verifiedQuiz}').toString('base64'));
+ const subject='الفيزياء';
+ const rows=preparedFor(subject,'الدرس الأول');
+ assert.equal(rows.length,60);
+ assert.equal(preparedFor('اللغة العربية','الدرس الأول').length,0);
+ assert.equal(preparedFor(subject,'الدرس الثاني').length,0);
+ assert.equal(preparedFor('','الدرس الأول').length,0);
+ assert.equal(preparedFor('','الاستعارة').length,30);
+ for(const r of [...rows,...preparedFor('','الاستعارة')]){
+  assert.ok(verifiedQuiz({questions:[r.question]},[],1),r.question.prompt);
+  assert.ok(!helpers.subjectConflict(r.source.subject,r.question.prompt));
+ }
+ const {DatabaseSync}=await import('node:sqlite');
+ const sql=new DatabaseSync(':memory:');
+ const db={prepare:q=>{
+  const stmt=sql.prepare(q);
+  const wrap=(args=[])=>({bind:(...a)=>wrap(a),run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})});
+  return wrap();
+ },batch:async items=>items.map(q=>q.run())};
+ try{
+  const seen=new Set();
+  for(let exam=0;exam<4;exam++){
+   for(const n of [3,3,3,2,3,1]){
+    const result=await preparedExam(db,'student',rows,[],n);
+    const items=JSON.parse(result.answer).questions;
+    assert.equal(items.length,n);
+    for(const q of items)seen.add(q.prompt);
+   }
+  }
+  assert.equal(seen.size,60);
+  assert.equal(await preparedExam(db,'student',rows,[],1),null);
+ }finally{sql.close()}
+ for(const difficulty of ['easy','medium','hard']){
+  const calls=[];
+  const response=await worker.fetch(request('/competition',{roomId,subject,unit:'1',lesson:'1',difficulty,questionCount:15,collectVerified:true},{'x-rafeeq-competition-key':'test-secret'}),makeEnv(null,calls));
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).questions.length,15);
+  assert.equal(calls.length,0);
+ }
+});
+
+test('100 simultaneous physics starts use prepared reads, not the inference allowance',async t=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const sql=new DatabaseSync(':memory:');
+ sql.exec('CREATE TABLE rate_limits(client_key TEXT PRIMARY KEY,window_start INTEGER,count INTEGER)');
+ const env=makeEnv(null,[]);
+ env.TEXTBOOKS={};
+ t.mock.method(globalThis,'fetch',async(_,opts)=>Response.json({id:opts.headers.authorization.slice(7)}));
+ const infer=t.mock.method(env.AI,'run',async()=>{throw Error('unexpected inference')});
+ env.DB={prepare:q=>{
+  const stmt=sql.prepare(q);
+  const wrap=(args=[])=>({bind:(...a)=>wrap(a),run:()=>({success:true,meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})});
+  return wrap();
+ },batch:async items=>items.map(q=>q.run())};
+ try{
+  const ids=Array.from({length:100},()=>crypto.randomUUID());
+  const scores=await Promise.all(ids.map(async id=>{
+   const prompts=[];
+   const ask=async n=>{
+    const response=await worker.fetch(request('/chat',{
+     subject:'الفيزياء',unit:'الدرس الأول',message:'اختبر الطالب حصراً في هذا الدرس: الدرس الأول\nطلب الطالب: أنشئ امتحانًا تفاعليًا من '+n+' سؤالًا صعبًا متعدد الخيارات.\nأنشئ '+n+' أسئلة جديدة متنوعة',
+     quizFormat:'json',examCount:n,avoidQuestions:prompts.slice(-40)
+    },{authorization:'Bearer '+id}),env);
+    assert.equal(response.status,200);
+    const data=await response.json();
+    assert.equal(data.basis,'book');
+    for(const q of JSON.parse(data.answer).questions)prompts.push(q.prompt);
+   };
+   await Promise.all([ask(3),ask(3)]);
+   await Promise.all([ask(3),ask(2)]);
+   assert.equal(prompts.length,11);
+   await Promise.all([ask(3),ask(1)]);
+   return new Set(prompts).size;
+  }));
+  assert.equal(scores.filter(n=>n===15).length,100);
+  assert.equal(infer.mock.callCount(),0);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM rate_limits WHERE client_key LIKE 'exam-read:%' AND count=6").get().n,100);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM exam_bank").get().n,1500);
+ } finally {sql.close()}
 });
