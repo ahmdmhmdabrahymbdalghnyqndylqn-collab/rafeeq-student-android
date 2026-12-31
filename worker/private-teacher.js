@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v33 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v34 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -377,7 +377,10 @@ const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
 const freeModels=['google/gemma-4-31b-it:free','nvidia/nemotron-3.5-lightning:free'];
 const routerPause=new WeakMap();
 async function bookInference(env,input,kind,accept){
- const key=env.OPENROUTER_API_KEY?.trim();
+ const rawKey=env.OPENROUTER_API_KEY?.trim();
+ const matches=rawKey?.match(/sk-or-v1-[a-f0-9]{64}(?![a-z0-9])/gi);
+ const key=matches?.length===1?matches[0]:rawKey;
+ if(env.probe){env.probe.format=matches?.length===1;env.probe.cleaned=rawKey!==key}
  if(!key||Date.now()<(routerPause.get(env.AI)||0))return;
  const timeout=new AbortController();
  const timer=setTimeout(()=>timeout.abort(),kind==='review'?5000:9500);
@@ -389,6 +392,7 @@ async function bookInference(env,input,kind,accept){
      provider:{data_collection:'deny',max_price:{prompt:0,completion:0}},
      temperature:input.temperature,max_tokens:input.max_completion_tokens,reasoning:{enabled:false}})
   });
+  if(env.probe)env.probe.status=response.status;
   if(!response.ok){
    if(env.probe){
     const err=await response.json().catch(()=>({}));
@@ -404,7 +408,7 @@ async function bookInference(env,input,kind,accept){
   const option=body.choices?.[0];
   const v=option?.message?.content;
   if(option?.finish_reason==='stop'&&typeof v==='string'&&accept(v))return {response:v};
- }catch{}finally{clearTimeout(timer)}
+ }catch(e){if(env.probe)env.probe.reason=e.name}finally{clearTimeout(timer)}
 }
 const levels=['متوسط: تطبيق مباشر في سياق جديد','صعب: خطوتان مترابطتان','صعب جدًا: استنتاج عكسي','المتفوقين: اختبر فرضية بمثال مضاد','الأولمبياد: اربط مفهومين وغيّر فرضية','متنوع: وازن بين التطبيق والاستنتاج والمقارنة'];
 async function textInference(env,model,input,kind='chat',accept=()=>true){
@@ -1385,7 +1389,8 @@ export default {
         const result=await bookInference({AI:{},probe,OPENROUTER_API_KEY:env.OPENROUTER_API_KEY},{messages:[{role:'user',content:kind==='quiz'?'اكتب سؤال اختيار من متعدد عن قانون أوم مع ٤ بدائل. أجب بصيغة JSON فقط بمفتاح prompt و options.':'A 3 ohm resistor carries 2 amperes. Return the voltage as a single number only.'}],temperature:0,max_completion_tokens:300},kind,v=>kind==='review'?v.trim()==='6':JSON.parse(v.replace(/^```(?:json)?|```$/g,'')).options.length===4);
         return {...probe,valid:!!result};
       }));
-      return json({present,checks});
+      const cf=await env.TEACHER_TEXT.fetch('https://internal/text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:'بدي شرح لغة سي بلس بلس بجملة واحدة'}],temperature:0.2,max_completion_tokens:160})});
+      return json({present,checks,teacher:cf.status,answer:cf.ok?(await cf.json()).response.slice(0,160):null});
     }
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
@@ -1393,7 +1398,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v33" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v34" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
