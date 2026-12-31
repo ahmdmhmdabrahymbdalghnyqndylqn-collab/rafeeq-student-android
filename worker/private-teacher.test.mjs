@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v28'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v29'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -709,4 +709,29 @@ test('Groq quiz and blind review work when Workers AI has no remaining allowance
  assert.equal(bodies.length,2);
  assert.ok(bodies.every(b=>b.response_format.type==='json_object'));
  assert.ok(!JSON.stringify(bodies[1]).includes('answerIndex'));
+});
+
+test('private service accepts only bounded text, uses the pinned model and conceals quota errors',async()=>{
+ const {default:service}=await import('./teacher-text.mjs');
+ const {textInference,CHAT_MODEL}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {textInference,CHAT_MODEL}').toString('base64'));
+ let runs=0;
+ const params={messages:[{role:'user',content:'اشرح'}],temperature:0.3,max_completion_tokens:900};
+ const privateEnv={AI:{run:async(model,body)=>{
+  runs++;assert.equal(model,CHAT_MODEL);assert.deepEqual(body.messages,params.messages);
+  return {response:'الجواب'};
+ }}};
+ const env={TEACHER_TEXT:{fetch:(url,opts)=>service.fetch(new Request(url,opts),privateEnv)},AI:{run:async()=>({response:'direct'})}};
+ const ask=()=>textInference(env,CHAT_MODEL,params);
+ assert.equal((await ask()).response,'الجواب');
+ for(const input of [{...params,messages:[{role:'user',content:[{image:'x'}]}]},{...params,max_completion_tokens:99999}])
+  assert.equal((await service.fetch(request('/text',input),privateEnv)).status,400);
+ assert.equal(runs,1);
+ privateEnv.AI.run=async()=>{throw Error('quota private-error')};
+ await assert.rejects(ask,/^Error: Workers AI quota$/);
+ env.TEACHER_TEXT.fetch=async()=>{throw Error('binding unavailable')};
+ assert.equal((await ask()).response,'direct');
+ const config=JSON.parse(await readFile(new URL('./wrangler.text.jsonc',import.meta.url),'utf8'));
+ assert.equal(config.workers_dev,false);
+ assert.equal(config.preview_urls,false);
+ assert.ok(!config.routes&&!config.d1_databases);
 });

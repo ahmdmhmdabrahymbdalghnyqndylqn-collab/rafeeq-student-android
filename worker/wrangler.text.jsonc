@@ -1,0 +1,8 @@
+{
+  "name": "rafeeq-teacher-text",
+  "main": "teacher-text.mjs",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "ai": { "binding": "AI" }
+}
