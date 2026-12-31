@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v26 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v27 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -415,10 +415,11 @@ async function competition(request, env) {
   const subjects = mixed ? [...new Set(body.subjects.map(s => schoolSubject(text(s, 100))).filter(Boolean))] :
     [subject === "جميع المواد" ? "" : subject];
   if (!subjects.length || subjects.length > 24) return json({ error: "Invalid subject list." }, 400);
-  if(subject!=='جميع المواد'&&stemKey(unit)==='1'&&['1','*'].includes(stemKey(lesson)||lesson)&&body.collectVerified===true){
+  const secondBiology=subject==='الأحياء'&&stemKey(lesson)==='2';
+  if(subject!=='جميع المواد'&&stemKey(unit)==='1'&&(secondBiology||['1','*'].includes(stemKey(lesson)||lesson))&&body.collectVerified===true){
     const prior=Array.isArray(body.avoidQuestions)?body.avoidQuestions.filter(p=>typeof p==='string').map(stemKey):[];
     const tier={easy:0,medium:1,hard:2}[difficulty];
-    const candidates=shuffled(preparedFor(subject,'الدرس الأول',true)).filter(r=>!prior.includes(stemKey(r.question.prompt)));
+    const candidates=shuffled(preparedFor(subject,secondBiology?'الدرس الثاني':'الدرس الأول',true)).filter(r=>!prior.includes(stemKey(r.question.prompt)));
     const questions=candidates.filter(r=>r.tier===tier).slice(0,count).map(({question,source,second})=>({...question,subject,sources:second?[source,second]:[source]}));
     if(questions.length)return json({questions});
   }
@@ -772,6 +773,22 @@ function matchesPhysicsOne(subject,unit){
 }
 // Original paired cases. Page numbers refer to the library PDF, not the printed folio.
 // Match whole topics only. A different lesson must never borrow this lesson's answers.
+const movement=[
+ [35,'انطوت وريقات المستحية فور ملامستها ثم عادت دون نمو جديد','استجابة لمسية بتغير الامتلاء','تغير ضغط الماء في خلايا الانتفاخ يغير وضع الوريقات سريعًا'],
+ [35,'تقاربت وريقات نبات بقولي كل مساء وانفرجت صباحًا دون لمس','حركة النوم واليقظة','التغير الدوري في وضع الوريقات يتوافق مع تعاقب الليل والنهار'],
+ [36,'استطالت خلايا الجانب المظلل لساق أكثر من الجانب المضاء','انتحاء ضوئي موجب','النمو الأسرع في الظل يثني الساق نحو الضوء'],
+ [36,'انحنى جذر أفقي لأسفل في ظلام ورطوبة متجانسة','انتحاء أرضي موجب','استبعاد تفاوت الضوء والماء يعزل أثر الجاذبية في الجذر'],
+ [36,'انحنت قمة ساق أفقية إلى أعلى داخل صندوق مظلم','انتحاء أرضي سالب','النمو عكس اتجاه الجاذبية يميز الساق هنا'],
+ [36,'اتجه جذر جانبي نحو مصدر ماء أفقي مع تماثل الإضاءة','انتحاء مائي موجب','تدرج الرطوبة يحدد اتجاه النمو الجانبي'],
+ [36,'التف تركيب خيطي حول دعامة ثم قصر طوله الفعلي فاقتربت الساق منها','شد بالمحاليق','الالتفاف الحلزوني يسحب الساق نحو الدعامة'],
+ [37,'ظلت كورمة على عمق مناسب رغم تكوّن أخرى فوق القديمة','شد بجذور منقبضة','تقلص الجذور يسحب الكورمة إلى أسفل'],
+ [38,'شوهدت البلاستيدات تدور بمحاذاة جدار خلية حية ثابتة الموضع','تيار سيتوبلازمي','حركة السيتوبلازم تحمل العضيات داخل الخلية'],
+ [43,'ظهرت منطقة مضيئة في اللييفة تتوسطها علامة Z','شريط I','هذه المنطقة تحوي خيوط الأكتين دون الميوسين'],
+ [43,'ظهرت مساحة وسط الشريط الداكن لا تتداخل فيها الخيوط الرفيعة مع السميكة','منطقة H','يشغل الميوسين وحده هذا الجزء المركزي في العضلة المرتخية'],
+ [43,'عُزل الجزء الواقع بين خطي Z متتاليين من لييفة','قطعة عضلية','القطعة العضلية وحدة انقباض تحدها علامتا Z'],
+ [47,'وصل السيال إلى نهاية العصب الحركي ففرغت الحويصلات محتواها في الشق','تحرر الأسيتيل كولين','الناقل ينقل التنبيه إلى غشاء الليفة العضلية'],
+ [48,'انتهى تأثير الناقل في الشق بعد تفكيكه إنزيميًا','نشاط الكولين إستيريز','تحطيم الأسيتيل كولين يوقف التنبيه المستمر']
+];
 const lessonCases={
  'الأحياء':[8,['الدعامة','الدعامة في الكائنات الحية','الدعامة في النبات والانسان'],[
  [9,'استعاد عنق ورقة غض صلابته بعد الري دون بناء مادة جديدة','ارتفاع ضغط الامتلاء','دخول الماء أسموزيًا يزيد ضغط المحتوى على الجدار'],
@@ -840,8 +857,15 @@ function curriculumRows(subject,unit){
   rows.push({source,second:second&&second!==page?{...source,page:second}:undefined,tier,
    question:{prompt,options,answerIndex:options.indexOf(clean[0]),explanation}});
  }
- const set=lessonCases[subject];
- if(set&&matches(set[1])){
+ let set=lessonCases[subject];
+ let specific=false;
+ if(subject==='الأحياء'){
+  const topic=label.replace(/^(?:الدرس|درس) /,'').replace(/ى$/,'ي');
+  const subset=['الثاني','2','الحركة','الحركة في الكائنات الحية'].includes(topic)?movement:
+   topic==='الحركة في النبات'?movement.filter(x=>x[0]<=38):null;
+  if(subset){set=[8,[],subset];specific=true}
+ }
+ if(set&&(specific||matches(set[1]))){
   const [id,,facts]=set;
   const task={8:'ما التفسير الأدق للحالتين بالترتيب؟',9:'ما الدلالتان التاريخيتان بالترتيب؟',10:'أي عمليتين تخدمان المطلوب بالترتيب؟',38:'صنّف همزة أول كلمة في كل جملة بالترتيب.',27:'Choose the two equivalent reductions in order.'}[id];
   for(const [i,a] of facts.entries())for(const [j,b] of facts.entries()){
@@ -1206,7 +1230,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v26" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v27" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

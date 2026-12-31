@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v26'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v27'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -646,6 +646,18 @@ test('competition can serve a first lesson at each difficulty with the model off
    const {questions}=await res.json();
    assert.equal(new Set(questions.map(q=>q.prompt)).size,10,subject);
    assert.ok(questions.every(q=>q.subject===subject&&q.sources.every(s=>s.subject===subject)));
+  }
+ }
+});
+
+test('movement and support are distinct biology lessons, with plant-only scope respected',async()=>{
+ const {preparedFor,verifiedQuiz}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,verifiedQuiz}').toString('base64'));
+ for(const unit of ['الدرس الثاني','٢','الحركة في الكائنات الحية','الحركة في النبات']){
+  const rows=preparedFor('الأحياء',unit);
+  assert.ok(rows.length>=60);
+  for(const row of rows){
+   for(const ref of [row.source,row.second].filter(Boolean))assert.ok(ref.page>=35&&ref.page<=(unit==='الحركة في النبات'?38:48));
+   assert.ok(verifiedQuiz({questions:[row.question]},[],1));
   }
  }
 });
