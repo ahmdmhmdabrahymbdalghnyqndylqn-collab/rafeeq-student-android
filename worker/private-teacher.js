@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v18 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v19 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -548,7 +548,7 @@ async function bounded(job,ms){
   finally{clearTimeout(timer)}
 }
 
-async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject) {
+async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject,pool=false) {
   const candidates=[
     [CHAT_MODEL,params],
     ['@cf/meta/llama-3.3-70b-instruct-fp8-fast',{
@@ -556,14 +556,14 @@ async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject
     }],
     ...(!structured?[['@cf/meta/llama-3.1-8b-instruct-fast',{messages:params.messages,max_tokens:800,temperature:0.25}]]:[])
   ];
-  for(const [model,input] of candidates){
+  for(const [model,input] of (pool?candidates.slice(0,1):candidates)){
     try{
       const result=await bounded(env.AI.run(model,input),structured?30000:model===CHAT_MODEL?12500:8000);
       const raw=result?.response??result?.choices?.[0]?.message?.content;
       const answer=structured?verifiedQuiz(raw,avoid,count<=3?count+1:count):typeof raw==='string'?raw.trim():null;
       if (structured && answer) {
-        const questions = await reviewQuestions(env, JSON.parse(answer).questions, chunks,
-          {subject,unit, level:examLevel,skill:skillFor(subject)}, model);
+        const questions = await bounded(reviewQuestions(env, JSON.parse(answer).questions, chunks,
+          {subject,unit, level:examLevel,skill:skillFor(subject)}, model),14000);
         const previous=avoid.map(stemKey);
         for(let i=0;i<questions.length;){
           const q=questions[i];
@@ -580,7 +580,96 @@ async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject
   return null;
 }
 
-async function chat(request, env, attached = false) {
+// The preset contains no custom instructions. Never put a student's prompt, attachments,
+// history or free-form lesson in a shared generation request.
+function longPreset(message) {
+ return /^(?:طلب الطالب: )?(?:أنشئ امتحانًا تفاعليًا من \d+ سؤالًا صعبًا متعدد الخيارات\.|(?:اعمل|اعملي|انشئ|أنشئ)?\s*امتحان طويل[.؟!]?)$|^(?:Student request: )?Create a challenging \d+-question multiple-choice exam\.$/mu.test(message);
+}
+const schemaReady=new WeakSet();
+async function initPool(db){
+ if(schemaReady.has(db))return;
+ await db.prepare(bankSchema).run();
+ await db.batch([
+   db.prepare('CREATE INDEX IF NOT EXISTS exam_recent ON exam_bank(owner,subject,created DESC)'),
+   db.prepare('CREATE TABLE IF NOT EXISTS quiz_pool19 (scope TEXT,stem TEXT,item TEXT,refs TEXT,created INTEGER,PRIMARY KEY(scope,stem))'),
+   db.prepare('CREATE TABLE IF NOT EXISTS quiz_work19 (scope TEXT,slot INTEGER,token TEXT,expires INTEGER,PRIMARY KEY(scope,slot))')
+ ]);
+ schemaReady.add(db);
+}
+async function takePool(db,scope,owner,subject,avoid,count,partial=false){
+ const {results}=await db.prepare(`SELECT stem,item,refs FROM quiz_pool19 p WHERE scope=? AND NOT EXISTS
+ (SELECT 1 FROM exam_bank b WHERE b.owner=? AND b.subject=? AND b.stem=p.stem)
+ ORDER BY created DESC LIMIT 90`).bind(scope,owner,subject).all();
+ if(!results.length)return null;
+ const prior=[...avoid.map(stemKey),...(await db.prepare('SELECT stem FROM exam_bank WHERE owner=? AND subject=? ORDER BY created DESC LIMIT 400').bind(owner,subject).all()).results.map(r=>r.stem)];
+ const picked=[];
+ for(const row of shuffled(results)){
+   if(similarStem(row.stem,prior))continue;
+   prior.push(row.stem);picked.push(row);
+   if(picked.length===count)break;
+ }
+ if(!picked.length||(!partial&&picked.length<count))return null;
+ const changes=await db.batch(picked.map(r=>db.prepare('INSERT OR IGNORE INTO exam_bank (owner,subject,stem,item,refs,created) VALUES(?,?,?,?,?,?)').bind(owner,subject,r.stem,r.item,r.refs,Date.now())));
+ const won=picked.filter((r,i)=>changes[i].meta.changes===1);
+ if(!won.length)return null;
+ const sources=[...new Map(won.flatMap(r=>JSON.parse(r.refs)).map(src=>[JSON.stringify(src),src])).values()];
+ return {answer:JSON.stringify({questions:won.map(r=>JSON.parse(r.item))}),basis:sources.length?'book':'topic',sources};
+}
+async function fillPool(env,scope,subject,unit,chunks,locale){
+ const db=env.DB,now=Date.now(),token=crypto.randomUUID();
+ // The uniqueness constraint and single-statement claim also work across isolates.
+ const slot=await db.prepare(`INSERT INTO quiz_work19(scope,slot,token,expires)
+ SELECT ?1,n,?2,?3 FROM (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7)
+ WHERE NOT EXISTS(SELECT 1 FROM quiz_work19 WHERE scope=?1 AND slot=n AND expires>?4)
+ LIMIT 1 ON CONFLICT(scope,slot) DO UPDATE SET token=excluded.token,expires=excluded.expires RETURNING slot`).bind(scope,token,now+43000,now).first();
+ if(!slot)return false;
+ try{
+  const focus=['المقارنة','كشف خطأ','عكس الاستدلال','تحليل حالة','اختبار فرضية','تغيير شرط','تقييم دليل','تطبيق جديد'][slot.slot];
+  const refs=shuffled(chunks).map(c=>c.text.slice(0,680));
+  const skill=skillFor(subject);
+  const instruction=`ولّد ٤ أسئلة مستقلة ومختلفة حصراً في المادة ${subject}. ${locale==='en'?'Write in English.':locale==='fr'?'Réponds en français.':'اكتب بالعربية.'}
+${examLevel} ${skill} ${templateGuide} ${styleFor(chunks)}
+${refs.length?'استند حصراً إلى المراجع.':'التزم بالمعلومات المؤكدة في الدرس ولا تنسبها إلى كتاب.'}
+نوّع المهارات وركّز على ${focus}. أعد JSON فقط {"questions":[{"prompt":"...","options":["...","...","...","..."],"answerIndex":0,"explanation":"تعليل مختصر"}]}. الفهرس يبدأ من صفر.`;
+  const params={messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({unit,refs,variant:token})}],temperature:0.72,chat_template_kwargs:{enable_thinking:false},max_completion_tokens:2100};
+  const result=await bounded(tutorAnswer(env,params,true,[],4,chunks,unit,subject,true),39000);
+  if(!result)return false;
+  const sources=JSON.stringify(chunks.map(c=>({title:c.book_title,subject,page:c.page})));
+  await db.batch(JSON.parse(result).questions.map(q=>db.prepare('INSERT OR IGNORE INTO quiz_pool19(scope,stem,item,refs,created) VALUES(?,?,?,?,?)').bind(scope,stemKey(q.prompt),JSON.stringify(q),sources,Date.now())));
+  return true;
+ }finally{
+  await db.prepare('DELETE FROM quiz_work19 WHERE scope=? AND token=?').bind(scope,token).run();
+ }
+}
+async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx){
+ const db=env.DB;
+ await initPool(db);
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([subject,unit,locale,chunks.length?'book':'topic'])));
+ const scope=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ const read=partial=>takePool(db,scope,owner,subject,avoid,count,partial);
+ const cached=await read(false);
+ if(cached)return cached;
+ const busy=await db.prepare('SELECT 1 FROM quiz_work19 WHERE scope=? AND expires>? LIMIT 1').bind(scope,Date.now()).first();
+ const jobs=Array.from({length:busy?0:3},()=>fillPool(env,scope,subject,unit,chunks,locale).catch(()=>false));
+ const done=Promise.all(jobs);
+ ctx?.waitUntil(done);
+ let active=true;
+ done.then(()=>{active=false});
+ const deadline=Date.now()+41000;
+ // Keep other students off the inference endpoint while the producers are running.
+ for(let i=0;Date.now()<deadline;i++){
+  await Promise.race([...(active?[done]:[]),new Promise(resolve=>setTimeout(resolve,Math.min(3500,1250+i*400)+Math.random()*450))]);
+  const found=await read(false);
+  if(found)return found;
+  if(!active){
+    const running=await db.prepare('SELECT 1 FROM quiz_work19 WHERE scope=? AND expires>? LIMIT 1').bind(scope,Date.now()).first();
+    if(!running)break;
+  }
+ }
+ return read(true);
+}
+
+async function chat(request, env, attached = false,ctx) {
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
   try{await rateLimit(env, "teacher:" + identity.userId)}
@@ -652,6 +741,10 @@ async function chat(request, env, attached = false) {
   catch { console.warn('Teacher reference lookup unavailable'); }
   const topicOnly=structured&&!attached&&!chunks.length&&body.allowTopicQuiz===true&&unit.length>1;
   if(exam&&!attached&&!chunks.length&&!topicOnly)return json({error:'تعذّر العثور على نص من الكتاب. حدّد المادة والدرس أو أرفق الصفحة.'},422);
+  if(structured&&!attached&&env.TEXTBOOKS&&examCount<=3&&longPreset(message)&&(subjectSkills.has(subject)||(!subject&&topicOnly))){
+    const pooled=await bounded(pooledQuiz(env,identity.userId,subject,unit,body.locale==='fr'?'fr':body.locale==='en'?'en':'ar',avoid,examCount,chunks,ctx),46000);
+    return pooled?json(pooled):json({error:'يجري تجهيز دفعة أخرى من الأسئلة.'},502);
+  }
   const rigor = exam || attachmentQuiz
     ? `\nلكل سؤال حتى في الاختبار القصير: ${examLevel} ${skillFor(subject)} نوّع بين كشف فرضية خفية ومثال مضاد وتمييز تفسيرين متنافسين. بيّن في التعليل لماذا يحسم القيد الإجابة ويستبعد أقرب بديل. لا تكشف الحل في صياغة السؤال. عند وجود مرفق استخدمه حصراً ولا تخترع ما لا يُقرأ.`
     : "";
@@ -674,7 +767,7 @@ async function chat(request, env, attached = false) {
   };
   let output;
   if(!attached){
-    let result=await tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject);
+    let result=await bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:35000);
     if(bank&&result)result=await reserveExam(env.DB,identity.userId,subject,result,chunks);
     if(!result&&!structured)throw Error('No text response');
     if(!result)return json({error:'تعذّر تكوين أسئلة سليمة.'},502);
@@ -748,21 +841,21 @@ async function ingest(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env,ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
     if (request.method === "GET" && url.pathname === "/health" && url.searchParams.has("library") && env.TEXTBOOKS) {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v18" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v19" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
       if (url.pathname === "/competition") return await competition(request, env);
       if (["/vision","/transcribe","/chat-attachment"].includes(url.pathname)) return await chat(request, env, true);
       if (url.pathname !== "/chat") return json({ error: "Not found." }, 404);
-      return await chat(request, env);
+      return await chat(request, env,false,ctx);
     } catch (error) {
       if (error?.code === "RATE_LIMITED") return json({ error: "لقد وصلت إلى الحد المؤقت للرسائل. جرّب خلال ساعة." }, 429);
       const stage=['identity','counter'].includes(error?.stage)?error.stage:'response';

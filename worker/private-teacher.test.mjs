@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v18'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v19'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -452,4 +452,70 @@ test('distinct skills for every library branch and every registered curriculum s
  assert.equal(new Set(skills).size,names.size);
  assert.ok(skills.every(s=>!s.includes('استنبط علاقة من معطيات')));
  assert.equal(skillFor('عربي'),skillFor('اللغة العربية'));
+});
+
+test('every subject passes its own rubric to both generation and blind review across four modes',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
+ const catalog=JSON.parse(await readFile(new URL('../public/library-catalog.json',import.meta.url),'utf8'));
+ const names=new Set([...catalog.map(b=>b.subject),'الرياضيات','التربية الإسلامية','تاريخ الأردن','علم الاجتماع','علم النفس']);
+ const questions=Array.from({length:5},(_,i)=>({prompt:'سؤال تجريبي '+i,options:['أ','ب','ج','د'],answerIndex:0,explanation:'التعليل'}));
+ for(const subject of names){
+  const skills=new Set(),levels=new Set();
+  for(const difficulty of ['easy','medium','hard','exam']){
+   const calls=[],env=makeEnv({questions},calls);
+   const prepare=env.DB.prepare;
+   env.DB.prepare=sql=>sql.includes('FROM book_chunks')?{bind:()=>({all:async()=>({results:[{id:'a',subject,book_title:'مرجع اختباري',page:1,text:'نص تجريبي لاختبار توجيه الأسئلة'}]})})}:prepare(sql);
+   const req=difficulty==='exam'
+    ?request('/chat',{subject,message:'اختبار',examCount:2,quizFormat:'json'},{authorization:'Bearer test'})
+    :request('/competition',{roomId,subject,difficulty,questionCount:5},{'x-rafeeq-competition-key':'test-secret'});
+   const res=await worker.fetch(req,env);
+   assert.equal(res.status,200,subject+' '+difficulty);
+   const {scope}=JSON.parse(calls.find(c=>c.temperature===0).messages[1].content);
+   assert.equal(scope.subject,subject);
+   assert.ok(calls[0].messages[0].content.includes(scope.skill));
+   skills.add(scope.skill);levels.add(scope.level||scope.difficultyLabel);
+  }
+  assert.equal(skills.size,1);
+  assert.equal(levels.size,4);
+ }
+});
+
+test('cold burst of 100 students, resume at 11, no history leakage and no extra warm inference',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {pooledQuiz,longPreset}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {pooledQuiz,longPreset}').toString('base64'));
+ assert.ok(longPreset('اختبر الطالب حصراً في هذا الدرس: البلاغة\nطلب الطالب: أنشئ امتحانًا تفاعليًا من 3 سؤالًا صعبًا متعدد الخيارات.\nأنشئ 3 أسئلة جديدة متنوعة'));
+ assert.equal(longPreset('أنشئ امتحانًا تفاعليًا من 3 سؤالًا صعبًا متعدد الخيارات. عن موضوع خاص'),false);
+ const sql=new DatabaseSync(':memory:');
+ const db={prepare:query=>{
+  const st=sql.prepare(query);
+  const statement=(args=[])=>({run:()=>({meta:st.run(...args)}),first:()=>st.get(...args),all:()=>({results:st.all(...args)}),bind:(...vals)=>statement(query.includes('?1')?[Object.fromEntries(vals.map((x,i)=>[i+1,x]))]:vals)});
+  return statement();
+ },batch:async items=>items.map(q=>q.run())};
+ let created=0,active=0,peak=0;
+ const env={DB:db,AI:{run:async(_,p)=>{
+   if(p.temperature===0)return {response:{answers:[0,0,0,0]}};
+   peak=Math.max(peak,++active);
+   await new Promise(resolve=>setTimeout(resolve,40));
+   active--;
+   return {response:{questions:Array.from({length:4},()=>({prompt:'سؤال '+(++created),options:['أ','ب','ج','د'],answerIndex:0,explanation:'التفسير'}))}};
+ }}};
+ const jobs=[],ctx={waitUntil:p=>jobs.push(p)};
+ async function take(id,n,lesson='بلاغة'){
+  const data=await pooledQuiz(env,String(id),'اللغة العربية',lesson,'ar',[],n,[{text:'مادة',book_title:lesson,page:3}],ctx);
+  assert.equal(data.sources[0].title,lesson);
+  return JSON.parse(data.answer).questions.map(q=>q.prompt);
+ }
+ try{
+  const all=await Promise.all(Array.from({length:100},async(_,id)=>{
+   const rows=[];
+   for(const n of [3,3,3,2,3,1])rows.push(...await take(id,n));
+   assert.equal(new Set(rows).size,15);
+   return rows;
+  }));
+  assert.equal(all.length,100);
+  assert.ok(peak<=8);assert.ok(created<=32, String(created));
+  await take(0,3,'النحو');
+  await Promise.all(jobs);
+  assert.equal(sql.prepare('select count(*) as n from quiz_work19').get().n,0);
+ }finally{sql.close()}
 });
