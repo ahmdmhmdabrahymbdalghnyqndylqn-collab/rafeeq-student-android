@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v23'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v25'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -529,7 +529,9 @@ test('physics lesson one serves four different full exams, isolation and all thr
  assert.equal(preparedFor(subject,'الدرس الثاني').length,0);
  assert.equal(preparedFor('','الدرس الأول').length,0);
  assert.equal(preparedFor('','الاستعارة').length,30);
- for(const r of [...rows,...preparedFor('','الاستعارة')]){
+ const contest=preparedFor(subject,'الدرس الأول',true);
+ assert.equal(new Set(contest.map(r=>r.question.prompt)).size,90);
+ for(const r of [...contest,...preparedFor('','الاستعارة')]){
   assert.ok(verifiedQuiz({questions:[r.question]},[],1),r.question.prompt);
   assert.ok(!helpers.subjectConflict(r.source.subject,r.question.prompt));
  }
@@ -557,7 +559,11 @@ test('physics lesson one serves four different full exams, isolation and all thr
   const calls=[];
   const response=await worker.fetch(request('/competition',{roomId,subject,unit:'1',lesson:'1',difficulty,questionCount:15,collectVerified:true},{'x-rafeeq-competition-key':'test-secret'}),makeEnv(null,calls));
   assert.equal(response.status,200);
-  assert.equal((await response.json()).questions.length,15);
+  const first=(await response.json()).questions.map(q=>q.prompt);
+  assert.equal(first.length,15);
+  const next=await worker.fetch(request('/competition',{roomId,subject,unit:'1',lesson:'1',difficulty,questionCount:15,collectVerified:true,avoidQuestions:first},{'x-rafeeq-competition-key':'test-secret'}),makeEnv(null,calls));
+  const second=(await next.json()).questions.map(q=>q.prompt);
+  assert.equal(new Set([...first,...second]).size,30);
   assert.equal(calls.length,0);
  }
 });
@@ -600,4 +606,18 @@ test('100 simultaneous physics starts use prepared reads, not the inference allo
   assert.equal(sql.prepare("SELECT count(*) AS n FROM rate_limits WHERE client_key LIKE 'exam-read:%' AND count=6").get().n,100);
   assert.equal(sql.prepare("SELECT count(*) AS n FROM exam_bank").get().n,1500);
  } finally {sql.close()}
+});
+
+test('when parallel reads have identical random ordering the losing batch still fills every slot',async t=>{
+ const {preparedFor,preparedExam}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,preparedExam}').toString('base64'));
+ t.mock.method(Math,'random',()=>0.99);
+ const rows=preparedFor('الفيزياء','الدرس الأول');
+ const used=new Set();
+ const db={prepare:()=>({run(){},bind:(owner,subject,stem)=>({all:()=>({results:[]}),stem})}),batch:async items=>items.map(({stem})=>{
+   const changes=used.has(stem)?0:1;
+   used.add(stem);return {meta:{changes}};
+ })};
+ const results=await Promise.all([3,1].map(n=>preparedExam(db,'student',rows,[],n)));
+ assert.deepEqual(results.map(r=>JSON.parse(r.answer).questions.length),[3,1]);
+ assert.equal(used.size,4);
 });
