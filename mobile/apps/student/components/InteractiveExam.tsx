@@ -1,3 +1,4 @@
+import {useProtected} from '../lib/protected';
 import {useLocale} from '../lib/locale';
 import {PearlBot} from './PearlBot';
 import {Ring} from './Achievements';
@@ -41,6 +42,7 @@ export function InteractiveExam({
   const [open, setOpen] = useState(false);
   const [,tick]=useState(0);
   const review=!!submitted;
+  useProtected(!review);
   useEffect(()=>{
     if(review||!deadline)return;
     const interval=setInterval(()=>tick(previous=>previous+1),1000);
@@ -95,7 +97,7 @@ export function InteractiveExam({
             ? 'امتحان تفاعلي'
             : (french?'Examen interactif':'Interactive exam')}
       </Text>
-      {pdfButton}
+      {review&&pdfButton}
       </View>
       <Text style={s.copy}>
         {submitted
@@ -142,7 +144,7 @@ export function InteractiveExam({
             />
             <View style={s.pdfRow}>
             <Text style={[s.heroText,{flex:1}]}>{review? (ar?'المراجعة':french?'Correction':'Review') : deadline&&<>{ar?'الوقت المتبقي: ':(french?'Temps restant : ':'Time left: ')}{examClock(deadline)}</>}</Text>
-            {pdfButton}
+            {review&&pdfButton}
             </View>
             <ScrollView key={index} contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
               {!review && (
@@ -171,7 +173,8 @@ export function InteractiveExam({
                     <Material gold radius={5} />
                   </View>
                 </View>
-                <Text style={s.title}>{q.prompt}</Text>
+                {!review&&deadline&&<Text selectable={false} style={[s.copy,{opacity:0.65,textAlign:index%2?'left':'right'}]}>رفيق · {deadline.toString(36).slice(-6)}</Text>}
+                <Text selectable={false} style={s.title}>{q.prompt}</Text>
                 {q.options.map((option, i) => {
                   const selected = (review ? submitted : draft)?.[index] === i;
                   const good = review && q.correct === i;

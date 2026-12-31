@@ -900,10 +900,13 @@ function Conversation({
       return;
     }
     refreshing.current = true;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
     try {
-      const { data, error } = await supabase!.rpc('rafeeq_chat_messages', {
+      const query = supabase!.rpc('rafeeq_chat_messages', {
         requested_peer: contact.peer_id,
       });
+      const {data,error}=await (query.abortSignal?.(controller.signal) ?? query);
       if (error) {
         reportFailure('chat.refresh');
         setError(ar ? 'تعذر تحديث الرسائل' : 'Could not refresh messages');
@@ -962,6 +965,7 @@ function Conversation({
       reportFailure('chat.refresh');
       setError(ar ? 'تعذر تحديث الرسائل' : 'Could not refresh messages');
     } finally {
+      clearTimeout(timeout);
       refreshing.current = false;
       if (pendingRefresh.current) {
         pendingRefresh.current = false;
@@ -1014,7 +1018,7 @@ function Conversation({
       }
     }, 500);
     const resume = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refresh();
+      if (state === 'active') { void refresh(); void flushOutbox(userId, notifyCompetitionMessage); }
     });
     return () => {
       clearTimeout(firstLoad);

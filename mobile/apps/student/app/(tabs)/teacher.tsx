@@ -168,6 +168,7 @@ function TeacherContent() {
   const [page,setPage]=useState<StudyPage>('hub');
   const [subject, setSubject] = useState('');
   const [unit, setUnit] = useState('');
+  const [level,setLevel]=useState(5);
   const [pendingExam,setPendingExam]=useState<{question:string;groups:number}|null>(null);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [attachment, setAttachment] = useState<TeacherAttachment | null>(null);
@@ -428,7 +429,7 @@ function TeacherContent() {
       void trackUsage('teacher_request');
       const context={tool:dedicated||page==='exercise'?page:undefined,topic:[subject,unit.trim()].filter(Boolean).join(' · ')};
       const studentMessage: ChatMessage = {...context, id: makeId(), role: 'student', content: file ? question + '\n' + (video?(locale==='ar'?'لقطات من المقطع':'Video frames'):file.name) : question };
-      const key=JSON.stringify([historyKey,context.tool,locale,subject,unit.trim(),question,groups]);
+      const key=JSON.stringify([historyKey,context.tool,locale,subject,unit.trim(),question,groups,level]);
       const cacheKey=historyKey+'.partial';
       let cached=retryQuiz;
       if(!file&&isQuizRequest(question)&&!cached){
@@ -511,7 +512,7 @@ function TeacherContent() {
                 ...(form ? {} : {'content-type': 'application/json'}),
                 Authorization: 'Bearer ' + (session?.access_token ?? ''),
               },
-              body: form ?? JSON.stringify({ frames,spoken,message: (french?'Réponds uniquement en français. ':'')+(visual?question:prompt), subject, unit: unit.trim(), history: !interactive&&contextual===question&&isFollowUp(question)&&!previous?.quiz?history:[], locale, ...(interactive?{examCount:wanted,allowTopicQuiz:!/(?:كتاب|منهج|المقرر|صفحة|مكتبة|book|page|curriculum)/iu.test(question+' '+unit),quizFormat:'json',examNonce:attemptId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
+              body: form ?? JSON.stringify({ frames,spoken,message: (french?'Réponds uniquement en français. ':'')+(visual?question:prompt), subject, unit: unit.trim(), history: !interactive&&contextual===question&&isFollowUp(question)&&!previous?.quiz?history:[], locale, ...(interactive?{examCount:wanted,difficulty:level,allowTopicQuiz:!/(?:كتاب|منهج|المقرر|صفحة|مكتبة|book|page|curriculum)/iu.test(question+' '+unit),quizFormat:'json',examNonce:attemptId+'-'+group,avoidQuestions:[...pastQuestions,...quizQuestions].slice(-40).map(q=>q.prompt)}:{}) }),
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
@@ -632,7 +633,7 @@ function TeacherContent() {
         requestAnimationFrame(() => threadRef.current?.scrollToEnd({ animated: true }));
       }
     },
-    [records,page,dedicated,ar,french,lowData,retryQuiz,attachment, historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session,cancel,voiceReply],
+    [level,records,page,dedicated,ar,french,lowData,retryQuiz,attachment, historyKey, loaded, history, messages, input, locale, subject, thinking, unit, session,cancel,voiceReply],
   );
 
   const exportAnswer = useCallback(async () => {
@@ -890,6 +891,13 @@ function TeacherContent() {
                 placeholderTextColor={dark?'#F0DBC3':palette.muted}
                 style={[styles.unit, { textAlign }]}
               />
+              {pendingExam&&<View style={{gap:6}}>
+                <Text style={{textAlign,color:dark?'white':palette.ink}}>{ar?'مستوى الامتحان':french?'Difficulté':'Difficulty'}</Text>
+                <View style={{flexDirection:ar?'row-reverse':'row',flexWrap:'wrap',gap:5}}>
+                {(ar?['متوسط','صعب','صعب جدًا','المتفوقين','الأولمبياد','متنوع']:french?['Moyen','Difficile','Très difficile','Avancé','Olympiades','Mixte']:['Medium','Hard','Very hard','Advanced','Olympiad','Mixed']).map((label,i)=>
+                 <Pressable key={label} accessibilityRole="radio" accessibilityState={{checked:i===level}} onPress={()=>setLevel(i)} style={{paddingHorizontal:12,minHeight:44,justifyContent:'center',borderRadius:22,borderColor:'#BD985E',borderWidth:1,backgroundColor:i===level?'#855924':'transparent'}}>
+                 <Text style={{color:i===level||dark?'white':palette.ink}}>{label}</Text></Pressable>)}
+                </View></View>}
               {pendingExam&&<Text style={{color:dark?'white':palette.ink}}>{locale==='ar'?'حدّد الدرس الذي تريد أن تختبر نفسك فيه.':(french?'Choisis la leçon à réviser.':'Choose the lesson for your exam.')}</Text>}
               <Pressable accessibilityRole="button" disabled={!canConfirm} onPress={()=>{
                 setOptions(false);

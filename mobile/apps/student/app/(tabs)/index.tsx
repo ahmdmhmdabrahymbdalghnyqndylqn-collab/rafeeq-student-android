@@ -1,3 +1,4 @@
+import {Weekly} from '../../components/Week';
 import {TapTarget as Pressable} from '../../components/TapTarget';
 import {dailyHistory,dailyProgress} from '../../lib/daily-history';
 import {AchievementBar} from '../../components/Pearl';
@@ -254,6 +255,7 @@ function Dashboard() {
           </View>
         </View>
         <AchievementBar score={score} size={size} ar={ar} open={()=>setDetails(true)}/>
+        <Weekly compact/>
         <View style={[s.grid, { flexGrow:1,alignContent:"stretch",rowGap: 13 * scale }]}>
           {[
             {

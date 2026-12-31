@@ -22,6 +22,15 @@ private class RafeeqProximity(private val ctx: com.facebook.react.bridge.ReactAp
   override fun getName() = "RafeeqProximity"
 
   @com.facebook.react.bridge.ReactMethod
+  fun protect(enabled: Boolean) {
+    ctx.runOnUiQueueThread {
+      val window = ctx.currentActivity?.window
+      val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+      if (enabled) window?.addFlags(flag) else window?.clearFlags(flag)
+    }
+  }
+
+  @com.facebook.react.bridge.ReactMethod
   fun watch(enabled: Boolean) {
     manager?.unregisterListener(this)
     if (!enabled) return

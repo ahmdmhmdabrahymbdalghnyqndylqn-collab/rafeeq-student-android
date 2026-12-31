@@ -1,3 +1,4 @@
+import {useProtected} from '../../lib/protected';
 import {DeviceEventEmitter} from 'react-native';
 import {Text, TextInput} from '../../components/Typography';
 import {useLocalSearchParams} from 'expo-router';
@@ -85,6 +86,7 @@ export default function CompetitionScreen() {
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [questionCount, setQuestionCount] = useState<10 | 15 | 20>(10);
   const [room, setRoom] = useState<Room | null>(null);
+  useProtected(room?.status==='active');
   const [historyOpen,setHistoryOpen]=useState(false);
   const [contactsOpen,setContactsOpen]=useState(false);
   const {tool,nonce}=useLocalSearchParams<{tool?:string;nonce?:string}>();
