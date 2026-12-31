@@ -1,6 +1,66 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
+// Shared between tutor and round service. Digits, tashkeel and question numbering vary by publisher.
+function stemKey(value: string) {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[٠-٩]/gu, (d) => String(d.charCodeAt(0) - 1632))
+    .replace(/[\u064b-\u065f\u0640]/gu, '')
+    .replace(/[أإآ]/gu, 'ا')
+    .replace(/^\s*(?:السؤال|س|question|q)?\s*\d+\s*[).:ـ-]\s+/iu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+function similarStem(value: string, previous: Set<string>) {
+  const a = stemKey(value);
+  if (!a || previous.has(a)) return true;
+  const words = new Set(a.split(' '));
+  for (const b of previous) {
+    if (a === b) return true;
+    if (words.size < 7 || Math.abs(a.length - b.length) > Math.max(a.length, b.length) * 0.42)
+      continue;
+    const other = new Set(b.split(' '));
+    let common = 0;
+    for (const w of words) if (other.has(w)) common++;
+    if (common >= 0.81 * Math.max(words.size, other.size)) return true;
+  }
+  return false;
+}
+function standalone(prompt: string) {
+  const key=stemKey(prompt);
+  if(/الملون(?:ة|ين|تان|تين)|تحته[ام]* خط|(?:الشكل|المخطط|الرسم|الجدول|الصورة) (?:المقابل|التالي|السابق|المرفق)/u.test(key))return false;
+  return !/من خلال (?:النص|الموضوع|القطعة)|كلا الكاتبين|(?:النص|الفقرة|القطعة|السياق|الابيات) السابق|مما سبق|تعرفه عن الشاعر/u.test(key)||/[«“"][^»”"]{20,}[»”"]/u.test(prompt);
+}
+
+function subjectConflict(subject: string, prompt: string) {
+  const p = stemKey(prompt);
+  const grammar =
+    /اعراب|نحويا|بلاغي|استعاره|استعارة|تشبيه|كنايه|كناية|مرادف|المبتدا|الكاتب|الشاعر|من النص|الصرفي|الاسلوب|البيانيه|البيانية|اسم الفاعل|خبر كان|المفعول|المحسن البديعي/u;
+  const physics =
+    /المقاومة المكافئة|شدة التيار|القوة الدافعة|كثافة الفيض|فرق الجهد|قانون اوم|الحث الكهرومغناطيسي|الفولتميتر|الاميتر|محول كهربائي/u;
+  const chemistry =
+    /عدد التاكسد|الكتلة المولية|الاتزان الكيميائي|عدد المولات|العامل المؤكسد|العامل المختزل|التفاعل الكيميائي|المحلول المائي|الرقم الهيدروجيني|الهيدروكربون|التوزيع الالكتروني/u;
+  const bio =
+    /الانقسام الميوزي|هرمون|الكروموسوم|الشفرة الوراثية|البلازميد|الجهاز المناعي|الحمض النووي/u;
+  const s = stemKey(subject);
+  if (/عرب/.test(s))
+    return (
+      !grammar.test(p) &&
+      (physics.test(p) ||
+        chemistry.test(p) ||
+        bio.test(p) ||
+        /احسب|المعادلة الكيميائية|التيار الكهربائي|المقاومات|العناصر الانتقالية|غاز الهيدروجين|تفاعل.*حمض|الصيغة الكيميائية/.test(
+          p,
+        ))
+    );
+  if (/فيزيا|كيميا|احياء|رياضيات/.test(s) && grammar.test(p)) return true;
+  if (/فيزيا/.test(s)) return bio.test(p) || chemistry.test(p);
+  if (/كيميا/.test(s)) return physics.test(p) || bio.test(p);
+  if (/احياء/.test(s)) return physics.test(p) || chemistry.test(p);
+  return false;
+}
 const corsHeaders = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type',
@@ -8,7 +68,13 @@ const corsHeaders = {
 };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
-type GeneratedQuestion = { prompt: string; options: string[]; answerIndex: number };
+type GeneratedQuestion = {
+  subject: string;
+  sources: { title: string; page: number; subject: string }[];
+  prompt: string;
+  options: string[];
+  answerIndex: number;
+};
 function reply(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: corsHeaders });
 }
@@ -101,6 +167,8 @@ Deno.serve(async (request) => {
     try {
       let subject = '';
       let subjects: string[] = [];
+      if ((claimed.match_scope === 'subject') !== !!claimed.subject_id)
+        throw Error('Inconsistent subject scope');
       if (claimed.subject_id) {
         const { data, error } = await admin
           .from('subjects')
@@ -123,49 +191,39 @@ Deno.serve(async (request) => {
         .eq('room_id', roomId);
       if (participantError) throw participantError;
       const ids = (participants ?? []).map((p) => p.user_id);
-      let avoidQuestions: string[] = [];
-      if (ids.length) {
-        const { data: prior, error: priorError } = await admin
-          .from('competition_players')
-          .select('room_id')
-          .in('user_id', ids)
-          .neq('room_id', roomId)
-          .order('joined_at', { ascending: false })
-          .limit(100);
-        if (priorError) throw priorError;
-        const roomIds = [...new Set((prior ?? []).map((p) => p.room_id))];
-        if (roomIds.length) {
-          const { data: recent, error: recentError } = await admin
-            .from('competition_rooms')
-            .select('id')
-            .in('id', roomIds)
-            .eq('difficulty', claimed.difficulty)
-            .order('finished_at', { ascending: false, nullsFirst: false })
-            .limit(8);
-          if (recentError) throw recentError;
-          const recentIds = (recent ?? []).map((r) => r.id);
-          if (recentIds.length) {
-            const { data: past, error: pastError } = await admin
-              .from('competition_questions')
-              .select('prompt')
-              .in('room_id', recentIds)
-              .limit(100);
-            if (pastError) throw pastError;
-            avoidQuestions = (past ?? []).map((q) => q.prompt);
-          }
-        }
-      }
-      const normalize = (v: string) =>
-        v
-          .normalize('NFKC')
-          .toLowerCase()
-          .replace(/[\u064b-\u065f\u0640]/gu, '')
-          .replace(/[أإآ]/gu, 'ا')
-          .replace(/[^\p{L}\p{N}]/gu, '');
+      if (!ids.length) throw Error('No players');
+      // A prolific player must never crowd the other player's history out of the limit.
+      const history = await Promise.all(
+        ids.map(async (id) => {
+          const { data: prior, error } = await admin
+            .from('competition_players')
+            .select('room_id')
+            .eq('user_id', id)
+            .neq('room_id', roomId)
+            .order('joined_at', { ascending: false })
+            .limit(64);
+          if (error) throw error;
+          const rooms = (prior ?? []).map((row) => row.room_id);
+          if (!rooms.length) return [];
+          const { data: past, error: pastError } = await admin
+            .from('competition_questions')
+            .select('prompt,room_id')
+            .in('room_id', rooms)
+            .limit(1000);
+          if (pastError) throw pastError;
+          return (past ?? [])
+            .sort((a, b) => rooms.indexOf(a.room_id) - rooms.indexOf(b.room_id))
+            .map((q) => q.prompt);
+        }),
+      );
+      const avoidQuestions = [
+        ...new Set(history.flatMap((list) => list.slice(0, 20)).concat(history.flat())),
+      ];
+      const normalize = stemKey;
       const priorKeys = new Set(avoidQuestions.map(normalize));
       const scopeId = await sha256(
         JSON.stringify([
-          'verified-v1',
+          'textbooks-47b',
           claimed.subject_id,
           subject,
           subjects.sort(),
@@ -176,6 +234,7 @@ Deno.serve(async (request) => {
       );
       const { data: pool } = await admin.rpc('rafeeq_round_pool', { scope_id: scopeId });
       const questions: GeneratedQuestion[] = [];
+      const targetCount = claimed.max_questions;
       const fresh: GeneratedQuestion[] = [];
       function shuffle<T>(values: T[]) {
         const copy = values.slice();
@@ -199,15 +258,23 @@ Deno.serve(async (request) => {
         const key = normalize(q.prompt);
         if (
           !key ||
-          priorKeys.has(key) ||
+          !q.subject ||
+          (subject ? q.subject !== subject : !subjects.includes(q.subject)) ||
+          !q.sources?.length ||
+          !q.sources.every((src) => src.subject === q.subject && src.page >= 1) ||
+          !standalone(q.prompt) ||
+          subjectConflict(q.subject, q.prompt) ||
+          similarStem(q.prompt, priorKeys) ||
           new Set(q.options.map((o) => o.trim().toLowerCase())).size !== 4
         )
           return;
         priorKeys.add(key);
         if (generated) fresh.push(q);
-        if (questions.length >= claimed.max_questions) return;
+        if (questions.length >= targetCount) return;
         const options = shuffle(q.options);
         questions.push({
+          subject: q.subject,
+          sources: q.sources,
           prompt: q.prompt,
           options,
           answerIndex: options.indexOf(q.options[q.answerIndex]),
@@ -278,12 +345,10 @@ Deno.serve(async (request) => {
             for (const q of generated.questions) add(q, true);
           if (fresh.length) {
             const additions = await Promise.all(
-              fresh
-                .splice(0, 40)
-                .map(async (question) => ({
-                  key: await sha256(normalize(question.prompt)),
-                  question,
-                })),
+              fresh.splice(0, 40).map(async (question) => ({
+                key: await sha256(normalize(question.prompt)),
+                question,
+              })),
             );
             const saved = await admin.rpc('rafeeq_round_pool', { scope_id: scopeId, additions });
             if (saved.error) console.warn('Pool write failed', saved.error.code);

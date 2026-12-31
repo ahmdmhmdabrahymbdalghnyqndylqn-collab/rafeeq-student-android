@@ -48,3 +48,6 @@ next-env.d.ts
 /output/
 /work/
 /tsconfig.tsbuildinfo
+
+# Rebuilt by the textbook OCR workflow
+worker/textbooks/
