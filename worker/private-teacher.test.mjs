@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v38'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v39'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -796,6 +796,16 @@ test('quota fallback sends only curriculum labels and honors subject boundaries'
  for(const query of ['بدي شرح لغة سي بلس بلس','اشرح قانون أوم مع مثال'])assert.ok((await (await libraryFallback(env,query,'',[])).json()).answer.length>100);
  for(const q of ['اشرح الاستعارة','اشرح الاستعارة 0123456789'])assert.equal(await libraryFallback(env,q,'الفيزياء',[]),undefined);
  assert.equal(await libraryFallback(env,'اشرح الاستعارة 0123456789','',[]),undefined);
- assert.ok(await libraryFallback(env,'بدي شرح الاستعارة','',[]));
+ assert.ok(await libraryFallback(env,'بدي شرح الاستعارة بالتفصيل','',[]));
  assert.equal(calls.length,1);assert.ok(!JSON.stringify(calls).includes('بدي'));
+});
+
+test('lesson summaries are available without inference and respect the selected subject', async()=>{
+ const {libraryFallback,lessonNotes}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {libraryFallback,lessonNotes}').toString('base64'));
+ for(const [title,answer] of Object.entries(lessonNotes)){
+   const reply=await libraryFallback({},'اشرح '+title,'',[]);
+   assert.ok(reply,title);
+   assert.equal((await reply.json()).answer,answer);
+ }
+ assert.equal(await libraryFallback({},'اشرح قانون فاراداي','اللغة العربية',[]),undefined);
 });
