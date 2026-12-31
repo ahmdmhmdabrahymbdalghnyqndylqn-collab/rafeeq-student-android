@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v31 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v32 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -403,6 +403,9 @@ async function textInference(env,model,input,kind='chat',accept=()=>true){
   if(env.serverBookTask&&model===CHAT_MODEL&&kind!=='chat'){
     const routed=await bookInference(env,input,kind,accept);
     if(routed)return routed;
+  }
+  if(env.freeOnly){
+    throw new Error('Free book inference unavailable');
   }
   const fallback=async()=>{
     if(!env.TEACHER_TEXT||model!==CHAT_MODEL)return env.AI.run(model,input);
@@ -1092,7 +1095,7 @@ async function takePool(db,scope,owner,subject,avoid,count,partial=false){
  const sources=[...new Map(won.flatMap(r=>JSON.parse(r.refs)).map(src=>[JSON.stringify(src),src])).values()];
  return {answer:JSON.stringify({questions:won.map(r=>JSON.parse(r.item))}),basis:sources.length?'book':'topic',sources};
 }
-async function fillPool(env,scope,subject,unit,chunks,locale,index,level){
+async function fillPool(env,scope,subject,unit,chunks,locale,index,level,freeOnly=false){
  const db=env.DB,now=Date.now(),token=crypto.randomUUID();
  const slot={slot:index};
  const claimed=await db.prepare('INSERT INTO quiz_work19(scope,slot,token,expires) VALUES(?,?,?,?) ON CONFLICT(scope,slot) DO UPDATE SET token=excluded.token,expires=excluded.expires WHERE expires<?').bind(scope,index,token,now+43000,now).run();
@@ -1108,7 +1111,8 @@ ${refs.length?'استند حصراً إلى المراجع.':'التزم بال�
   const params={messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({unit,refs,variant:token})}],temperature:0.72,chat_template_kwargs:{enable_thinking:false},max_completion_tokens:2100};
   const safe=subjectSkills.has(subject)&&chunks.length&&chunks.every(c=>c.id?.startsWith('page-')&&c.subject===subject)&&
     (unit.length<=60&&/^[a-zA-Zء-ي٠-٩0-9 ]+$/u.test(unit)&&chunks.some(c=>normalized(c.text).includes(normalized(unit))));
-  const service=safe?{AI:env.AI,TEACHER_TEXT:env.TEACHER_TEXT,OPENROUTER_API_KEY:env.OPENROUTER_API_KEY,serverBookTask:true}:env;
+  if(freeOnly&&!safe)return false;
+  const service=safe?{AI:env.AI,TEACHER_TEXT:env.TEACHER_TEXT,OPENROUTER_API_KEY:env.OPENROUTER_API_KEY,serverBookTask:true,freeOnly}:env;
   const result=await bounded(tutorAnswer(service,params,true,[],4,chunks,unit,subject,true),39000);
   if(!result)return false;
   const sources=JSON.stringify(chunks.map(c=>({title:c.book_title,subject,page:c.page})));
@@ -1121,8 +1125,7 @@ ${refs.length?'استند حصراً إلى المراجع.':'التزم بال�
 async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx,meter,level){
  const db=env.DB;
  await initPool(db);
- const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([subject,unit,locale,level,chunks.length?'book':'topic'])));
- const scope=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ const scope=await quizScope(subject,unit,locale,level,chunks);
  const read=partial=>takePool(db,scope,owner,subject,avoid,count,partial);
  const cached=await read(false);
  if(cached)return cached;
@@ -1335,7 +1338,35 @@ async function ingest(request, env) {
   return json({ indexed: chunks.length });
 }
 
+async function quizScope(subject,unit,locale,level,chunks){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([subject,unit,locale,level,chunks.length?'book':'topic'])));
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+// Never take prompts or account information from student requests here.
+const warmTopics=[
+ ['اللغة العربية','الكناية'],['الفيزياء','قانون أوم'],['الكيمياء','الاتزان الكيميائي'],
+ ['الأحياء','التكاثر'],['التاريخ','الحملة الفرنسية'],['الجغرافيا','الجغرافيا السياسية'],
+ ['الرياضيات البحتة','الأعداد المركبة'],['الرياضيات التطبيقية','الاتزان'],
+ ['اللغة الإنجليزية','past perfect'],['الرياضيات','التفاضل'],
+ ['الفيزياء','الحث الكهرومغناطيسي'],['اللغة العربية','التشبيه'],
+ ['الكيمياء','العناصر الانتقالية'],['الأحياء','الدعامة']
+];
+async function warmBooks(env,time){
+ if(!env.OPENROUTER_API_KEY?.trim()||!env.TEXTBOOKS)return;
+ const tick=Math.floor(time/10800000);
+ const [subject,unit]=warmTopics[tick%warmTopics.length];
+ const level=[1,2,5,3,4,0][Math.floor(tick/warmTopics.length)%6];
+ const chunks=(await bookPages(env,'',subject,unit,'',true)).filter(c=>normalized(c.text).includes(normalized(unit)));
+ if(!chunks.length)return;
+ const scope=await quizScope(subject,unit,'ar',level,chunks);
+ await initPool(env.DB);
+ const row=await env.DB.prepare('SELECT COUNT(*) AS total FROM quiz_pool19 WHERE scope=?').bind(scope).first();
+ if(row.total>=20000)return;
+ const added=await fillPool(env,scope,subject,unit,chunks,'ar',tick%8,level,true);
+ console.log('book rotation',subject,level,added?'reviewed':'skipped');
+}
 export default {
+  async scheduled(event,env){await warmBooks(env,event.scheduledTime)},
   async fetch(request, env,ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
@@ -1343,7 +1374,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v31" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v32" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

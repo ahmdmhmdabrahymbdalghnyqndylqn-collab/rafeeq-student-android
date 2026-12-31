@@ -1,5 +1,6 @@
 {
   "name": "rafeeq-private-teacher",
+  "triggers": { "crons": ["17 */3 * * *"] },
   "main": "private-teacher.js",
   "compatibility_date": "2026-11-20",
   "assets": { "directory": "./textbooks", "binding": "TEXTBOOKS", "run_worker_first": true },

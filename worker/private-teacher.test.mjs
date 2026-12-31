@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v31'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v32'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -772,4 +772,15 @@ test('free routing is restricted to server exercises and fails over on quota',as
  assert.equal((await ask('quiz')).response,'local');
  assert.equal(calls.length,2);
  for(const c of calls){assert.ok(c.model.endsWith(':free'));assert.equal(c.provider.max_price.prompt,0)}
+});
+
+test('scheduled textbook generation skips missing bindings and never falls back to paid inference',async()=>{
+ await worker.scheduled({scheduledTime:0},{});
+ const {textInference,quizScope,warmTopics,textbookGroups}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {textInference,quizScope,warmTopics,textbookGroups}').toString('base64'));
+ let calls=0;
+ await assert.rejects(textInference({freeOnly:true,AI:{run(){calls++}}},'fallback',{}),/Free book/);
+ assert.equal(calls,0);
+ assert.deepEqual(new Set(warmTopics.map(x=>x[0])),new Set(Object.keys(textbookGroups)));
+ const ids=await Promise.all(warmTopics.flatMap(([subject,unit])=>[1,2].map(level=>quizScope(subject,unit,'ar',level,[{}]))));
+ assert.equal(new Set(ids).size,ids.length);
 });
