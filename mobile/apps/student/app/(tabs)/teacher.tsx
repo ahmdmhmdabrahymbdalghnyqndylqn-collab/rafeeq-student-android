@@ -319,6 +319,8 @@ function TeacherContent() {
     </View>;
   }
   const [buildingExam,setBuildingExam]=useState<string|null>(null);
+  const running=useRef<{cancelled:boolean,controllers:Set<AbortController>,cacheKey:string,studentId:string}|null>(null);
+  const [returnExam,setReturnExam]=useState<{id:string,page:StudyPage,topic:string}|null>(null);
   const [thinking, setThinking] = useState(false);
   const sendingRef=useRef(false);
   const [examProgress, setExamProgress] = useState('');
@@ -467,19 +469,24 @@ function TeacherContent() {
       const began=Date.now();
       const offset=Math.floor(Math.random()*4);
       const attemptId=makeId();
+      const job={cancelled:false,controllers:new Set<AbortController>(),cacheKey,studentId:resume?messages.find(m=>m.role==='student')?.id??'':studentMessage.id};
       if(interactive){
+        running.current=job;
+        setReturnExam({id:examId,page,topic:context.topic});
         setBuildingExam(examId);
         setExamProgress(quizQuestions.length+' / '+count);
       }
       const attempts = interactive?Math.ceil(count/QUIZ_BATCH_SIZE)+(longExam?4:2):longExam ? Math.min(30, Math.ceil(count / 3) + 4) : 1;
       let lastBatchError:unknown=null;
       // Bound the complete request, not just each individual fetch.
-      const examDeadline=Date.now()+(interactive?Math.min(300_000,Math.max(90_000,Math.ceil(count/QUIZ_BATCH_SIZE)*75_000+60_000)):longExam?240_000:REQUEST_TIMEOUT_MS);
+      const examDeadline=Date.now()+(interactive?Math.min(150_000,Math.max(90_000,Math.ceil(count/QUIZ_BATCH_SIZE)*75_000+60_000)):longExam?240_000:REQUEST_TIMEOUT_MS);
       try {
         const loadBatch=async(group:number,wanted:number)=>{
+          if(job.cancelled)throw Error("Cancelled");
           const remaining=examDeadline-Date.now();
           if(remaining<=0)throw Object.assign(new Error('Exam request timed out'),{name:'AbortError'});
           const controller = new AbortController();
+          if(interactive)job.controllers.add(controller);
           const timeout = setTimeout(() => controller.abort(), Math.min(remaining,interactive?QUIZ_BATCH_TIMEOUT_MS:file?REQUEST_TIMEOUT_MS:40_000));
           try {
             const rawPrompt=interactive?(locale==='ar'?'طلب الطالب: ':'Student request: ')+question.slice(0,450).replace(/[0-9٠-٩]+(?=\s*[- ]?\s*(?:سؤال|أسئلة|اسئلة|questions?))/giu,String(wanted))+(locale==='ar'?'\nأنشئ '+wanted+' أسئلة جديدة متنوعة، أربعة خيارات لكل سؤال وإجابة صحيحة واحدة، وشرح بجملة واحدة.':'\nGenerate '+wanted+' distinct questions, four choices each, one correct answer and one-sentence explanation.'):longExam?examBatchPrompt(question,wanted,pairs.length+1,pairs,locale):contextual;
@@ -507,6 +514,7 @@ function TeacherContent() {
               signal: controller.signal,
             });
             const body: unknown = await response.json().catch(() => ({}));
+            if(job.cancelled)throw Error("Cancelled");
             const answer =
               body &&
               typeof body === 'object' &&
@@ -566,16 +574,19 @@ function TeacherContent() {
               setMessages((current) => [...current,{ ...context,id: makeId(), role: 'assistant', content: answer, sourcesVerified:true,sources }]);
             }
           } catch(batchError) {
+            if(job.cancelled)throw batchError;
             const status=(batchError as {status?:number}|null)?.status;
             if(!interactive||(status===503&&group>=1&&!quizQuestions.length)||(status!==undefined&&status>=400&&status<500&&status!==408))throw batchError;
             lastBatchError=batchError;
             // Retain previous batches and try the remaining questions with a fresh nonce.
           } finally {
+            job.controllers.delete(controller);
             clearTimeout(timeout);
           }
         };
         if(interactive){
           await runQuizBatches(count,()=>quizQuestions.length,attempts,async(group,wanted)=>{await loadBatch(group,wanted);},lowData?1:2);
+          if(job.cancelled)return;
           if(quizQuestions.length!==count)throw lastBatchError??Error('Incomplete validated quiz');
           void rememberStudy(session?.user.id,question,[subject,unit].filter(Boolean).join(" · "));
           const item:ChatMessage={...context,id:examId,role:'assistant',general,preparedMs:Date.now()-began,sourcesVerified:true,sources:[...new Map(collectedSources.map(s=>[s.title+':'+s.page,s])).values()],target:count,quiz:quizQuestions,content:locale==='ar'?'امتحان تفاعلي':'Interactive exam'};
@@ -588,6 +599,7 @@ function TeacherContent() {
         }
         if(!interactive&&longExam && pairs.length<count) setError(locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا فقط. اطلب متابعة الأسئلة المتبقية.':'Only '+pairs.length+' of '+count+' questions were completed. Ask to continue.');
       } catch (requestError) {
+        if(job.cancelled)return;
         if(spoken)cancel();
         if (file) {
           setInput(question);
@@ -610,6 +622,7 @@ function TeacherContent() {
 
         setError((interactive&&quizQuestions.length<count?(locale==='ar'?'لم يكتمل الامتحان ('+quizQuestions.length+' من '+count+'). أعد المحاولة. ':'Exam incomplete ('+quizQuestions.length+' of '+count+'). Please retry. '):'')+(longExam && pairs.length ? (locale==='ar'?'اكتمل '+pairs.length+' من '+count+' سؤالًا. ':'Completed '+pairs.length+' of '+count+'. ') : '')+friendlyConnectionError(requestError, locale));
       } finally {
+        if(running.current===job)running.current=null;
         sendingRef.current=false;
         setBuildingExam(null);
         setExamProgress('');
@@ -659,7 +672,8 @@ function TeacherContent() {
 
   const [setup,setSetup]=useState(false);
   const choose=useCallback((tool:StudyTool)=>{
-    setError('');setRetryQuiz(null);setInput('');setAttachment(null);setBlocked(false);
+    if(running.current)return;
+    setReturnExam(null);setError('');setRetryQuiz(null);setInput('');setAttachment(null);setBlocked(false);
     setSavedResult(null);
     setPage(tool);setLab(null);setPendingExam(null);
     const needsLesson=tool!=='archive'&&tool!=='chat'&&tool!=='exercise';
@@ -686,6 +700,24 @@ function TeacherContent() {
   if(lab)return <StudyLab tool={lab} user={session?.user.id??''} token={session?.access_token??''}
     records={records} query={query} back={back} create={()=>choose('short')}/>;
   const lessonAction=setup&&(page==='lesson'||page==='summary'||page==='review')?page:null;
+  const openExam=()=>{
+    if(!returnExam)return;
+    setPage(returnExam.page);setLab(null);setSetup(false);setOptions(false);
+    setPendingExam(null);setSavedResult(returnExam.id);
+  };
+  const cancelExam=()=>{
+    const job=running.current;
+    if(!job||job.cancelled)return;
+    job.cancelled=true;
+    for(const controller of job.controllers)controller.abort();
+    void AsyncStorage.removeItem(job.cacheKey).catch(()=>{});
+    setMessages(current=>current.filter(m=>m.id!==job.studentId));
+    setRetryQuiz(null);setError('');setReturnExam(null);setSavedResult(null);resetPage();
+  };
+  const cancelButton=buildingExam?<Pressable accessibilityRole="button" accessibilityLabel={ar?'إلغاء تحضير الامتحان':french?'Annuler la préparation':'Cancel exam preparation'} onPress={cancelExam}
+    style={{alignItems:'center',justifyContent:'center',width:46,height:46,borderRadius:23,backgroundColor:dark?'#492f28':'#fff5e9',borderWidth:1,borderColor:'#bc9565'}}>
+    <Text style={{color:dark?'#ffe6cf':'#763b22',fontSize:26}}>×</Text>
+  </Pressable>:null;
   const canConfirm=!(pendingExam||lessonAction)||(!!unit.trim()&&!thinking&&!!loaded&&loaded===historyKey);
   if(page==='hub'){
     const iconHeight=Math.min(60,Math.max(46,windowHeight*.12-54));
@@ -693,6 +725,16 @@ function TeacherContent() {
       <View style={[styles.page,{paddingHorizontal:16}]}>
         <TitleBar title={t('teacher')} onBack={back}/>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.hub,windowHeight<800&&{gap:6,paddingVertical:2}]}>
+          {returnExam&&<View style={{flexDirection:'row',direction,gap:8,alignItems:'center'}}>
+            <GlassPressable accessibilityRole="button" style={styles.chatLink} onPress={openExam}>
+              {buildingExam&&<ActivityIndicator color={palette.blue}/>}
+              <View style={{flex:1}}>
+                <Text style={styles.quickText}>{buildingExam?(ar?'متابعة التحضير':french?'Préparation':'View progress')+' · '+examProgress:retryQuiz?(ar?'استكمال الامتحان':french?'Reprendre':'Resume exam'):(ar?'فتح الامتحان':french?'Voir l’examen':'Open exam')}</Text>
+                <Text numberOfLines={1} style={styles.hubDetail}>{returnExam.topic}</Text>
+              </View>
+            </GlassPressable>
+            {cancelButton}
+          </View>}
           <View style={styles.teacherHero}>
             <PearlBot size={Math.max(86,Math.min(176,windowHeight*.41-225))} mood={thinking?'thinking':'happy'}/>
             <Text style={styles.heroCaption}>{ar?'شو حابّ ندرس اليوم؟':(french?'Que veux-tu étudier ?':'What shall we study today?')}</Text>
@@ -716,7 +758,7 @@ function TeacherContent() {
           <View style={{flexDirection:'row',gap:10,alignItems:'center',direction}}>
             <GlassPressable accessibilityRole="button" style={styles.chatLink} onPress={()=>choose('chat')}>
               <PearlBot size={46}/>
-              <Text style={styles.quickText}>{examProgress||studyTools.chat[ui]}</Text>
+              <Text style={styles.quickText}>{studyTools.chat[ui]}</Text>
               <Text style={styles.heroCaption}>{ar?'‹':'›'}</Text>
             </GlassPressable>
             <GlassPressable accessibilityRole="button" accessibilityLabel={ar?'الميكروفون':'Microphone'} disabled={thinking}
@@ -767,6 +809,7 @@ function TeacherContent() {
           {exam&&<Text style={styles.hubDetail}>{request?.content}</Text>}
         </View>
         {thinking&&<GlassPanel style={styles.context}>
+          {cancelButton}
           <ActivityIndicator color={palette.blue}/>
           <Text style={styles.heroCaption}>{examProgress?(ar?'أسئلة جاهزة: ':(french?'Questions prêtes : ':'Questions ready: '))+examProgress.replace(' / ',ar?' من ':' of '):(ar?'جارٍ التحضير…':(french?'Préparation…':'Preparing…'))}</Text>
         </GlassPanel>}
@@ -903,6 +946,7 @@ function TeacherContent() {
               ))}
               {thinking && (
                 <View style={styles.thinking}>
+                  {cancelButton}
                   <PearlBot size={36} mood="thinking"/>
                   <ActivityIndicator color={palette.blue} />
                   <Text style={[styles.thinkingText, { textAlign }]}>
