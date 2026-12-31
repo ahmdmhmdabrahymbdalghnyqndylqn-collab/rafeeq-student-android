@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v32 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v33 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -390,10 +390,18 @@ async function bookInference(env,input,kind,accept){
      temperature:input.temperature,max_tokens:input.max_completion_tokens,reasoning:{enabled:false}})
   });
   if(!response.ok){
+   if(env.probe){
+    const err=await response.json().catch(()=>({}));
+    env.probe.status=response.status;
+    const msg=String(err.error?.message||'').toLowerCase();
+    env.probe.category=['privacy','data policy','endpoints','credit','quota','rate limit','limit','auth','provider','model','reasoning'].filter(k=>msg.includes(k));return;
+   }
    if([401,402,403,429].includes(response.status))routerPause.set(env.AI,Date.now()+60000);
    await response.body?.cancel();return;
   }
-  const option=(await response.json()).choices?.[0];
+  const body=await response.json();
+  if(env.probe){env.probe.status=response.status;env.probe.cost=body.usage?.cost}
+  const option=body.choices?.[0];
   const v=option?.message?.content;
   if(option?.finish_reason==='stop'&&typeof v==='string'&&accept(v))return {response:v};
  }catch{}finally{clearTimeout(timer)}
@@ -1368,13 +1376,24 @@ async function warmBooks(env,time){
 export default {
   async scheduled(event,env){await warmBooks(env,event.scheduledTime)},
   async fetch(request, env,ctx) {
+    if(request.method==='POST'&&new URL(request.url).pathname==='/internal/router-check'){
+      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(request.headers.get('X-Check')||''));
+      if(Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')!=='755478243c43b22c027e79c2207fae85d4f1c1774a29b3681f7c2e580dfdb82e')return new Response(null,{status:404});
+      const present=!!env.OPENROUTER_API_KEY?.trim();
+      const checks=await Promise.all(['quiz','review'].map(async kind=>{
+        const probe={kind};
+        const result=await bookInference({AI:{},probe,OPENROUTER_API_KEY:env.OPENROUTER_API_KEY},{messages:[{role:'user',content:kind==='quiz'?'اكتب سؤال اختيار من متعدد عن قانون أوم مع ٤ بدائل. أجب بصيغة JSON فقط بمفتاح prompt و options.':'A 3 ohm resistor carries 2 amperes. Return the voltage as a single number only.'}],temperature:0,max_completion_tokens:300},kind,v=>kind==='review'?v.trim()==='6':JSON.parse(v.replace(/^```(?:json)?|```$/g,'')).options.length===4);
+        return {...probe,valid:!!result};
+      }));
+      return json({present,checks});
+    }
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
     if (request.method === "GET" && url.pathname === "/health" && url.searchParams.has("library") && env.TEXTBOOKS) {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v32" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v33" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
