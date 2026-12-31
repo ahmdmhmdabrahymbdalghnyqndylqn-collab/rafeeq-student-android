@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v34'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v35'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -675,7 +675,7 @@ test('Groq serves plain teacher messages without forwarding auth or room ids',as
  const [{url,opts}]=requests;
  assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');
  assert.equal(opts.headers.Authorization,'Bearer test-provider-key');
- assert.equal(opts.redirect,'error');
+ assert.equal(opts.redirect,'manual');
  assert.ok(!opts.body.includes(roomId));
  assert.doesNotMatch(opts.body,/student-secret|test-provider-key|student@example|attack/);
  assert.equal(calls.length,0);

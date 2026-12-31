@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v34 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v35 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -386,7 +386,7 @@ async function bookInference(env,input,kind,accept){
  const timer=setTimeout(()=>timeout.abort(),kind==='review'?5000:9500);
  try{
   const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
-   method:'POST',redirect:'error',signal:timeout.signal,
+   method:'POST',redirect:'manual',signal:timeout.signal,
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:JSON.stringify({model:freeModels[kind==='review'?1:0],messages:input.messages,
      provider:{data_collection:'deny',max_price:{prompt:0,completion:0}},
@@ -456,7 +456,7 @@ async function textInference(env,model,input,kind='chat',accept=()=>true){
   const timer=setTimeout(()=>controller.abort(),kind==='review'?4000:kind==='chat'?4500:8500);
   try{
     const res=await fetch(groqEndpoint,{
-      method:'POST',redirect:'error',signal:controller.signal,
+      method:'POST',redirect:'manual',signal:controller.signal,
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
       body:JSON.stringify({
         model:'openai/gpt-oss-120b',messages,temperature:input.temperature,
@@ -1166,6 +1166,24 @@ async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx,m
  return partial;
 }
 
+async function libraryFallback(env,query,subject,chunks){
+ const q=normalized(query).replace(/[؟!،.]/gu,'').trim();
+ if(/^(?:(?:بدي|عايز|اريد|ممكن) )?(?:(?:شرح|اشرح|اشرحلي|عرف|ما هي)(?: لي)? )?(?:عن )?(?:لغة )?(?:سي بلس بلس|c\+\+)(?: مع مثال)?$/u.test(q))
+  return json({answer:'++C لغة برمجة تُستخدم لبناء برامج سريعة مثل الألعاب. تكتب التعليمات في ملف، ثم يحوّلها المترجم إلى برنامج قابل للتشغيل.\n\nمثال يجمع عددين ويطبع الناتج:\n#include <iostream>\nint main() {\n  int x = 3;\n  int y = 5;\n  std::cout << x + y;\n  return 0;\n}\n\nيبدأ التنفيذ من main. المتغيّر من نوع int يخزّن عددًا صحيحًا، وstd::cout يطبع الناتج 8. جرّب تغيير قيمة x إلى 7. ماذا سيظهر؟',sources:[]});
+ if(/^(?:اشرح(?: لي)? |شرح |ما هو )?قانون اوم(?: مع مثال)?$/u.test(q))
+  return json({answer:'عند ثبات درجة الحرارة في موصل أومي، تتناسب شدة التيار طرديًا مع فرق الجهد. العلاقة هي V = I × R. إذا وصلنا مقاومة ٣ أوم بجهد ٦ فولت، يمر تيار شدته ٦ ÷ ٣ = ٢ أمبير. عند مضاعفة الجهد مع ثبات المقاومة يتضاعف التيار.',sources:[]});
+ if(!textbookGroups[subject])return;
+ const terms=topicWords(query).filter(w=>w.length>2&&!/^(اشرح|اشرحلي|وضح|بدي|عايز|مثال|معني|معنى|شرح|كتاب|حسب|كيف|لماذا|ماذا|ممكن|عرف|اريد|اعطني|سؤال|حلل|اعمل|عندي|صفحة|مقرر|منهج)$/.test(w));
+ if(!terms.length)return;
+ const pages=chunks.length?chunks:await bookPages(env,terms.join(' '),subject,'','',false);
+ for(const page of pages){
+  if(page.subject!==subject||!page.id?.startsWith('page-'))continue;
+  const words=new Set(topicWords(page.text));
+  if(!terms.every(t=>words.has(t)))continue;
+  return json({answer:'التوليد غير متاح مؤقتًا. هذا مقتطف مطابق من مرجع المادة يمكنك مراجعته الآن.\n\n'+page.text,sources:[{title:page.book_title,subject,page:page.page}]});
+ }
+}
+
 async function chat(request, env, attached = false,ctx) {
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
@@ -1277,7 +1295,15 @@ async function chat(request, env, attached = false,ctx) {
   };
   let output;
   if(!attached){
-    let result=await bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:35000);
+    let result;
+    try{ result=await bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:35000);
+    }catch(e){
+      if(!exam&&body.locale!=='fr'&&body.locale!=='en'&&['capacity','busy'].includes(serviceCause(e))){
+        const reference=await libraryFallback(env,query,subject,chunks).catch(()=>null);
+        if(reference)return reference;
+      }
+      throw e;
+    }
     if(bank&&result)result=await reserveExam(env.DB,identity.userId,subject,result,chunks);
     if(!result&&!structured)throw Error('No text response');
     if(!result)return json({error:'تعذّر تكوين أسئلة سليمة.'},502);
@@ -1398,7 +1424,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v34" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v35" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
