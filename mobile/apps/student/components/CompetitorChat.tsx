@@ -131,8 +131,9 @@ export function CompetitorChat({
       try {
         const controller = new AbortController();
         let deadline:ReturnType<typeof setTimeout> | undefined;
+        const contactsQuery = client.rpc('rafeeq_chat_contacts');
         const { data, error } = await Promise.race([
-          client.rpc('rafeeq_chat_contacts').abortSignal(controller.signal),
+          typeof contactsQuery.abortSignal === 'function' ? contactsQuery.abortSignal(controller.signal) : contactsQuery,
           new Promise<never>((_,reject)=>{ deadline=setTimeout(()=>{controller.abort();reject(Error('timeout'));},10000); }),
         ]).finally(()=>clearTimeout(deadline));
         if (live) {
