@@ -121,6 +121,9 @@ test('all competition tiers use only textbook evidence with distinct reasoning r
   assert.equal(res.status,200);
   const prompt=calls[0].messages[0].content;
   assert.match(prompt,level);
+  const review=JSON.parse(calls.find(c=>c.temperature===0).messages[1].content);
+  assert.ok(prompt.includes(review.scope.skill));
+  assert.equal(review.scope.difficultyLabel.includes("تحدٍّ خفيف"),false);
   assert.match(prompt,/حصراً من المراجع/);
   assert.match(prompt,/مشتقة الدالة الثابتة صفر/);
  }
@@ -283,6 +286,7 @@ test('advanced exams use the same constraints for generation and blind review wi
  assert.match(scope.level,/قيداً حاسماً/);
  assert.match(scope.level,/قرينة واحدة/);
  assert.ok(prompt.includes(scope.level));
+ assert.ok(prompt.includes(scope.skill));
  assert.deepEqual(Object.keys(questions[0]),['prompt','options']);
 });
 
@@ -302,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v17'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v18'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -439,4 +443,13 @@ test('rejects missing passages and invisible diagram or typography in both quiz 
  const prompts=['عيّن نوع الكلمتين الملونتين','استنتج من خلال الموضوع موقف الكاتب','تأمل الشكل المقابل ثم احسب المقاومة','في دائرة جهدها ٦ فولت ومقاومتها ٢ أوم، ما التيار بالأمبير؟'];
  const questions=prompts.map(prompt=>({prompt,options:['1','2','3','4'],answerIndex:2,explanation:'6 ÷ 2 = 3'}));
  for(const mode of [true,false])assert.deepEqual(JSON.parse(verifiedQuiz({questions},[],4,mode)).questions,[questions[3]]);
+});
+test('distinct skills for every library branch and every registered curriculum subject',async()=>{
+ const {skillFor}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {skillFor}').toString('base64'));
+ const catalog=JSON.parse(await readFile(new URL('../public/library-catalog.json',import.meta.url),'utf8'));
+ const names=new Set([...catalog.map(b=>b.subject),'الرياضيات','التربية الإسلامية','تاريخ الأردن','علم الاجتماع','علم النفس']);
+ const skills=[...names].map(skillFor);
+ assert.equal(new Set(skills).size,names.size);
+ assert.ok(skills.every(s=>!s.includes('استنبط علاقة من معطيات')));
+ assert.equal(skillFor('عربي'),skillFor('اللغة العربية'));
 });
