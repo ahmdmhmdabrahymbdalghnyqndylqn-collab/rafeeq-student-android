@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v40'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v41'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -820,4 +820,25 @@ test('Arabic lesson requests handle mobile spelling without swallowing specific 
   assert.equal(await libraryFallback({},q,'',[]),undefined);
  assert.ok(await libraryFallback({},'اشرحلى قانون أوم','الفيزياء',[]));
  assert.ok(await libraryFallback({},'اشرحلى الاستعارة','اللغة العربية',[]));
+});
+
+test('lesson requests ask for a missing title and use the selected lesson without inference',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
+ const calls=[],env=makeEnv('wrong',calls);
+ const ask=async(subject,unit='',q='اشرح الدرس')=>{
+  const res=await worker.fetch(request('/chat',{message:'أجب باللغة العربية.\n'+q,subject,unit,locale:'ar'},{authorization:'Bearer test'}),env);
+  assert.equal(res.status,200);
+  return (await res.json()).answer;
+ };
+ assert.match(await ask('التاريخ'),/أي درس.*التاريخ/);
+ assert.match(await ask('التاريخ','الحملة الفرنسية'),/١٧٩٨/);
+ assert.match(await ask('التاريخ','','اشرح الدرس الأول'),/العثماني/);
+ assert.match(await ask('التاريخ','الدرس الأول','اشرحلي الدرس'),/العثماني/);
+ assert.match(await ask('الفيزياء','قانون أوم'),/أمبير/);
+ assert.match(await ask('','','اشرحلي الدرس'),/المادة/);
+ for(const s of ['الرياضيات','الرياضيات البحتة','الرياضيات التطبيقية','اللغة العربية','اللغة الإنجليزية','الأحياء','الكيمياء','التاريخ','الجغرافيا','الفيزياء']){
+  assert.ok((await ask(s)).includes(s));
+  assert.ok((await ask(s,'الدرس الأول')).length>85,s);
+ }
+ assert.equal(calls.length,0);
 });
