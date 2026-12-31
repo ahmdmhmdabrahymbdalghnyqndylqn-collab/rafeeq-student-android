@@ -1,6 +1,11 @@
 name: Deploy Rafeeq teacher worker (authorized account)
 on:
   workflow_dispatch:
+    inputs:
+      index_run_id:
+        description: Successful index-library run ID (rerun the index workflow when artifacts expire)
+        required: true
+        default: "52949196260"
   push:
     branches: [rafeeq-next-staging]
     paths:
@@ -27,7 +32,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 52949196260
+          run-id: ${{ inputs.index_run_id || '52949196260' }}
           pattern: textbook-*
           merge-multiple: true
           path: worker/textbooks
@@ -71,7 +76,7 @@ jobs:
       - name: Verify deployed worker revision
         run: |
           for attempt in 1 2 3 4 5; do
-            if curl --fail --silent --show-error --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health | jq -e '.ok == true and .revision == "teacher-pearl-v16"' >/dev/null; then
+            if curl --fail --silent --show-error --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health | jq -e '.ok == true and .revision == "teacher-pearl-v17"' >/dev/null; then
               echo "Expected worker revision is serving."
               exit 0
             fi

@@ -302,7 +302,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v16'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v17'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -433,4 +433,10 @@ test('two successive 15-question exams keep separate history by learner and subj
  assert.deepEqual(await helpers.examHistory(db,'someone',subject),[]);
  assert.deepEqual(await helpers.examHistory(db,owner,'الكيمياء'),[]);
  }finally{sql.close()}
+});
+test('rejects missing passages and invisible diagram or typography in both quiz modes',async()=>{
+ const {verifiedQuiz}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {verifiedQuiz}').toString('base64'));
+ const prompts=['عيّن نوع الكلمتين الملونتين','استنتج من خلال الموضوع موقف الكاتب','تأمل الشكل المقابل ثم احسب المقاومة','في دائرة جهدها ٦ فولت ومقاومتها ٢ أوم، ما التيار بالأمبير؟'];
+ const questions=prompts.map(prompt=>({prompt,options:['1','2','3','4'],answerIndex:2,explanation:'6 ÷ 2 = 3'}));
+ for(const mode of [true,false])assert.deepEqual(JSON.parse(verifiedQuiz({questions},[],4,mode)).questions,[questions[3]]);
 });
