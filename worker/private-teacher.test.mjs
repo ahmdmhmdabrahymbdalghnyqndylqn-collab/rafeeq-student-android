@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v23'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v24'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -529,7 +529,9 @@ test('physics lesson one serves four different full exams, isolation and all thr
  assert.equal(preparedFor(subject,'الدرس الثاني').length,0);
  assert.equal(preparedFor('','الدرس الأول').length,0);
  assert.equal(preparedFor('','الاستعارة').length,30);
- for(const r of [...rows,...preparedFor('','الاستعارة')]){
+ const contest=preparedFor(subject,'الدرس الأول',true);
+ assert.equal(new Set(contest.map(r=>r.question.prompt)).size,90);
+ for(const r of [...contest,...preparedFor('','الاستعارة')]){
   assert.ok(verifiedQuiz({questions:[r.question]},[],1),r.question.prompt);
   assert.ok(!helpers.subjectConflict(r.source.subject,r.question.prompt));
  }
@@ -557,7 +559,51 @@ test('physics lesson one serves four different full exams, isolation and all thr
   const calls=[];
   const response=await worker.fetch(request('/competition',{roomId,subject,unit:'1',lesson:'1',difficulty,questionCount:15,collectVerified:true},{'x-rafeeq-competition-key':'test-secret'}),makeEnv(null,calls));
   assert.equal(response.status,200);
-  assert.equal((await response.json()).questions.length,15);
+  const first=(await response.json()).questions.map(q=>q.prompt);
+  assert.equal(first.length,15);
+  const next=await worker.fetch(request('/competition',{roomId,subject,unit:'1',lesson:'1',difficulty,questionCount:15,collectVerified:true,avoidQuestions:first},{'x-rafeeq-competition-key':'test-secret'}),makeEnv(null,calls));
+  const second=(await next.json()).questions.map(q=>q.prompt);
+  assert.equal(new Set([...first,...second]).size,30);
   assert.equal(calls.length,0);
  }
+});
+
+test('100 simultaneous physics starts use prepared reads, not the inference allowance',async t=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const sql=new DatabaseSync(':memory:');
+ sql.exec('CREATE TABLE rate_limits(client_key TEXT PRIMARY KEY,window_start INTEGER,count INTEGER)');
+ const env=makeEnv(null,[]);
+ env.TEXTBOOKS={};
+ t.mock.method(globalThis,'fetch',async(_,opts)=>Response.json({id:opts.headers.authorization.slice(7)}));
+ const infer=t.mock.method(env.AI,'run',async()=>{throw Error('unexpected inference')});
+ env.DB={prepare:q=>{
+  const stmt=sql.prepare(q);
+  const wrap=(args=[])=>({bind:(...a)=>wrap(a),run:()=>({success:true,meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})});
+  return wrap();
+ },batch:async items=>items.map(q=>q.run())};
+ try{
+  const ids=Array.from({length:100},()=>crypto.randomUUID());
+  const scores=await Promise.all(ids.map(async id=>{
+   const prompts=[];
+   const ask=async n=>{
+    const response=await worker.fetch(request('/chat',{
+     subject:'الفيزياء',unit:'الدرس الأول',message:'اختبر الطالب حصراً في هذا الدرس: الدرس الأول\nطلب الطالب: أنشئ امتحانًا تفاعليًا من '+n+' سؤالًا صعبًا متعدد الخيارات.\nأنشئ '+n+' أسئلة جديدة متنوعة',
+     quizFormat:'json',examCount:n,avoidQuestions:prompts.slice(-40)
+    },{authorization:'Bearer '+id}),env);
+    assert.equal(response.status,200);
+    const data=await response.json();
+    assert.equal(data.basis,'book');
+    for(const q of JSON.parse(data.answer).questions)prompts.push(q.prompt);
+   };
+   await Promise.all([ask(3),ask(3)]);
+   await Promise.all([ask(3),ask(2)]);
+   assert.equal(prompts.length,11);
+   await Promise.all([ask(3),ask(1)]);
+   return new Set(prompts).size;
+  }));
+  assert.equal(scores.filter(n=>n===15).length,100);
+  assert.equal(infer.mock.callCount(),0);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM rate_limits WHERE client_key LIKE 'exam-read:%' AND count=6").get().n,100);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM exam_bank").get().n,1500);
+ } finally {sql.close()}
 });
