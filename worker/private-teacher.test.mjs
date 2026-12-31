@@ -302,7 +302,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v15'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v16'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -377,4 +377,60 @@ test('pool mode retains reviewed partial batches without relaxing full-round val
  const {questions}=await response.json();
  assert.equal(questions.length,2);
  assert.notEqual(questions[0].prompt,questions[1].prompt);
+});
+
+const helpers=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {examples,bookPages,stemKey,similarStem,subjectConflict,examHistory,reserveExam}').toString('base64'));
+test('sixteen textbook patterns have unique origins, one keyed answer and a rationale',()=>{
+ assert.equal(new Set(helpers.examples.map(row=>row[0])).size,16);
+ for(const [,page,prompt,a,b,c,d,why] of helpers.examples){
+  assert.equal(page,15);assert.ok(prompt&&why);assert.equal(new Set([a,b,c,d]).size,4)
+ }
+});
+test('near-duplicate Arabic stems survive neither numbering, diacritics nor small word changes',()=>{
+ const first='١. أيُّ أسلوبٍ استخدمه الكاتب لتأكيد فكرته في الفقرة السابقة؟';
+ assert.ok(helpers.similarStem('2. أي أسلوب استخدمه الكاتب لتأكيد رأيه في الفقرة السابقة؟',[helpers.stemKey(first)]));
+ assert.ok(!helpers.similarStem('بم توحي الاستعارة في الشطر الثاني؟',[helpers.stemKey(first)]));
+});
+const fakePages={fetch:async url=>{
+ const id=Number(url.split('/').pop().split('.')[0]);
+ return Response.json({id,title:'تدريبات '+id,subject:id===12?'اللغة العربية':'الكيمياء',pages:['الوحدة الأولى الدرس الأول. استنتج من الفقرة ما قصده الكاتب بالمفارقة في أسلوبه وفسر وجه الجمال في الاستعارة.']})
+}};
+test('a single subject wins over mixed input, wrong pages and off-topic candidates, including a repeated round',async()=>{
+ const questions=Array.from({length:12},(_,i)=>({prompt:i===0?'احسب شدة التيار المار بالمقاومة':i===1?'ما عدد مولات التفاعل الكيميائي؟':'دلالة الاستعارة رقم '+i,options:['أ','ب','ج','د'],answerIndex:2}));
+ const env=makeEnv({questions},[]);env.TEXTBOOKS=fakePages;
+ const run=async avoidQuestions=>{
+  const res=await worker.fetch(request('/competition',{...competitionBody,subject:'اللغة العربية',subjects:['الكيمياء'],collectVerified:true,unit:'1',avoidQuestions},competitionHeaders),env);
+  assert.equal(res.status,200);
+  const {questions:out}=await res.json();
+  assert.ok(out.length>0);
+  for(const q of out){
+   assert.equal(q.subject,'اللغة العربية');assert.equal(q.sources[0].title,'تدريبات 12');
+   assert.match(q.prompt,/الاستعارة/);assert.equal(q.options[q.answerIndex],'ج');
+  }
+  return out.map(q=>q.prompt);
+ };
+ const first=await run([]);const second=await run(first);
+ assert.ok(second.every(q=>!first.includes(q)));
+});
+test('two successive 15-question exams keep separate history by learner and subject',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const sql=new DatabaseSync(':memory:');
+ const db={prepare:query=>{
+  const st=sql.prepare(query);
+  const statement=(args=[])=>({run:()=>({meta:st.run(...args)}),all:()=>({results:st.all(...args)}),bind:(...vals)=>statement(vals)});
+  return statement();
+ },batch:items=>items.map(q=>q.run())};
+ try {
+ const subject='اللغة العربية', owner='test';
+ const take=async()=>{
+  const prior=await helpers.examHistory(db,owner,subject);
+  const questions=Array.from({length:36},(_,i)=>({prompt:'السياق '+i})).filter(q=>!helpers.similarStem(q.prompt,prior)).slice(0,15);
+  return JSON.parse(await helpers.reserveExam(db,owner,subject,JSON.stringify({questions}),[])).questions;
+ };
+ const first=await take(),second=await take();
+ assert.equal(new Set([...first,...second].map(q=>q.prompt)).size,30);
+ assert.equal(await helpers.reserveExam(db,owner,subject,JSON.stringify({questions:first}),[]),null);
+ assert.deepEqual(await helpers.examHistory(db,'someone',subject),[]);
+ assert.deepEqual(await helpers.examHistory(db,owner,'الكيمياء'),[]);
+ }finally{sql.close()}
 });

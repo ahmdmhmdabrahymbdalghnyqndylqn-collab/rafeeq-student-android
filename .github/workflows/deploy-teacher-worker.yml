@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: read
 jobs:
   deploy:
     if: github.ref == 'refs/heads/rafeeq-next-staging'
@@ -22,6 +23,16 @@ jobs:
           node-version: 22
       - name: Verify exam and competition behavior in isolation
         run: node --test worker/private-teacher.test.mjs
+      - name: Load verified OCR shards from the library index run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52949196260
+          pattern: textbook-*
+          merge-multiple: true
+          path: worker/textbooks
+      - name: Verify the subject and page count in each PDF
+        run: python3 scripts/pack-index47.py
       - name: Check authorized Cloudflare deployment credentials
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -51,10 +62,10 @@ jobs:
           echo "::add-mask::$account"
           export CLOUDFLARE_ACCOUNT_ID="$account"
           npx --yes wrangler@4.136.3 deploy --config wrangler.jsonc --keep-vars
-      - name: Verify deployed teacher revision
+      - name: Verify deployed worker revision
         run: |
           for attempt in 1 2 3 4 5; do
-            if curl --fail --silent --show-error --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health | jq -e '.ok == true and .revision == "teacher-pearl-v15"' >/dev/null; then
+            if curl --fail --silent --show-error --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health | jq -e '.ok == true and .revision == "teacher-pearl-v16"' >/dev/null; then
               echo "Expected worker revision is serving."
               exit 0
             fi
