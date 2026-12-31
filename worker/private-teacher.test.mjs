@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v25'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v26'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -525,7 +525,7 @@ test('physics lesson one serves four different full exams, isolation and all thr
  const subject='الفيزياء';
  const rows=preparedFor(subject,'الدرس الأول');
  assert.equal(rows.length,60);
- assert.equal(preparedFor('اللغة العربية','الدرس الأول').length,0);
+ assert.ok(preparedFor('اللغة العربية','الدرس الأول').every(r=>r.source.subject==='اللغة العربية'));
  assert.equal(preparedFor(subject,'الدرس الثاني').length,0);
  assert.equal(preparedFor('','الدرس الأول').length,0);
  assert.equal(preparedFor('','الاستعارة').length,30);
@@ -620,4 +620,20 @@ test('when parallel reads have identical random ordering the losing batch still 
  const results=await Promise.all([3,1].map(n=>preparedExam(db,'student',rows,[],n)));
  assert.deepEqual(results.map(r=>JSON.parse(r.answer).questions.length),[3,1]);
  assert.equal(used.size,4);
+});
+
+test('first lessons have independent book-backed rounds even without live inference',async()=>{
+ const {preparedFor,verifiedQuiz,stemKey}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,verifiedQuiz,stemKey}').toString('base64'));
+ for(const subject of ['الأحياء','الكيمياء','التاريخ','الجغرافيا','اللغة العربية','اللغة الإنجليزية','الرياضيات','الرياضيات البحتة','الرياضيات التطبيقية']){
+  const rows=preparedFor(subject,'الدرس الأول');
+  assert.ok(new Set(rows.map(r=>stemKey(r.question.prompt))).size>=45,subject);
+  for(const tier of [0,1,2])assert.ok(rows.filter(r=>r.tier===tier).length>=15,subject+' '+tier);
+  for(const r of rows){
+   assert.equal(r.source.subject,subject);
+   assert.ok(verifiedQuiz({questions:[r.question]},[],1),r.question.prompt);
+   assert.ok(!helpers.subjectConflict(subject,r.question.prompt),r.question.prompt);
+  }
+  assert.equal(preparedFor(subject,'الدرس الثالث').length,0);
+ }
+ assert.equal(preparedFor('الكيمياء','الدعامة').length,0);
 });
