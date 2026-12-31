@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v40 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v41 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -1238,6 +1238,41 @@ function lessonName(query){
    .replace(/^(?:(?:لو سمحت|من فضلك|بدي|عايز|اريد|ممكن|شرح|اشرح(?:ل[ىي])?|وضح(?:ل[ىي])?|عرف|ل[ىي]|عن|درس|ما هو|ما هي|شو هي) )+/u,'')
    .replace(/(?: (?:لو سمحت|من فضلك|بالامثلة|باختصار|مع مثال|بالتفصيل|ببساطة))+$/u,'');
 }
+// Follow the same first-lesson labels as the prepared exam bank.
+const openingLessons={
+ 'التاريخ':['مصر قبل الحملة الفرنسية','قبل وصول الحملة الفرنسية سنة ١٧٩٨ كانت مصر تابعة للدولة العثمانية، وكان للمماليك نفوذ كبير في إدارة شؤونها. لفهم تراجع التجارة فرّق بين عاملين. تحوّل طريق التجارة بين أوروبا وآسيا إلى رأس الرجاء الصالح أضعف دور مصر وسيطًا تجاريًا. وفي الداخل أدّى تعدد رسوم المرور واضطراب الأمن إلى زيادة تكاليف نقل البضائع.\n\nجرّب بنفسك. إذا ارتفع سعر سلعة بسبب تكرار الرسوم بين المدن، فأي عامل يفسّر ذلك؟'],
+ 'الأحياء':['الدعامة'],
+ 'الجغرافيا':['مدخل لدراسة الجغرافيا السياسية',lessonNotes['الجغرافيا السياسية']],
+ 'اللغة العربية':['همزة الوصل والقطع','همزة القطع تُنطق في أول الكلام وعند وصله، مثل «أحمد» و«وأحمد». همزة الوصل تُنطق عند البدء وتسقط في الوصل، مثل «اكتب» و«واكتب». جرّب إضافة الواو قبل الكلمة واستمع إلى الهمزة.'],
+ 'اللغة الإنجليزية':['participles','نستخدم جملة اسم الفاعل لاختصار جملتين لهما الفاعل نفسه. مثال: Seeing the bus, Sara ran. رأت سارة الحافلة فركضت. سارة هي من رأت وهي من ركضت.'],
+ 'الكيمياء':['العناصر الانتقالية'],
+ 'الفيزياء':['التيار الكهربي'],
+ 'الرياضيات البحتة':['نظرية ذات الحدين'],
+ 'الرياضيات التطبيقية':['العزوم','عزم القوة حول نقطة يساوي مقدار القوة مضروبًا في المسافة العمودية من النقطة إلى خط عمل القوة. عندما تدفع بابًا بقوة ١٠ نيوتن عموديًا على بعد نصف متر من المفصلات يكون مقدار العزم ٥ نيوتن متر.'],
+};
+function lessonRequest(query,subject,unit){
+ const topic=lessonName(query);
+ const generic=/^(?:هذا |هاد |هدا )?(?:الدرس|درس|الدرس ده|درس اليوم|درس المادة|الموضوع)$/u.test(topic);
+ const first=/^(?:الدرس |درس )?(?:الاول|١|1)$/u;
+ const title=generic?lessonName(unit):topic.replace(/^الدرس /u,'');
+ const opening=Object.hasOwn(openingLessons,subject)?openingLessons[subject]:null;
+ if(!generic&&/^[١1]$/u.test(topic))return {};
+ if(!subject&&(generic&&!unit||first.test(title)))return {answer:'ما المادة واسم الدرس الذي تريد شرحه؟ اكتب مثلًا «اشرح الحملة الفرنسية».'};
+ if(generic&&(!title||title==='الدرس')||subject==='الرياضيات'&&first.test(title)){
+  const examples=subject==='الرياضيات'?['نظرية ذات الحدين','العزوم']:[...new Set([opening?.[0],...warmTopics.filter(([s])=>s===subject).map(([,t])=>t),...(extraTopics[subject]||[])].filter(Boolean))].slice(0,3);
+  return {answer:'أي درس في '+subject+' تقصد؟ اكتب اسمه في المحادثة.'+(examples.length?'\n\nمثلًا، اكتب «اشرح '+examples.join('» أو «اشرح ')+'».':'')};
+ }
+ if(opening&&(first.test(title)||normalized(opening[0])===title||lessonCases[subject]?.[1].some(t=>normalized(t)===title))){
+  return {answer:opening[0]+'\n\n'+(opening[1]||lessonNotes[opening[0]])};
+ }
+ if(generic||topic.startsWith('الدرس ')){
+  const match=[...warmTopics,...Object.entries(extraTopics).flatMap(([s,list])=>list.map(t=>[s,t]))].find(([s,t])=>(!subject||s===subject)&&normalized(t)===title);
+  if(match&&lessonNotes[match[1]])return {answer:lessonNotes[match[1]]};
+  return {search:title};
+ }
+ return {};
+}
+
 function starterLesson(query){
  const topic=lessonName(query);
  if(/^(?:(?:ال|ل|لل)?لغ[ةه] )?(?:س[ىي]|c)\s*(?:بلس\s*بلس|\+\s*\+|plus\s*plus)$/u.test(topic))
@@ -1330,10 +1365,12 @@ async function chat(request, env, attached = false,ctx) {
   const preset=!attached&&exam&&body.quizFormat==='json'&&env.TEXTBOOKS&&(longPreset(message)||/^(?:طلب الطالب: )?أنشئ (?:امتحانًا قصيرًا من 3 أسئلة اختيار من متعدد\.|امتحان أولمبياد من 3 أسئلة\. اربط مفهومين واستنتج عكسيًا وغيّر الفرضيات\. استبعد أقرب مشتت بالتعليل\.)$/mu.test(message));
   if(preset)await rateLimit(env,'exam-read:'+identity.userId,120);
   else if(!attached)await meter();
+  const lesson=!attached&&!exam&&body.locale==='ar'?lessonRequest(query,subject,unit):{};
+  if(lesson.answer)return json({answer:lesson.answer,sources:[]});
   const directAnswer = !attached && !exam && body.locale!=='fr' && quickReply(query, body.locale==='en'||message.startsWith('Respond entirely in English'));
   if (directAnswer) return json({ answer: directAnswer, sources: [] });
   if(!attached&&!exam&&body.locale==='ar'&&!/بالتفصيل|بالأمثلة|بالامثلة/u.test(query)){
-    const starter=starterLesson(query);
+    const starter=starterLesson(lesson.search||query);
     if(starter)return starter;
   }
   const attachmentQuiz=attached&&/(?:اعمل|انشئ|أنشئ|سوّي|سوي|بد[يّ]|make|create|generate).{0,32}(?:اختبار|امتحان|quiz|exam)|^(?:اختبار|امتحان|quiz|exam)/iu.test(query);
@@ -1382,7 +1419,7 @@ async function chat(request, env, attached = false,ctx) {
     try{ result=await bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:35000);
     }catch(e){
       if(!exam&&body.locale!=='fr'&&body.locale!=='en'&&['capacity','busy'].includes(serviceCause(e))){
-        const reference=await libraryFallback(env,query,subject,chunks).catch(()=>null);
+        const reference=await libraryFallback(env,lesson.search||query,subject,chunks).catch(()=>null);
         if(reference)return reference;
       }
       throw e;
@@ -1495,7 +1532,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v40" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v41" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
