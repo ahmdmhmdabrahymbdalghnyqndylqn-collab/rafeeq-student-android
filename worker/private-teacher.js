@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v22 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v23 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -72,7 +72,7 @@ async function embeddings(env, values) {
 }
 
 // A single conditional write prevents simultaneous batches from sharing a quota slot.
-async function rateLimit(env, key) {
+async function rateLimit(env, key,limit=MAX_REQUESTS_PER_HOUR) {
   const now = Date.now();
   const windowStart = now - (now % 3600000);
   const result = await env.DB.prepare(`INSERT INTO rate_limits (client_key, window_start, count) VALUES (?, ?, 1)
@@ -82,7 +82,7 @@ async function rateLimit(env, key) {
                    THEN 1 ELSE rate_limits.count + 1 END
     WHERE rate_limits.window_start < excluded.window_start
        OR (rate_limits.window_start = excluded.window_start AND rate_limits.count < ?)
-  `.replace(/\s+/g,' ').trim()).bind(key, windowStart, MAX_REQUESTS_PER_HOUR).run();
+  `.replace(/\s+/g,' ').trim()).bind(key, windowStart, limit).run();
   if (!result.success || !Number.isInteger(result.meta?.changes))throw Error('Quota write failed');
   if (result.meta.changes===0) {
     const error = new Error("RATE_LIMITED");
@@ -828,7 +828,7 @@ ${refs.length?'استند حصراً إلى المراجع.':'التزم بال�
   await db.prepare('DELETE FROM quiz_work19 WHERE scope=? AND token=?').bind(scope,token).run();
  }
 }
-async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx){
+async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx,meter){
  const db=env.DB;
  await initPool(db);
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([subject,unit,locale,chunks.length?'book':'topic'])));
@@ -837,6 +837,7 @@ async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx){
  const cached=await read(false);
  if(cached)return cached;
  const busy=await db.prepare('SELECT 1 FROM quiz_work19 WHERE scope=? AND expires>? LIMIT 1').bind(scope,Date.now()).first();
+ if(!busy&&meter)await meter();
  let failure;
  const start=Math.floor(Math.random()*8);
  const jobs=Array.from({length:busy?0:3},(_,i)=>fillPool(env,scope,subject,unit,chunks,locale,(start+i)%8).catch(e=>{failure=e;return false}));
@@ -863,8 +864,11 @@ async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx){
 async function chat(request, env, attached = false,ctx) {
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
+  async function meter(){
   try{await rateLimit(env, "teacher:" + identity.userId)}
   catch(error){if(error?.code==='RATE_LIMITED')throw error; throw Object.assign(Error('Quota'),{stage:'counter'})}
+  }
+  if(attached)await meter();
   let body;
   let documentText = "";
   const endpoint=new URL(request.url).pathname;
@@ -920,15 +924,20 @@ async function chat(request, env, attached = false,ctx) {
   const examCount=Number(body.examCount);
   const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
   const query = message.replace(/^(?:أجب باللغة العربية\.|Respond entirely in English, even if the source or question is Arabic\. Translate the explanation, question labels and options; preserve formulas and proper names\.)\r?\n/u,'').trim();
+  const preset=!attached&&exam&&body.quizFormat==='json'&&env.TEXTBOOKS&&longPreset(message);
+  if(preset)await rateLimit(env,'exam-read:'+identity.userId,120);
+  else if(!attached)await meter();
   const directAnswer = !attached && !exam && body.locale!=='fr' && quickReply(query, body.locale==='en'||message.startsWith('Respond entirely in English'));
   if (directAnswer) return json({ answer: directAnswer, sources: [] });
   const attachmentQuiz=attached&&/(?:اعمل|انشئ|أنشئ|سوّي|سوي|بد[يّ]|make|create|generate).{0,32}(?:اختبار|امتحان|quiz|exam)|^(?:اختبار|امتحان|quiz|exam)/iu.test(query);
   const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions .slice(-40).map(q=>text(q,100)).filter(Boolean):[];
   const structured=exam&&body.quizFormat==='json';
-  if(structured&&!attached&&env.TEXTBOOKS&&longPreset(message)&&body.locale!=='en'&&body.locale!=='fr'){
+  if(preset&&body.locale!=='en'&&body.locale!=='fr'){
     const ready=await preparedExam(env.DB,identity.userId,preparedFor(subject,unit),avoid,examCount);
     if(ready)return json(ready);
   }
+  const usePool=preset&&examCount<=3&&(subjectSkills.has(subject)||(!subject&&body.allowTopicQuiz===true&&unit.length>1));
+  if(preset&&!usePool)await meter();
   const detailed=!exam&&/(تفصيل|بالتفصيل|شرح طويل|إجابة طويلة|detailed|in depth|step by step)/iu.test(message);
   let chunks=[];
   const bookRequest=exam||/(?:الكتاب|كتاب |كتابي|المنهج|المقرر|الصفحة|صفحة|الوحدة|الدرس|درس |حسب النص|من المكتبة|textbook|book|page [0-9]|curriculum|lesson|chapter)/iu.test(query)||Boolean(subject&&/(?:اشرح|لخص|حل المسألة|فسر|explain|summari[sz]e)/iu.test(query));
@@ -936,8 +945,8 @@ async function chat(request, env, attached = false,ctx) {
   catch { console.warn('Teacher reference lookup unavailable'); }
   const topicOnly=structured&&!attached&&!chunks.length&&body.allowTopicQuiz===true&&unit.length>1;
   if(exam&&!attached&&!chunks.length&&!topicOnly)return json({error:'تعذّر العثور على نص من الكتاب. حدّد المادة والدرس أو أرفق الصفحة.'},422);
-  if(structured&&!attached&&env.TEXTBOOKS&&examCount<=3&&longPreset(message)&&(subjectSkills.has(subject)||(!subject&&topicOnly))){
-    const pooled=await bounded(pooledQuiz(env,identity.userId,subject,unit,body.locale==='fr'?'fr':body.locale==='en'?'en':'ar',avoid,examCount,chunks,ctx),46000);
+  if(usePool){
+    const pooled=await bounded(pooledQuiz(env,identity.userId,subject,unit,body.locale==='fr'?'fr':body.locale==='en'?'en':'ar',avoid,examCount,chunks,ctx,meter),46000);
     return pooled?json(pooled):json({error:'يجري تجهيز دفعة أخرى من الأسئلة.'},502);
   }
   const rigor = exam || attachmentQuiz
@@ -1043,7 +1052,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v22" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v23" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
@@ -1053,6 +1062,7 @@ export default {
       return await chat(request, env,false,ctx);
     } catch (error) {
       if (error?.code === "RATE_LIMITED") return json({ error: "لقد وصلت إلى الحد المؤقت للرسائل. جرّب خلال ساعة." }, 429);
+      if(serviceCause(error)==='capacity')return json({stage:'response',cause:'capacity',error:'بلغت خدمة توليد الأسئلة حدّ الاستخدام المؤقت. تبقى الأسئلة الجاهزة متاحة.'},503);
       const stage=['identity','counter'].includes(error?.stage)?error.stage:'response';
       console.error("Teacher service unavailable",stage);
       return json({ stage,cause:serviceCause(error),error: "تعذر تجهيز إجابة المعلم الآن. حاول بعد قليل." }, 503);
