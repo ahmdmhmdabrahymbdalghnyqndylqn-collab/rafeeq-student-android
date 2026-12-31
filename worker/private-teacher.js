@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v19 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v20 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -460,8 +460,15 @@ async function competition(request, env) {
       const reviewed=await bounded(reviewQuestions(env, JSON.parse(candidates).questions, references, scope),12000);
       return reviewed.filter(q=>!subjectConflict(batchSubject,q.prompt)).map(q=>({...q,subject:batchSubject,sources}));
     });
-    for (const batch of await Promise.allSettled(batches)) {
-      if (batch.status !== "fulfilled") continue;
+    // Consume completed batches immediately. A slow sibling cannot hold a complete round.
+    const pending=new Set();
+    for(const job of batches){
+      const task=job.then(value=>({task,value}),()=>({task,value:[]}));
+      pending.add(task);
+    }
+    while(pending.size){
+      const batch=await Promise.race(pending);
+      pending.delete(batch.task);
       for (const q of batch.value) {
         const key = questionKey(q.prompt);
         if (seen.has(key)||similarStem(q.prompt,avoid.map(stemKey))) continue;
@@ -470,6 +477,7 @@ async function competition(request, env) {
         const options = shuffled(q.options);
         accepted.push({subject:q.subject,sources:q.sources,prompt:q.prompt, options, answerIndex:options.indexOf(q.options[q.answerIndex])});
       }
+      if(poolMode&&accepted.length>=count)break;
     }
   }
   if (poolMode && accepted.length) return json({questions:shuffled(accepted)});
@@ -542,6 +550,15 @@ function verifiedQuiz(raw, avoid, count, exam = true) {
   return questions.length?JSON.stringify({questions}):null;
 }
 
+function serviceCause(error){
+ const msg=String(error?.message||'');
+ if(/neurons|daily|quota|free allocation|exceeded.*limit/i.test(msg))return 'capacity';
+ if(/429|rate limit/i.test(msg))return 'busy';
+ if(/D1_|sqlite/i.test(msg))return 'storage';
+ if(/timed out|timeout/i.test(msg))return 'timeout';
+ const code=msg.match(/(?:^|\s)([0-9]{4,5})[: ]/);
+ return code?'provider-'+code[1]:'unavailable';
+}
 async function bounded(job,ms){
   let timer;
   try{return await Promise.race([job,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Timed out')),ms)})])}
@@ -573,7 +590,7 @@ async function tutorAnswer(env,params,structured,avoid,count,chunks,unit,subject
         if (questions.length) return JSON.stringify({questions:questions.slice(0,count)});
       } else if (answer) return answer;
     }catch(error){
-      if(model===candidates[candidates.length-1][0])throw error;
+      if(pool||model===candidates[candidates.length-1][0]||serviceCause(error)==='capacity')throw error;
       console.warn('Tutor unavailable, trying alternate model');
     }
   }
@@ -650,7 +667,8 @@ async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx){
  const cached=await read(false);
  if(cached)return cached;
  const busy=await db.prepare('SELECT 1 FROM quiz_work19 WHERE scope=? AND expires>? LIMIT 1').bind(scope,Date.now()).first();
- const jobs=Array.from({length:busy?0:3},()=>fillPool(env,scope,subject,unit,chunks,locale).catch(()=>false));
+ let failure;
+ const jobs=Array.from({length:busy?0:3},()=>fillPool(env,scope,subject,unit,chunks,locale).catch(e=>{failure=e;return false}));
  const done=Promise.all(jobs);
  ctx?.waitUntil(done);
  let active=true;
@@ -666,7 +684,9 @@ async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx){
     if(!running)break;
   }
  }
- return read(true);
+ const partial=await read(true);
+ if(!partial&&failure)throw failure;
+ return partial;
 }
 
 async function chat(request, env, attached = false,ctx) {
@@ -848,7 +868,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v19" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v20" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
@@ -860,7 +880,7 @@ export default {
       if (error?.code === "RATE_LIMITED") return json({ error: "لقد وصلت إلى الحد المؤقت للرسائل. جرّب خلال ساعة." }, 429);
       const stage=['identity','counter'].includes(error?.stage)?error.stage:'response';
       console.error("Teacher service unavailable",stage);
-      return json({ stage,error: "تعذر تجهيز إجابة المعلم الآن. حاول بعد قليل." }, 503);
+      return json({ stage,cause:serviceCause(error),error: "تعذر تجهيز إجابة المعلم الآن. حاول بعد قليل." }, 503);
     }
   },
 };
