@@ -107,7 +107,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: verified-apks
-      - run: curl -fsSL --retry 3 https://github.com/ahmdmhmdabrahymbdalghnyqndylqn-collab/rafeeq-student-android/releases/download/rafeeq-1.2.46/Rafeeq-1.2.46.apk -o previous.apk
+      - run: curl -fsSL --retry 3 https://github.com/ahmdmhmdabrahymbdalghnyqndylqn-collab/rafeeq-student-android/raw/download-1.2.47/Rafeeq-1.2.47.apk -o previous.apk
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}
