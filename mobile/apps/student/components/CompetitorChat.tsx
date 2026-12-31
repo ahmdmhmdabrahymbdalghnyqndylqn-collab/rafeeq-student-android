@@ -115,6 +115,8 @@ export function CompetitorChat({
   const s = dark ? nightStyles(baseStyles) : baseStyles;
 
   const ar = locale === 'ar';
+  const [loaded, setLoaded] = useState(false);
+  const [retry, reload] = useState(0);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [peer, setPeer] = useState(initialPeer ?? '');
   const [error, setError] = useState('');
@@ -127,12 +129,18 @@ export function CompetitorChat({
       if (fetching) return;
       fetching = true;
       try {
-        const { data, error } = await client.rpc('rafeeq_chat_contacts');
+        const controller = new AbortController();
+        let deadline:ReturnType<typeof setTimeout> | undefined;
+        const { data, error } = await Promise.race([
+          client.rpc('rafeeq_chat_contacts').abortSignal(controller.signal),
+          new Promise<never>((_,reject)=>{ deadline=setTimeout(()=>{controller.abort();reject(Error('timeout'));},10000); }),
+        ]).finally(()=>clearTimeout(deadline));
         if (live) {
           if (error) {
             setContacts((previous) => previous.map((c) => ({ ...c, online: null })));
             setError(ar ? 'تعذر تحميل المحادثات' : 'Could not load chats');
           } else {
+            setLoaded(true);
             setContacts((data ?? []) as Contact[]);
             setError('');
           }
@@ -165,7 +173,7 @@ export function CompetitorChat({
       clearInterval(timer);
       sub.remove();
     };
-  }, [visible, userId, ar]);
+  }, [visible, userId, ar, retry]);
   useEffect(() => {
     if (!visible || !initialPeer) return;
     const timer = setTimeout(() => setPeer(initialPeer), 0);
@@ -201,11 +209,17 @@ export function CompetitorChat({
               <ScrollView contentContainerStyle={{ gap: 9 }}>
                 {contacts.length === 0 ? (
                   <GlassPanel style={s.contact}>
-                    <Text style={s.label}>
-                      {ar
-                        ? 'تظهر هنا محادثات الطلاب الذين تنافست معهم.'
-                        : 'Past opponents appear here.'}
-                    </Text>
+                    {!error && <Text style={s.label}>
+                      {!userId || !loaded
+                        ? (ar ? 'جارٍ تحميل المحادثات…' : 'Loading chats…')
+                        : (ar ? 'لا توجد محادثات لهذا الحساب. يظهر المنافس هنا بعد بدء المنافسة.' : 'No chats for this account. Start a match to see your opponent.')}
+                    </Text>}
+                    <Pressable accessibilityRole="button" style={{padding:14}} onPress={()=>{
+                      if (!userId) { exit(); return; }
+                      setError('');setLoaded(false);reload(n=>n+1);
+                    }}>
+                      <Text style={s.label}>{!userId ? (ar?'العودة للمنافسة':'Back') : (ar?'تحديث المحادثات':'Refresh chats')}</Text>
+                    </Pressable>
                   </GlassPanel>
                 ) : (
                   contacts.map((c) => (

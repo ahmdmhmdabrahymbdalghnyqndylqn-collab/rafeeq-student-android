@@ -134,6 +134,7 @@ function friendlyConnectionError(error: unknown, locale: 'ar' | 'en'): string {
   if(status===429)return ar?'بلغت حد الطلبات المؤقت. احتفظنا بأسئلتك، حاول لاحقًا.':'Request limit reached. Please retry later.';
   if(status===422)return ar?'لم أجد نصًا مطابقًا. حدّد المادة واسم الدرس بدقة أو أرفق الصفحة.':'No matching source. Specify the subject and lesson or attach the page.';
   if(status===502)return ar?'تعذّر التحقق من خيارات الأسئلة. أعد المحاولة.':'Could not validate the questions. Retry.';
+  if(status===503 && (error as {cause?:string})?.cause==='capacity')return ar?'نفدت حصة التوليد مؤقتًا. جرّب تحديد المادة واسم الدرس للبحث في الكتب. لا تحتاج إلى مفتاح.':'Generation quota reached. Try selecting a subject and topic to search the books.';
   if(status===503)return ar?'خدمة معلمك مشغولة مؤقتًا. حاول بعد قليل.':'Your tutor is temporarily unavailable.';
   const message = error instanceof Error ? error.message : '';
   if (
@@ -530,7 +531,7 @@ function TeacherContent() {
                 ? (body as { error: string }).error
                 : '';
             if (!response.ok || !answer)
-              throw Object.assign(new Error(apiError || 'Teacher response is unavailable.'),{status:response.status});
+              throw Object.assign(new Error(apiError || 'Teacher response is unavailable.'),{status:response.status,cause:(body as {cause?:string} | null)?.cause});
             if (file) setAttachment(null);
             const rawSources =
               body &&

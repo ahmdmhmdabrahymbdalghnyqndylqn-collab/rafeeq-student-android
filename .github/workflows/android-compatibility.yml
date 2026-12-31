@@ -1,7 +1,7 @@
-name: Android compatibility 1.2.49
+name: Android compatibility 1.2.50
 on:
   push:
-    branches: [release/rafeeq49]
+    branches: [release/rafeeq50]
 permissions:
   contents: read
 jobs:
@@ -56,9 +56,9 @@ jobs:
         run: |
           set -eu
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Rafeeq-1.2.49.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Rafeeq-1.2.50.apk"
           ./gradlew :app:assembleRelease --max-workers=3 -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Rafeeq-1.2.49-phone.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Rafeeq-1.2.50-phone.apk"
       - name: Check SDK, native libraries, alignment and update signing certificate
         working-directory: dist
         run: |
@@ -70,7 +70,7 @@ jobs:
             "$tools/zipalign" -c -P 16 4 "$apk"
             "$tools/aapt" dump badging "$apk" > "$apk.info"
             grep -F "sdkVersion:'24'" "$apk.info"
-            grep -F "package: name='com.rafeeq.student' versionCode='53' versionName='1.2.49'" "$apk.info"
+            grep -F "package: name='com.rafeeq.student' versionCode='54' versionName='1.2.50'" "$apk.info"
             grep '^native-code:' "$apk.info"
           done
           python3 - <<'PYTEST'
@@ -80,8 +80,8 @@ jobs:
                   assert z.testzip() is None
                   return {f.split('/')[1] for f in z.namelist() if f.startswith('lib/')}
           arm={'arm64-v8a','armeabi-v7a'}
-          assert libs('Rafeeq-1.2.49-phone.apk') == arm
-          assert libs('Rafeeq-1.2.49.apk') == arm|{'x86','x86_64'}
+          assert libs('Rafeeq-1.2.50-phone.apk') == arm
+          assert libs('Rafeeq-1.2.50.apk') == arm|{'x86','x86_64'}
           PYTEST
           shasum -a 256 *.apk
       - uses: actions/upload-artifact@v4

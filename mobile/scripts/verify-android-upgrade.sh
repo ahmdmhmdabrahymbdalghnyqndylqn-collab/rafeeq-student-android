@@ -10,10 +10,10 @@ adb shell dumpsys package "$pkg" > evidence/before.txt
 grep -F 'versionName=1.2.48' evidence/before.txt
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 sleep 8
-adb install --no-streaming -r Rafeeq-1.2.49.apk
+adb install --no-streaming -r Rafeeq-1.2.50.apk
 adb shell dumpsys package "$pkg" > evidence/after.txt
-grep -F 'versionName=1.2.49' evidence/after.txt
-grep -F 'versionCode=53 ' evidence/after.txt
+grep -F 'versionName=1.2.50' evidence/after.txt
+grep -F 'versionCode=54 ' evidence/after.txt
 grep -F 'firstInstallTime=' evidence/before.txt > evidence/first.txt
 grep -F 'firstInstallTime=' evidence/after.txt > evidence/updated.txt
 cmp evidence/first.txt evidence/updated.txt
