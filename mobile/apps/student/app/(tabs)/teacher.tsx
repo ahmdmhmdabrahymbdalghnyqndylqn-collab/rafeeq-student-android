@@ -1,3 +1,4 @@
+import {reportFailure} from '../../lib/error-monitor';
 import {takeQuestion} from "../../lib/chat-transfer";
 import {PearlBot} from '../../components/PearlBot';
 import {StudyLab,labTitles,type Lab} from '../../components/StudyLab';
@@ -614,6 +615,7 @@ function TeacherContent() {
           return;
         }
         void trackUsage('teacher_error');
+        reportFailure(interactive?'teacher.exam':'teacher.answer');
         if(interactive)setRetryQuiz({key,question,groups,items:[...quizQuestions],id:examId,general});
         if(!interactive&&!pairs.length&&!dedicated){
           setMessages(current=>current.filter(m=>m.id!==studentMessage.id));

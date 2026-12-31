@@ -1,3 +1,4 @@
+import {reportFailure} from '../lib/error-monitor';
 import { mergeMessages } from '../lib/chat-delivery';
 import { ChatTicks } from './ChatTicks';
 import { router } from 'expo-router';
@@ -904,6 +905,7 @@ function Conversation({
         requested_peer: contact.peer_id,
       });
       if (error) {
+        reportFailure('chat.refresh');
         setError(ar ? 'تعذر تحديث الرسائل' : 'Could not refresh messages');
         return;
       }
@@ -957,6 +959,7 @@ function Conversation({
         );
       }
     } catch {
+      reportFailure('chat.refresh');
       setError(ar ? 'تعذر تحديث الرسائل' : 'Could not refresh messages');
     } finally {
       refreshing.current = false;

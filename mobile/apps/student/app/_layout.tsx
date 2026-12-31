@@ -1,3 +1,4 @@
+import '../lib/error-monitor';
 import '../lib/receipt-task';
 import {useEffect} from 'react';
 import {loadFeedback} from '../lib/feedback';

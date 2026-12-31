@@ -26,3 +26,4 @@ jest.mock('expo-audio', () => ({
 }));
 jest.mock('expo-speech',()=>({stop:jest.fn(async()=>undefined),speak:jest.fn()}));
 jest.mock('expo-speech-recognition',()=>({useSpeechRecognitionEvent:jest.fn(),ExpoSpeechRecognitionModule:{abort:jest.fn(),stop:jest.fn(),start:jest.fn(),isRecognitionAvailable:()=>true,requestPermissionsAsync:jest.fn(async()=>({granted:true}))}}));
+jest.mock('@sentry/react-native', () => ({ init: jest.fn(), captureMessage: jest.fn() }));
