@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v21'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v22'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -518,4 +518,46 @@ test('cold burst of 100 students, resume at 11, no history leakage and no extra 
   await Promise.all(jobs);
   assert.equal(sql.prepare('select count(*) as n from quiz_work19').get().n,0);
  }finally{sql.close()}
+});
+
+test('physics lesson one serves four different full exams, isolation and all three competition levels',async()=>{
+ const {preparedFor,preparedExam,verifiedQuiz}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,preparedExam,verifiedQuiz}').toString('base64'));
+ const subject='الفيزياء';
+ const rows=preparedFor(subject,'الدرس الأول');
+ assert.equal(rows.length,60);
+ assert.equal(preparedFor('اللغة العربية','الدرس الأول').length,0);
+ assert.equal(preparedFor(subject,'الدرس الثاني').length,0);
+ assert.equal(preparedFor('','الدرس الأول').length,0);
+ assert.equal(preparedFor('','الاستعارة').length,30);
+ for(const r of [...rows,...preparedFor('','الاستعارة')]){
+  assert.ok(verifiedQuiz({questions:[r.question]},[],1),r.question.prompt);
+  assert.ok(!helpers.subjectConflict(r.source.subject,r.question.prompt));
+ }
+ const {DatabaseSync}=await import('node:sqlite');
+ const sql=new DatabaseSync(':memory:');
+ const db={prepare:q=>{
+  const stmt=sql.prepare(q);
+  const wrap=(args=[])=>({bind:(...a)=>wrap(a),run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})});
+  return wrap();
+ },batch:async items=>items.map(q=>q.run())};
+ try{
+  const seen=new Set();
+  for(let exam=0;exam<4;exam++){
+   for(const n of [3,3,3,2,3,1]){
+    const result=await preparedExam(db,'student',rows,[],n);
+    const items=JSON.parse(result.answer).questions;
+    assert.equal(items.length,n);
+    for(const q of items)seen.add(q.prompt);
+   }
+  }
+  assert.equal(seen.size,60);
+  assert.equal(await preparedExam(db,'student',rows,[],1),null);
+ }finally{sql.close()}
+ for(const difficulty of ['easy','medium','hard']){
+  const calls=[];
+  const response=await worker.fetch(request('/competition',{roomId,subject,unit:'1',lesson:'1',difficulty,questionCount:15,collectVerified:true},{'x-rafeeq-competition-key':'test-secret'}),makeEnv(null,calls));
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).questions.length,15);
+  assert.equal(calls.length,0);
+ }
 });
