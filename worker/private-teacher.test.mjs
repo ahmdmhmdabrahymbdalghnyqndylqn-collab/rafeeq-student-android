@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v27'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v28'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -660,4 +660,53 @@ test('movement and support are distinct biology lessons, with plant-only scope r
    assert.ok(verifiedQuiz({questions:[row.question]},[],1));
   }
  }
+});
+
+test('Groq serves plain teacher messages without forwarding auth or room ids',async t=>{
+ const requests=[],calls=[],env={...makeEnv('local',calls),GROQ_API_KEY:'test-provider-key'};
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  if(String(url).includes('test.invalid'))return Response.json({id:roomId});
+  requests.push({url,opts});
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'جواب من المعلّم'}}]});
+ });
+ const response=await worker.fetch(request('/chat',{message:'اشرح البرهان '+roomId+' student@example.org',GROQ_API_KEY:'attack'},{authorization:'Bearer student-secret'}),env);
+ assert.equal((await response.json()).answer,'جواب من المعلّم');
+ assert.equal(requests.length,1);
+ const [{url,opts}]=requests;
+ assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');
+ assert.equal(opts.headers.Authorization,'Bearer test-provider-key');
+ assert.equal(opts.redirect,'error');
+ assert.ok(!opts.body.includes(roomId));
+ assert.doesNotMatch(opts.body,/student-secret|test-provider-key|student@example|attack/);
+ assert.equal(calls.length,0);
+});
+test('rate limit, broken JSON, truncated answers and provider outages fall back safely',async t=>{
+ const {textInference,CHAT_MODEL}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {textInference,CHAT_MODEL}').toString('base64'));
+ const params={messages:[{role:'user',content:'example'}],max_completion_tokens:900};
+ let hits=0;
+ const cases=[()=>new Response('private',{status:429}),()=>Response.json({choices:[{finish_reason:'length',message:{content:'partial'}}]}),()=>Response.json({choices:[{finish_reason:'stop',message:{content:'invalid'}}]}),()=>{throw Error('offline')}];
+ t.mock.method(globalThis,'fetch',async()=>cases[hits++]());
+ for(let i=0;i<cases.length;i++){
+  const env={GROQ_API_KEY:'key',AI:{run:async()=>({response:'fallback'})}};
+  const ask=()=>textInference(env,CHAT_MODEL,params,'quiz',v=>JSON.parse(v).questions.length>0);
+  assert.equal((await ask()).response,'fallback');
+  if(i===0)assert.equal((await ask()).response,'fallback');
+  assert.equal(hits,i+1);
+ }
+});
+test('Groq quiz and blind review work when Workers AI has no remaining allowance',async t=>{
+ const {tutorAnswer}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {tutorAnswer}').toString('base64'));
+ const question={prompt:'ما العدد الذي مربعه تسعة وهو موجب؟',options:['1','2','3','4'],answerIndex:2,explanation:'ثلاثة في ثلاثة يساوي تسعة.'};
+ const bodies=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  bodies.push(JSON.parse(opts.body));
+  const data=bodies.length===1?{questions:[question]}:{answers:[2]};
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(data)}}]});
+ });
+ const env={GROQ_API_KEY:'key',AI:{run:async()=>{throw Error('quota')}}};
+ const result=await tutorAnswer(env,{messages:[{role:'user',content:'quiz'}],max_completion_tokens:1800},true,[],1,[],'الجبر','الرياضيات',true);
+ assert.equal(JSON.parse(result).questions[0].answerIndex,2);
+ assert.equal(bodies.length,2);
+ assert.ok(bodies.every(b=>b.response_format.type==='json_object'));
+ assert.ok(!JSON.stringify(bodies[1]).includes('answerIndex'));
 });

@@ -73,10 +73,19 @@ jobs:
           echo "::add-mask::$account"
           export CLOUDFLARE_ACCOUNT_ID="$account"
           npx --yes wrangler@4.136.3 deploy --config wrangler.jsonc --keep-vars
+          if bindings=$(npx --yes wrangler@4.136.3 secret list --config wrangler.jsonc --format json); then
+            if jq -e 'any(.[]; .name=="GROQ_API_KEY")' <<<"$bindings" >/dev/null; then
+              echo "Groq server binding present."
+            else
+              echo "::notice::Groq binding absent. Cloudflare and the prepared bank remain enabled."
+            fi
+          else
+            echo "::notice::Groq binding status unknown."
+          fi
       - name: Verify deployed worker revision
         run: |
           for attempt in 1 2 3 4 5; do
-            if curl --fail --silent --show-error --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health | jq -e '.ok == true and .revision == "teacher-pearl-v27"' >/dev/null; then
+            if curl --fail --silent --show-error --max-time 15 https://rafeeq-private-teacher.ahmdmhmdabrahymbdalghnyqndylqn.workers.dev/health | jq -e '.ok == true and .revision == "teacher-pearl-v28"' >/dev/null; then
               echo "Expected worker revision is serving."
               exit 0
             fi
