@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v24 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v25 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -792,7 +792,7 @@ async function preparedExam(db,owner,rows,avoid,count){
  const available=shuffled(rows).filter(({question:q})=>!previous.includes(stemKey(q.prompt))&&!avoid.some(p=>stemKey(q.prompt.slice(0,100))===stemKey(p)));
  available.sort((a,b)=>b.tier-a.tier);
  const selected=[];
- for(let i=0;i<3&&selected.length<count&&available.length;i++){
+ while(selected.length<count&&available.length){
   const tryRows=available.splice(0,count-selected.length);
   const results=await db.batch(tryRows.map(({question:q,source})=>db.prepare('INSERT OR IGNORE INTO exam_bank (owner,subject,stem,item,refs,created) VALUES(?,?,?,?,?,?)').bind(owner,subject,stemKey(q.prompt),JSON.stringify(q),JSON.stringify([source]),Date.now())));
   selected.push(...tryRows.filter((_,j)=>results[j].meta.changes===1));
@@ -1083,7 +1083,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v24" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v25" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v24'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v25'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -606,4 +606,18 @@ test('100 simultaneous physics starts use prepared reads, not the inference allo
   assert.equal(sql.prepare("SELECT count(*) AS n FROM rate_limits WHERE client_key LIKE 'exam-read:%' AND count=6").get().n,100);
   assert.equal(sql.prepare("SELECT count(*) AS n FROM exam_bank").get().n,1500);
  } finally {sql.close()}
+});
+
+test('when parallel reads have identical random ordering the losing batch still fills every slot',async t=>{
+ const {preparedFor,preparedExam}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,preparedExam}').toString('base64'));
+ t.mock.method(Math,'random',()=>0.99);
+ const rows=preparedFor('الفيزياء','الدرس الأول');
+ const used=new Set();
+ const db={prepare:()=>({run(){},bind:(owner,subject,stem)=>({all:()=>({results:[]}),stem})}),batch:async items=>items.map(({stem})=>{
+   const changes=used.has(stem)?0:1;
+   used.add(stem);return {meta:{changes}};
+ })};
+ const results=await Promise.all([3,1].map(n=>preparedExam(db,'student',rows,[],n)));
+ assert.deepEqual(results.map(r=>JSON.parse(r.answer).questions.length),[3,1]);
+ assert.equal(used.size,4);
 });
