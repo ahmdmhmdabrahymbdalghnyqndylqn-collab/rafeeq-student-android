@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v36'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v37'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
