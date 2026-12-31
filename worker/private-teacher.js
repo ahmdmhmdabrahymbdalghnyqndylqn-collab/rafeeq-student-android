@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v14 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v15 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -549,7 +549,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v14" });
+    if (request.method === "GET" && url.pathname === "/health" && url.searchParams.has("library")) {
+      const count=await env.DB.prepare("SELECT book_id,count(distinct page) AS pages FROM book_chunks GROUP BY book_id").all();
+      return json({books:count.results});
+    }
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v15" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
