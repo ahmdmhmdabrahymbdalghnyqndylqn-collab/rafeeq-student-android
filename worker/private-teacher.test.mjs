@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v26'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v27'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -568,46 +568,6 @@ test('physics lesson one serves four different full exams, isolation and all thr
  }
 });
 
-test('100 simultaneous physics starts use prepared reads, not the inference allowance',async t=>{
- const {DatabaseSync}=await import('node:sqlite');
- const sql=new DatabaseSync(':memory:');
- sql.exec('CREATE TABLE rate_limits(client_key TEXT PRIMARY KEY,window_start INTEGER,count INTEGER)');
- const env=makeEnv(null,[]);
- env.TEXTBOOKS={};
- t.mock.method(globalThis,'fetch',async(_,opts)=>Response.json({id:opts.headers.authorization.slice(7)}));
- const infer=t.mock.method(env.AI,'run',async()=>{throw Error('unexpected inference')});
- env.DB={prepare:q=>{
-  const stmt=sql.prepare(q);
-  const wrap=(args=[])=>({bind:(...a)=>wrap(a),run:()=>({success:true,meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})});
-  return wrap();
- },batch:async items=>items.map(q=>q.run())};
- try{
-  const ids=Array.from({length:100},()=>crypto.randomUUID());
-  const scores=await Promise.all(ids.map(async id=>{
-   const prompts=[];
-   const ask=async n=>{
-    const response=await worker.fetch(request('/chat',{
-     subject:'الفيزياء',unit:'الدرس الأول',message:'اختبر الطالب حصراً في هذا الدرس: الدرس الأول\nطلب الطالب: أنشئ امتحانًا تفاعليًا من '+n+' سؤالًا صعبًا متعدد الخيارات.\nأنشئ '+n+' أسئلة جديدة متنوعة',
-     quizFormat:'json',examCount:n,avoidQuestions:prompts.slice(-40)
-    },{authorization:'Bearer '+id}),env);
-    assert.equal(response.status,200);
-    const data=await response.json();
-    assert.equal(data.basis,'book');
-    for(const q of JSON.parse(data.answer).questions)prompts.push(q.prompt);
-   };
-   await Promise.all([ask(3),ask(3)]);
-   await Promise.all([ask(3),ask(2)]);
-   assert.equal(prompts.length,11);
-   await Promise.all([ask(3),ask(1)]);
-   return new Set(prompts).size;
-  }));
-  assert.equal(scores.filter(n=>n===15).length,100);
-  assert.equal(infer.mock.callCount(),0);
-  assert.equal(sql.prepare("SELECT count(*) AS n FROM rate_limits WHERE client_key LIKE 'exam-read:%' AND count=6").get().n,100);
-  assert.equal(sql.prepare("SELECT count(*) AS n FROM exam_bank").get().n,1500);
- } finally {sql.close()}
-});
-
 test('when parallel reads have identical random ordering the losing batch still fills every slot',async t=>{
  const {preparedFor,preparedExam}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,preparedExam}').toString('base64'));
  t.mock.method(Math,'random',()=>0.99);
@@ -636,4 +596,68 @@ test('first lessons have independent book-backed rounds even without live infere
   assert.equal(preparedFor(subject,'الدرس الثالث').length,0);
  }
  assert.equal(preparedFor('الكيمياء','الدعامة').length,0);
+});
+for(const scenario of ['physics','mixed'])test('100 students complete 15 including a resumed batch: '+scenario,async t=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const sql=new DatabaseSync(':memory:');
+ sql.exec('CREATE TABLE rate_limits(client_key TEXT PRIMARY KEY,window_start INTEGER,count INTEGER)');
+ const env=makeEnv(null,[]);
+ env.TEXTBOOKS={};
+ t.mock.method(globalThis,'fetch',async(_,opts)=>Response.json({id:opts.headers.authorization.slice(7)}));
+ const infer=t.mock.method(env.AI,'run',async()=>{throw Error('unexpected inference')});
+ env.DB={prepare:q=>{
+  const stmt=sql.prepare(q);
+  const wrap=(args=[])=>({bind:(...a)=>wrap(a),run:()=>({success:true,meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})});
+  return wrap();
+ },batch:async items=>items.map(q=>q.run())};
+ try{
+  const ids=Array.from({length:100},()=>crypto.randomUUID());
+  const scores=await Promise.all(ids.map(async (id,index)=>{
+   const prompts=[];
+   const ask=async n=>{
+    const response=await worker.fetch(request('/chat',{
+     subject:scenario==='physics'?'الفيزياء':['الفيزياء','الأحياء','الكيمياء','التاريخ','الجغرافيا','اللغة العربية','اللغة الإنجليزية','الرياضيات','الرياضيات البحتة','الرياضيات التطبيقية'][index%10],unit:'الدرس الأول',message:'اختبر الطالب حصراً في هذا الدرس: الدرس الأول\nطلب الطالب: أنشئ امتحانًا تفاعليًا من '+n+' سؤالًا صعبًا متعدد الخيارات.\nأنشئ '+n+' أسئلة جديدة متنوعة',
+     quizFormat:'json',examCount:n,avoidQuestions:prompts.slice(-40)
+    },{authorization:'Bearer '+id}),env);
+    assert.equal(response.status,200);
+    const data=await response.json();
+    assert.equal(data.basis,'book');
+    for(const q of JSON.parse(data.answer).questions)prompts.push(q.prompt);
+   };
+   await Promise.all([ask(3),ask(3)]);
+   await Promise.all([ask(3),ask(2)]);
+   assert.equal(prompts.length,11);
+   await Promise.all([ask(3),ask(1)]);
+   return new Set(prompts).size;
+  }));
+  assert.equal(scores.filter(n=>n===15).length,100);
+  assert.equal(infer.mock.callCount(),0);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM rate_limits WHERE client_key LIKE 'exam-read:%' AND count=6").get().n,100);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM exam_bank").get().n,1500);
+ } finally {sql.close()}
+});
+test('competition can serve a first lesson at each difficulty with the model offline',async()=>{
+ for(const subject of ['الفيزياء','الأحياء','الكيمياء','التاريخ','الجغرافيا','اللغة العربية','اللغة الإنجليزية','الرياضيات','الرياضيات البحتة','الرياضيات التطبيقية']){
+  for(const difficulty of ['easy','medium','hard']){
+   const env=makeEnv(null,[]);
+   env.AI.run=async()=>{throw Error('capacity')};
+   const res=await worker.fetch(request('/competition',{roomId,subject,unit:'1',lesson:'1',difficulty,questionCount:10,collectVerified:true},{'x-rafeeq-competition-key':'test-secret'}),env);
+   assert.equal(res.status,200,subject);
+   const {questions}=await res.json();
+   assert.equal(new Set(questions.map(q=>q.prompt)).size,10,subject);
+   assert.ok(questions.every(q=>q.subject===subject&&q.sources.every(s=>s.subject===subject)));
+  }
+ }
+});
+
+test('movement and support are distinct biology lessons, with plant-only scope respected',async()=>{
+ const {preparedFor,verifiedQuiz}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,verifiedQuiz}').toString('base64'));
+ for(const unit of ['الدرس الثاني','٢','الحركة في الكائنات الحية','الحركة في النبات']){
+  const rows=preparedFor('الأحياء',unit);
+  assert.ok(rows.length>=60);
+  for(const row of rows){
+   for(const ref of [row.source,row.second].filter(Boolean))assert.ok(ref.page>=35&&ref.page<=(unit==='الحركة في النبات'?38:48));
+   assert.ok(verifiedQuiz({questions:[row.question]},[],1));
+  }
+ }
 });
