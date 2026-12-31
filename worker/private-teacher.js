@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v25 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v26 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -415,11 +415,11 @@ async function competition(request, env) {
   const subjects = mixed ? [...new Set(body.subjects.map(s => schoolSubject(text(s, 100))).filter(Boolean))] :
     [subject === "جميع المواد" ? "" : subject];
   if (!subjects.length || subjects.length > 24) return json({ error: "Invalid subject list." }, 400);
-  if(subject==='الفيزياء'&&stemKey(unit)==='1'&&['1','*'].includes(stemKey(lesson)||lesson)&&body.collectVerified===true){
+  if(subject!=='جميع المواد'&&stemKey(unit)==='1'&&['1','*'].includes(stemKey(lesson)||lesson)&&body.collectVerified===true){
     const prior=Array.isArray(body.avoidQuestions)?body.avoidQuestions.filter(p=>typeof p==='string').map(stemKey):[];
     const tier={easy:0,medium:1,hard:2}[difficulty];
     const candidates=shuffled(preparedFor(subject,'الدرس الأول',true)).filter(r=>!prior.includes(stemKey(r.question.prompt)));
-    const questions=candidates.filter(r=>r.tier===tier).slice(0,count).map(({question,source})=>({...question,subject,sources:[source]}));
+    const questions=candidates.filter(r=>r.tier===tier).slice(0,count).map(({question,source,second})=>({...question,subject,sources:second?[source,second]:[source]}));
     if(questions.length)return json({questions});
   }
   const groups = await Promise.all(subjects.map(name =>
@@ -770,6 +770,129 @@ function matchesPhysicsOne(subject,unit){
  const lesson=/^(?:(?:الدرس|درس) )?(?:الاول|1)$/;
  return (Boolean(subject||named)&&lesson.test(topic))||/^(?:(?:الدرس|درس) (?:الاول|1) )?(?:شدة )?(?:التيار الكهربي(?: و ?قانون اوم)?|قانون اوم)$/.test(topic);
 }
+// Original paired cases. Page numbers refer to the library PDF, not the printed folio.
+// Match whole topics only. A different lesson must never borrow this lesson's answers.
+const lessonCases={
+ 'الأحياء':[8,['الدعامة','الدعامة في الكائنات الحية','الدعامة في النبات والانسان'],[
+ [9,'استعاد عنق ورقة غض صلابته بعد الري دون بناء مادة جديدة','ارتفاع ضغط الامتلاء','دخول الماء أسموزيًا يزيد ضغط المحتوى على الجدار'],
+ [9,'بقي جدار وعاء خشبي صلبًا بعد موت الخلية','دعامة ترسيبية باللجنين','تغلظ الجدار الخشبي لا يعتمد على وجود عصارة حية'],
+ [9,'تهدل نسيج غض في وسط مفرط التركيز فانكمش البروتوبلاست بعيدًا عن الجدار','حدوث البلزمة','خروج الماء يخفض حجم الفجوة ويباعد الغشاء عن الجدار'],
+ [9,'قل تبخر الماء عبر بشرة ورقة مغطاة بطبقة شمعية خارجية','ترسب الكيوتين','الكيوتين يغطي الجدار الخارجي لخلايا البشرة'],
+ [15,'تضررت الحماية العظمية المباشرة للمخ دون إصابة العمود الفقري','إصابة القحف','عظام القحف تحيط بالمخ'],
+ [16,'تعرض الحبل الشوكي للخطر بعد كسر القوس المحيط بالقناة العصبية','إصابة فقرة','تتابع الثقوب الفقرية يصنع القناة الحامية للحبل الشوكي'],
+ [32,'تنقبض العضلة لكن قوة شدها لا تصل للعظم بعد قطع نسيج الاتصال','تمزق وتر','الوتر ينقل الشد من العضلة إلى العظم'],
+ [32,'زاد المدى الجانبي غير الطبيعي لمفصل بعد تلف الشريط الرابط بين عظمين','تمزق رباط','الأربطة تثبت العظام المتجاورة عند المفصل'],
+ [32,'ازداد احتكاك نهايتي عظمين بعد تآكل الغطاء الأملس لسطحيهما','تلف الغضروف المفصلي','الغضروف يقلل الاحتكاك ويمتص الصدمات']
+ ]],
+ 'التاريخ':[9,['مصر قبل الحملة الفرنسية','احوال مصر قبل الحملة الفرنسية','مصر تحت الحكم العثماني'],[
+ [15,'تراجعت أهمية مصر وسيطًا تجاريًا بين آسيا وأوروبا بعد التفاف السفن حول إفريقيا','تحول مسار التجارة الخارجية','طريق رأس الرجاء الصالح تجاوز مسار البحر الأحمر'],
+ [15,'زادت تكلفة نقل سلعة مصرية عند مرورها بعدة نقاط جباية محلية','تعدد المكوس الداخلية','تتراكم أعباء الرسوم قبل وصول السلعة إلى المشتري'],
+ [15,'أحجم التجار عن نقل بضائعهم بين المدن خوفًا من السلب','اضطراب الأمن على الطرق','ارتفاع مخاطر الطريق يعطل التداول الداخلي'],
+ [16,'صدر قرار من ممثل السلطان العثماني في الولاية','ممارسة الوالي لاختصاصه','الوالي ينوب عن السلطان في مصر'],
+ [16,'خضع أداء نائب السلطان في مصر لرقابة مجلس محلي','تدخل الديوان','مراقبة الوالي من اختصاص الديوان'],
+ [16,'وُزعت السلطة بين جهات يراقب بعضها بعضًا لمنع الانفراد بمصر','تطبيق سياسة التوازن العثمانية','تقسيم السلطة يقلل احتمال استقلال أحد الأطراف'],
+ [16,'انشغل كبار البكوات بالتنافس الداخلي فلم يستعدوا لهجوم خارجي','إهمال تحصين الحدود','التنازع استنزف الاهتمام بالدفاع عن البلاد'],
+ [16,'استأثر إبراهيم بك ومراد بك بالنفوذ قبيل وصول الفرنسيين','سيطرة ثنائية مملوكية','اجتمع النفوذ الفعلي في يد زعيمين مملوكيين']
+ ]],
+ 'الجغرافيا':[10,['مدخل لدراسة الجغرافيا السياسية','الجغرافيا السياسية','التقنيات الحديثة في الجغرافيا السياسية'],[
+ [15,'لزم تصوير منطقة نزاع لا يمكن دخولها ميدانيًا من قمر صناعي','جمع مرئيات بالاستشعار عن بعد','تُرصد الظواهر من دون تماس مع سطح الأرض'],
+ [15,'طُلب تحديد موضع علامة حدودية ميدانيًا بإشارات عدة أقمار','تحديد الإحداثيات بالملاحة الفضائية','قياس الموقع يختلف عن تصوير المنطقة'],
+ [15,'قورنت طبقات الطرق والمياه والسكان لاختيار موقع عاصمة','تحليل الملاءمة بنظم المعلومات الجغرافية','تركيب الطبقات يختبر توافق عدة شروط مكانية'],
+ [15,'أرسلت لجنة ترسيم الحدود تقريرها للعاصمة فورًا عبر بث حي','نقل المعلومات بوسائل الاتصال','المطلوب إيصال البيانات فورًا دون تحليلها'],
+ [15,'أريد إظهار تحول العمران الحدودي بين تاريخين بطرح صورتين متطابقتي المقياس','كشف التغير الزمني بالمرئيات','المقارنة الزمنية تعزل ما استجد على الأرض'],
+ [15,'حُددت كل القرى الواقعة على مسافة تقل عن خمسة كيلومترات من الحدود','تحليل نطاق حائل','المسافة الثابتة حول خط ترسم نطاق الاختيار'],
+ [15,'طلب مسؤول استدعاء بيانات كل منفذ بمجرد النقر على رمزه بالخريطة','ربط المعالم بجدول صفات','لكل معلم مكاني سجل يمكن استرجاعه'],
+ [15,'اختير أقصر مسار متاح لإمداد مركز حدودي عبر طرق مترابطة','تحليل الشبكات','يُحسب طول المسار عبر الوصلات المتاحة لا بخط مستقيم']
+ ]],
+ 'اللغة العربية':[38,['همزة الوصل والقطع','الف الوصل وهمزة القطع','همزتا الوصل والقطع'],[
+ [15,'«استخرجَ الباحثُ الدليل»','ماضٍ سداسي بهمزة وصل','استخرج على وزن استفعل'],
+ [15,'«استنتاجُك دقيق»','مصدر سداسي بهمزة وصل','استنتاج مصدر استنتج'],
+ [15,'«انتظرْ دورك»','أمر خماسي بهمزة وصل','انتظرْ أمر من انتظرَ'],
+ [15,'«ابتسمَ الطفل»','ماضٍ خماسي بهمزة وصل','ابتسم ماضٍ على وزن افتعل'],
+ [15,'«اكتبْ برهانك»','أمر ثلاثي بهمزة وصل','اكتب أمر من كتب'],
+ [15,'«أكرمَ القاضي ضيفه»','ماضٍ رباعي بهمزة قطع','أكرم على وزن أفعل'],
+ [15,'«إتقانُ العمل واجب»','مصدر رباعي بهمزة قطع','إتقان مصدر أتقن'],
+ [15,'«أستخرجُ النتيجة بنفسي»','مضارع للمتكلم بهمزة قطع','همزة المضارعة قطع ولو كان الماضي سداسيًا'],
+ [15,'«أحسنْ إلى جارك»','أمر رباعي بهمزة قطع','أحسنْ أمر من أحسنَ']
+ ]],
+ 'اللغة الإنجليزية':[27,['participles','participle clauses','unit 1'],[
+ [9,'After the files had been checked, they were published.','Having been checked, the files were published.','الملفات وقع عليها الفحص قبل النشر'],
+ [9,'As Mona was walking home, she found a key.','Walking home, Mona found a key.','المشي فعل مستمر تقوم به منى وقت العثور'],
+ [9,'After Ali had paid, he left the shop.','Having paid, Ali left the shop.','علي قام بالدفع قبل المغادرة'],
+ [9,'Because the bridge was damaged, it was closed.','Damaged, the bridge was closed.','الجسر وقع عليه الضرر وهو سبب الإغلاق'],
+ [9,'As the boys did not know the route, they asked for help.','Not knowing the route, the boys asked for help.','النفي يسبق اسم الفاعل الدال على السبب'],
+ [9,'After Sara had not slept for two nights, she felt exhausted.','Not having slept for two nights, Sara felt exhausted.','النفي يشمل الفترة السابقة للإرهاق'],
+ [9,'While the car was being repaired, it was kept indoors.','Being repaired, the car was kept indoors.','السيارة تتلقى الإصلاح أثناء بقائها في الداخل'],
+ [9,'Because Omar was tired, he went to bed.','Being tired, Omar went to bed.','الإرهاق حالة تفسر النوم']
+ ]]
+};
+const referenceTitles={"8": "الامتحان احياء شرح 3ث 2027", "9": "الامتحان تاريخ شرح 3ث 2027", "10": "الامتحان جغرافيا شرح 3ث 2027", "18": "التفوق كيمياء جزء اول 3ث 2027", "27": "المعاصر انجليزي 3ث 2027", "28": "المعاصر بحته الجزء الاول 3ث 2027", "30": "المعاصر تطبيقيه الجزء الاول 3ث 2027", "38": "كيان عربي جزء النحو 3ث2027"};
+function curriculumRows(subject,unit){
+ const rows=[];
+ const first=/^(?:(?:الدرس|درس) )?(?:الاول|1)$/;
+ const label=stemKey(unit).replace(/^(?:الفصل|الوحدة|الباب) (?:الاولى?|الاولي|1) /,'');
+ const matches=names=>first.test(label)||names.some(s=>stemKey(s)===label);
+ function add(id,page,prompt,answers,explanation,tier,second){
+  const clean=[...new Set(answers.map(String))];
+  if(clean.length<4)return;
+  const options=shuffled(clean.slice(0,4));
+  const source={subject,title:referenceTitles[id],page};
+  rows.push({source,second:second&&second!==page?{...source,page:second}:undefined,tier,
+   question:{prompt,options,answerIndex:options.indexOf(clean[0]),explanation}});
+ }
+ const set=lessonCases[subject];
+ if(set&&matches(set[1])){
+  const [id,,facts]=set;
+  const task={8:'ما التفسير الأدق للحالتين بالترتيب؟',9:'ما الدلالتان التاريخيتان بالترتيب؟',10:'أي عمليتين تخدمان المطلوب بالترتيب؟',38:'صنّف همزة أول كلمة في كل جملة بالترتيب.',27:'Choose the two equivalent reductions in order.'}[id];
+  for(const [i,a] of facts.entries())for(const [j,b] of facts.entries()){
+   if(i===j)continue;
+   const [c,d]=shuffled(facts.filter(x=>x!==a&&x!==b));
+   const tier=(i+j)%3;
+   const reverse=i>j;
+   const k=reverse?1:2;
+   const pair=(x,y)=>x[k]+' / '+y[k];
+   const inverse={8:'أي مشاهدتين تدعمان التشخيصين بالترتيب؟',9:'أي شاهدين يدعمان الاستنتاجين بالترتيب؟',10:'ما التطبيقان الموافقان بالترتيب؟',38:'أي مثالين يطابقان التصنيفين بالترتيب؟',27:'Which originals match these reductions in order?'}[id];
+   const prompt='① '+a[3-k]+'\n② '+b[3-k]+'\n'+(reverse?inverse:task);
+   add(id,a[0],prompt,[pair(a,b),pair(a,d),pair(c,b),tier===2?pair(c,d):pair(b,a)],a[3]+'، و'+b[3]+'.',tier,b[0]);
+  }
+ }
+ if(subject==='الكيمياء'&&matches(['العناصر الانتقالية','السلسلة الانتقالية الاولى','العناصر الانتقالية الرئيسية الاولى'])){
+  for(let z=22;z<=29;z++)for(const charge of [2,3]){
+   if(z===29&&charge===3)continue;
+   const d=z-18-charge,u=Math.min(d,10-d),ion='X⁺'+(charge===2?'²':'³');
+   const reason='بعد نزع إلكترونات 4s أولًا يتبقى فوق لب الأرجون '+d+' إلكترونات في 3d، منها '+u+' منفردة وفق قاعدة هوند للأيون الحر.';
+   const alt=n=>[n,n+1,n>0?n-1:n+3,n+2];
+   add(18,16,'عنصر عدده الذري '+z+'، ما عدد الإلكترونات المنفردة في أيونه الحر ذي الشحنة +'+charge+' بالحالة الأرضية؟',shifts(u),reason,1);
+   function shifts(n){return [n,...[1,2,3,4,5,0].filter(x=>x!==n).sort((x,y)=>Math.abs(x-n)-Math.abs(y-n))]}
+   add(18,15,'يحتوي الأيون الحر '+ion+' على '+d+' إلكترونات في 3d ولا شيء في 4s فوق لب الأرجون. ما العدد الذري للعنصر؟',alt(z),'العدد الذري يساوي 18 + '+d+' + '+charge+' = '+z+'.',0);
+   add(18,16,'ذرة عددها الذري '+z+' فقدت '+charge+' إلكترونات. كم أوربيتالًا مزدوج الإشغال في 3d لأيونها الحر، وكم إلكترونًا منفردًا فيه؟',
+    [[(d-u)/2,u],[(d-u)/2+1,u],[Math.max(0,(d-u)/2),u===5?4:u+1],[(d-u)/2+1,u===5?4:u+1]].map(x=>x.join(' ثم ')),reason,2);
+   const p=d>=5?'نصف ممتلئ أو أكثر':'أقل من نصف ممتلئ';
+   add(18,16,'لأيون حر شحنته +'+charge+' من السلسلة الأولى '+u+' إلكترونات منفردة ومستواه 3d '+p+' و4s فارغ. ما العدد الذري؟',alt(z),reason+' نجمع 18 وعدد إلكترونات 3d ومقدار الشحنة.',2);
+  }
+ }
+ if(['الرياضيات البحتة','الرياضيات'].includes(subject)&&matches(['ذات الحدين','نظرية ذات الحدين','مفكوك ذات الحدين'])){
+  function choose(n,k){let r=1;for(let i=1;i<=k;i++)r=r*(n-i+1)/i;return r}
+  for(let n=5;n<=12;n++)for(let k=1;k<=4;k++)for(const b of [2,3]){
+   const a=choose(n,k),v=a*(-b)**k;
+   const expr='(س − '+b+')^'+n;
+   add(28,9,'في مفكوك '+expr+'، ما معامل س^'+(n-k)+' بعد تجميع الحدود؟',[v,-v,a*b**(k-1),-a*b**(k-1)],'نختار الثابت من '+k+' عوامل من أصل '+n+'، فيكون المعامل '+a+' × (−'+b+')^'+k+' = '+v+'.',k%3);
+   if(k===1)continue;
+   const num=-b*(n-k+1);
+   add(28,9,'في مفكوك '+expr+'، اقسم معامل س^'+(n-k)+' على معامل س^'+(n-k+1)+'. ما الناتج؟',[num+'/'+k,(-num)+'/'+k,num+'/'+(k+1),(-num)+'/'+(k+1)],'نسبة التوافيق المتتالية تساوي '+(n-k+1)+'/'+k+' وتُضرب في −'+b+'.',2);
+  }
+ }
+ if(['الرياضيات التطبيقية','الرياضيات'].includes(subject)&&matches(['العزوم','عزم قوة','عزم قوة حول نقطة','عزم القوة'])){
+  for(let f=4;f<16;f++)for(let r=2;r<=6;r++){
+   const m=f*r;
+   add(30,15,'تؤثر قوة '+f+' نيوتن بذراع عمودي '+r+' م. زيدت القوة بنسبة 50٪ ونقص ذراعها إلى الثلث. ما مقدار العزم الجديد بالنيوتن.متر؟',[m/2,m,m/3,1.5*m],'العزم حاصل ضرب القوة في الذراع العمودي، فيتغير بعامل 1.5 ÷ 3 أي النصف.',1);
+   add(30,16,'على قضيب أفقي محوره عند الأصل تؤثر قوة لأعلى '+f+' نيوتن على بعد '+r+' م يمينًا وأخرى لأعلى '+(f+1)+' نيوتن على بعد '+(r+1)+' م يسارًا. ما العزم المحصل إن كان عكس الساعة موجبًا؟',[-f-r-1,f+r+1,m+(f+1)*(r+1),-m-(f+1)*(r+1)],'العزمان متعاكسان. نطرح '+((f+1)*(r+1))+' من '+m+' نيوتن.متر.',2);
+   add(30,15,'عزم قوة مقدارها '+f+' نيوتن حول نقطة يساوي '+m+' نيوتن.متر. نُقلت نقطة التأثير على خط العمل مسافة مترين. ما ذراع القوة الآن بالمتر؟',[r,r+2,r-2,r*2+1],'تحريك نقطة التأثير على خط العمل لا يغير بعده العمودي وهو '+m+' ÷ '+f+'.',0);
+  }
+ }
+ return rows;
+}
+
 function preparedFor(subject,unit,competition=false){
  if(matchesPhysicsOne(subject,unit)){
   const entries=competition?[...physicsRows,...physicsCompetitionExtras]:physicsRows;
@@ -781,7 +904,7 @@ function preparedFor(subject,unit,competition=false){
   });
  }
  const set=reserveSet(subject,unit);
- if(!set)return [];
+ if(!set)return curriculumRows(subject,unit);
  return set.questions.map((question,i)=>({question,tier:i%3,source:{subject:set.subject,title:'مرشد بلاغه 3ث 2027',page:set.page}}));
 }
 async function preparedExam(db,owner,rows,avoid,count){
@@ -794,11 +917,11 @@ async function preparedExam(db,owner,rows,avoid,count){
  const selected=[];
  while(selected.length<count&&available.length){
   const tryRows=available.splice(0,count-selected.length);
-  const results=await db.batch(tryRows.map(({question:q,source})=>db.prepare('INSERT OR IGNORE INTO exam_bank (owner,subject,stem,item,refs,created) VALUES(?,?,?,?,?,?)').bind(owner,subject,stemKey(q.prompt),JSON.stringify(q),JSON.stringify([source]),Date.now())));
+  const results=await db.batch(tryRows.map(({question:q,source,second})=>db.prepare('INSERT OR IGNORE INTO exam_bank (owner,subject,stem,item,refs,created) VALUES(?,?,?,?,?,?)').bind(owner,subject,stemKey(q.prompt),JSON.stringify(q),JSON.stringify(second?[source,second]:[source]),Date.now())));
   selected.push(...tryRows.filter((_,j)=>results[j].meta.changes===1));
  }
  if(!selected.length)return null;
- return {basis:'book',answer:JSON.stringify({questions:selected.map(r=>r.question)}),sources:[...new Map(selected.map(r=>[r.source.page,r.source])).values()]};
+ return {basis:'book',answer:JSON.stringify({questions:selected.map(r=>r.question)}),sources:[...new Map(selected.flatMap(r=>[r.source,r.second].filter(Boolean).map(src=>[src.title+src.page,src]))).values()]};
 }
 
 // The preset contains no custom instructions. Never put a student's prompt, attachments,
@@ -955,7 +1078,7 @@ async function chat(request, env, attached = false,ctx) {
   const examCount=Number(body.examCount);
   const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
   const query = message.replace(/^(?:أجب باللغة العربية\.|Respond entirely in English, even if the source or question is Arabic\. Translate the explanation, question labels and options; preserve formulas and proper names\.)\r?\n/u,'').trim();
-  const preset=!attached&&exam&&body.quizFormat==='json'&&env.TEXTBOOKS&&longPreset(message);
+  const preset=!attached&&exam&&body.quizFormat==='json'&&env.TEXTBOOKS&&(longPreset(message)||/^(?:طلب الطالب: )?أنشئ (?:امتحانًا قصيرًا من 3 أسئلة اختيار من متعدد\.|امتحان أولمبياد من 3 أسئلة\. اربط مفهومين واستنتج عكسيًا وغيّر الفرضيات\. استبعد أقرب مشتت بالتعليل\.)$/mu.test(message));
   if(preset)await rateLimit(env,'exam-read:'+identity.userId,120);
   else if(!attached)await meter();
   const directAnswer = !attached && !exam && body.locale!=='fr' && quickReply(query, body.locale==='en'||message.startsWith('Respond entirely in English'));
@@ -1083,7 +1206,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v25" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v26" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

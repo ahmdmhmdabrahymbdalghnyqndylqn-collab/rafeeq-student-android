@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v25'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v26'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -525,7 +525,7 @@ test('physics lesson one serves four different full exams, isolation and all thr
  const subject='الفيزياء';
  const rows=preparedFor(subject,'الدرس الأول');
  assert.equal(rows.length,60);
- assert.equal(preparedFor('اللغة العربية','الدرس الأول').length,0);
+ assert.ok(preparedFor('اللغة العربية','الدرس الأول').every(r=>r.source.subject==='اللغة العربية'));
  assert.equal(preparedFor(subject,'الدرس الثاني').length,0);
  assert.equal(preparedFor('','الدرس الأول').length,0);
  assert.equal(preparedFor('','الاستعارة').length,30);
@@ -568,7 +568,36 @@ test('physics lesson one serves four different full exams, isolation and all thr
  }
 });
 
-test('100 simultaneous physics starts use prepared reads, not the inference allowance',async t=>{
+test('when parallel reads have identical random ordering the losing batch still fills every slot',async t=>{
+ const {preparedFor,preparedExam}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,preparedExam}').toString('base64'));
+ t.mock.method(Math,'random',()=>0.99);
+ const rows=preparedFor('الفيزياء','الدرس الأول');
+ const used=new Set();
+ const db={prepare:()=>({run(){},bind:(owner,subject,stem)=>({all:()=>({results:[]}),stem})}),batch:async items=>items.map(({stem})=>{
+   const changes=used.has(stem)?0:1;
+   used.add(stem);return {meta:{changes}};
+ })};
+ const results=await Promise.all([3,1].map(n=>preparedExam(db,'student',rows,[],n)));
+ assert.deepEqual(results.map(r=>JSON.parse(r.answer).questions.length),[3,1]);
+ assert.equal(used.size,4);
+});
+
+test('first lessons have independent book-backed rounds even without live inference',async()=>{
+ const {preparedFor,verifiedQuiz,stemKey}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,verifiedQuiz,stemKey}').toString('base64'));
+ for(const subject of ['الأحياء','الكيمياء','التاريخ','الجغرافيا','اللغة العربية','اللغة الإنجليزية','الرياضيات','الرياضيات البحتة','الرياضيات التطبيقية']){
+  const rows=preparedFor(subject,'الدرس الأول');
+  assert.ok(new Set(rows.map(r=>stemKey(r.question.prompt))).size>=45,subject);
+  for(const tier of [0,1,2])assert.ok(rows.filter(r=>r.tier===tier).length>=15,subject+' '+tier);
+  for(const r of rows){
+   assert.equal(r.source.subject,subject);
+   assert.ok(verifiedQuiz({questions:[r.question]},[],1),r.question.prompt);
+   assert.ok(!helpers.subjectConflict(subject,r.question.prompt),r.question.prompt);
+  }
+  assert.equal(preparedFor(subject,'الدرس الثالث').length,0);
+ }
+ assert.equal(preparedFor('الكيمياء','الدعامة').length,0);
+});
+for(const scenario of ['physics','mixed'])test('100 students complete 15 including a resumed batch: '+scenario,async t=>{
  const {DatabaseSync}=await import('node:sqlite');
  const sql=new DatabaseSync(':memory:');
  sql.exec('CREATE TABLE rate_limits(client_key TEXT PRIMARY KEY,window_start INTEGER,count INTEGER)');
@@ -583,11 +612,11 @@ test('100 simultaneous physics starts use prepared reads, not the inference allo
  },batch:async items=>items.map(q=>q.run())};
  try{
   const ids=Array.from({length:100},()=>crypto.randomUUID());
-  const scores=await Promise.all(ids.map(async id=>{
+  const scores=await Promise.all(ids.map(async (id,index)=>{
    const prompts=[];
    const ask=async n=>{
     const response=await worker.fetch(request('/chat',{
-     subject:'الفيزياء',unit:'الدرس الأول',message:'اختبر الطالب حصراً في هذا الدرس: الدرس الأول\nطلب الطالب: أنشئ امتحانًا تفاعليًا من '+n+' سؤالًا صعبًا متعدد الخيارات.\nأنشئ '+n+' أسئلة جديدة متنوعة',
+     subject:scenario==='physics'?'الفيزياء':['الفيزياء','الأحياء','الكيمياء','التاريخ','الجغرافيا','اللغة العربية','اللغة الإنجليزية','الرياضيات','الرياضيات البحتة','الرياضيات التطبيقية'][index%10],unit:'الدرس الأول',message:'اختبر الطالب حصراً في هذا الدرس: الدرس الأول\nطلب الطالب: أنشئ امتحانًا تفاعليًا من '+n+' سؤالًا صعبًا متعدد الخيارات.\nأنشئ '+n+' أسئلة جديدة متنوعة',
      quizFormat:'json',examCount:n,avoidQuestions:prompts.slice(-40)
     },{authorization:'Bearer '+id}),env);
     assert.equal(response.status,200);
@@ -607,17 +636,16 @@ test('100 simultaneous physics starts use prepared reads, not the inference allo
   assert.equal(sql.prepare("SELECT count(*) AS n FROM exam_bank").get().n,1500);
  } finally {sql.close()}
 });
-
-test('when parallel reads have identical random ordering the losing batch still fills every slot',async t=>{
- const {preparedFor,preparedExam}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,preparedExam}').toString('base64'));
- t.mock.method(Math,'random',()=>0.99);
- const rows=preparedFor('الفيزياء','الدرس الأول');
- const used=new Set();
- const db={prepare:()=>({run(){},bind:(owner,subject,stem)=>({all:()=>({results:[]}),stem})}),batch:async items=>items.map(({stem})=>{
-   const changes=used.has(stem)?0:1;
-   used.add(stem);return {meta:{changes}};
- })};
- const results=await Promise.all([3,1].map(n=>preparedExam(db,'student',rows,[],n)));
- assert.deepEqual(results.map(r=>JSON.parse(r.answer).questions.length),[3,1]);
- assert.equal(used.size,4);
+test('competition can serve a first lesson at each difficulty with the model offline',async()=>{
+ for(const subject of ['الفيزياء','الأحياء','الكيمياء','التاريخ','الجغرافيا','اللغة العربية','اللغة الإنجليزية','الرياضيات','الرياضيات البحتة','الرياضيات التطبيقية']){
+  for(const difficulty of ['easy','medium','hard']){
+   const env=makeEnv(null,[]);
+   env.AI.run=async()=>{throw Error('capacity')};
+   const res=await worker.fetch(request('/competition',{roomId,subject,unit:'1',lesson:'1',difficulty,questionCount:10,collectVerified:true},{'x-rafeeq-competition-key':'test-secret'}),env);
+   assert.equal(res.status,200,subject);
+   const {questions}=await res.json();
+   assert.equal(new Set(questions.map(q=>q.prompt)).size,10,subject);
+   assert.ok(questions.every(q=>q.subject===subject&&q.sources.every(s=>s.subject===subject)));
+  }
+ }
 });
