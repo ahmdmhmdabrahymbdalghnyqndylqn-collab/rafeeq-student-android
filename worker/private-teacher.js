@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v20 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v21 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -554,7 +554,13 @@ function serviceCause(error){
  const msg=String(error?.message||'');
  if(/neurons|daily|quota|free allocation|exceeded.*limit/i.test(msg))return 'capacity';
  if(/429|rate limit/i.test(msg))return 'busy';
- if(/D1_|sqlite/i.test(msg))return 'storage';
+ if(/D1_|sqlite/i.test(msg)){
+   if(/syntax/i.test(msg))return 'storage-syntax';
+   if(/bind|parameter/i.test(msg))return 'storage-input';
+   if(/too many|limit/i.test(msg))return 'storage-limit';
+   if(/no such/i.test(msg))return 'storage-schema';
+   return 'storage';
+ }
  if(/timed out|timeout/i.test(msg))return 'timeout';
  const code=msg.match(/(?:^|\s)([0-9]{4,5})[: ]/);
  return code?'provider-'+code[1]:'unavailable';
@@ -636,9 +642,9 @@ async function fillPool(env,scope,subject,unit,chunks,locale){
  const db=env.DB,now=Date.now(),token=crypto.randomUUID();
  // The uniqueness constraint and single-statement claim also work across isolates.
  const slot=await db.prepare(`INSERT INTO quiz_work19(scope,slot,token,expires)
- SELECT ?1,n,?2,?3 FROM (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7)
- WHERE NOT EXISTS(SELECT 1 FROM quiz_work19 WHERE scope=?1 AND slot=n AND expires>?4)
- LIMIT 1 ON CONFLICT(scope,slot) DO UPDATE SET token=excluded.token,expires=excluded.expires RETURNING slot`).bind(scope,token,now+43000,now).first();
+ SELECT ?,n,?,? FROM (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7)
+ WHERE NOT EXISTS(SELECT 1 FROM quiz_work19 WHERE scope=? AND slot=n AND expires>?)
+ LIMIT 1 ON CONFLICT(scope,slot) DO UPDATE SET token=excluded.token,expires=excluded.expires RETURNING slot`).bind(scope,token,now+43000,scope,now).first();
  if(!slot)return false;
  try{
   const focus=['المقارنة','كشف خطأ','عكس الاستدلال','تحليل حالة','اختبار فرضية','تغيير شرط','تقييم دليل','تطبيق جديد'][slot.slot];
@@ -868,7 +874,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v20" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v21" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
