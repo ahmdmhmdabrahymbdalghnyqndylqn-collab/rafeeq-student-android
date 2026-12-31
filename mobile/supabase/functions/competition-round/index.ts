@@ -223,7 +223,7 @@ Deno.serve(async (request) => {
       const priorKeys = new Set(avoidQuestions.map(normalize));
       const scopeId = await sha256(
         JSON.stringify([
-          'textbooks-47b',
+          'textbooks-48',
           claimed.subject_id,
           subject,
           subjects.sort(),
