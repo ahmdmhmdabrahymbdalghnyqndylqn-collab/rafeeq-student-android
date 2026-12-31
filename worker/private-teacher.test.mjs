@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v39'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v40'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -808,4 +808,16 @@ test('lesson summaries are available without inference and respect the selected 
    assert.equal((await reply.json()).answer,answer);
  }
  assert.equal(await libraryFallback({},'اشرح قانون فاراداي','اللغة العربية',[]),undefined);
+});
+
+test('Arabic lesson requests handle mobile spelling without swallowing specific questions',async()=>{
+ const {libraryFallback}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {libraryFallback}').toString('base64'));
+ for(const q of ['اشرحلى للغة سي بلس بلس','اشرحلي للغه سى بلس بلس','اشرحلي لغة سي بلس بلس','إشرح لي لُغة C ++؟','ممكن شرح للغة سي بلس بلس لو سمحت','اشرحلى للغة سي بلس بلس مع مثال','بدي شرح لغة سي بلس بلس']){
+  const res=await libraryFallback({},q,'',[]);
+  assert.ok(res,q);assert.match((await res.json()).answer,/int main/);
+ }
+ for(const q of ['سي بلس','اشرحلي لغة سي','اشرحلي الفرق بين سي بلس بلس وبايثون','اشرحلي المؤشرات في لغة سي بلس بلس'])
+  assert.equal(await libraryFallback({},q,'',[]),undefined);
+ assert.ok(await libraryFallback({},'اشرحلى قانون أوم','الفيزياء',[]));
+ assert.ok(await libraryFallback({},'اشرحلى الاستعارة','اللغة العربية',[]));
 });
