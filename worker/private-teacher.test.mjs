@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v29'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v30'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -688,7 +688,7 @@ test('rate limit, broken JSON, truncated answers and provider outages fall back 
  t.mock.method(globalThis,'fetch',async()=>cases[hits++]());
  for(let i=0;i<cases.length;i++){
   const env={GROQ_API_KEY:'key',AI:{run:async()=>({response:'fallback'})}};
-  const ask=()=>textInference(env,CHAT_MODEL,params,'quiz',v=>JSON.parse(v).questions.length>0);
+  const ask=()=>textInference(env,CHAT_MODEL,params,'review',v=>JSON.parse(v).answers.length>0);
   assert.equal((await ask()).response,'fallback');
   if(i===0)assert.equal((await ask()).response,'fallback');
   assert.equal(hits,i+1);
@@ -734,4 +734,22 @@ test('private service accepts only bounded text, uses the pinned model and conce
  assert.equal(config.workers_dev,false);
  assert.equal(config.preview_urls,false);
  assert.ok(!config.routes&&!config.d1_databases);
+});
+
+test('Cloudflare drafts both exams and rounds, Groq checks the answer independently',async t=>{
+ const {tutorAnswer}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {tutorAnswer}').toString('base64'));
+ const trace=[];
+ const question={prompt:'كم عدد أضلاع المضلع الرباعي؟',options:['3','4','5','6'],answerIndex:1,explanation:'له أربعة أضلاع.'};
+ const env={GROQ_API_KEY:'key',TEACHER_TEXT:{fetch:async()=>{
+  trace.push('draft');return Response.json({response:JSON.stringify({questions:[question]})});
+ }}};
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  trace.push('review');
+  const data=JSON.parse(JSON.parse(opts.body).messages[1].content);
+  assert.equal(data.questions[0].answerIndex,undefined);
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({answers:[1]})}}]});
+ });
+ const result=await tutorAnswer(env,{messages:[{role:'user',content:'quiz'}],temperature:0.6,max_completion_tokens:1800},true,[],1,[],'هندسة','الرياضيات',true);
+ assert.deepEqual(trace,['draft','review']);
+ assert.equal(JSON.parse(result).questions[0].answerIndex,1);
 });

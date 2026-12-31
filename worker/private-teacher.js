@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v29 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v30 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -389,6 +389,17 @@ async function textInference(env,model,input,kind='chat',accept=()=>true){
   const key=env.GROQ_API_KEY?.trim();
   if(model!==CHAT_MODEL||!key||Date.now()<(groqPause.get(env)||0)||
      !input.messages.every(m=>typeof m.content==='string'))return fallback();
+  // Draft new exam questions with Cloudflare, leaving Groq for fast replies
+  // and blind verification. If drafting fails, use Groq once within the budget.
+  let draftFailure;
+  if(kind==='quiz'){
+    try{
+      const draft=await bounded(fallback(),15000);
+      const raw=draft?.response??draft?.choices?.[0]?.message?.content;
+      if(raw&&accept(raw))return draft;
+      draftFailure=new Error('Invalid draft');
+    }catch(error){draftFailure=error}
+  }
   const messages=input.messages.map(({role,content})=>({
     role,content:content
       .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi,'[id]')
@@ -424,6 +435,7 @@ async function textInference(env,model,input,kind='chat',accept=()=>true){
     // Never log a provider's error body, credentials or prompt.
     if(controller.signal.aborted)groqPause.set(env,Date.now()+15000);
   }finally{clearTimeout(timer)}
+  if(draftFailure)throw draftFailure;
   return fallback();
 }
 
@@ -1293,7 +1305,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v29" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v30" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
