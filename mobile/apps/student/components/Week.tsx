@@ -19,9 +19,13 @@ type Week = {
   leaders: Leader[];
 };
 export function Weekly({ compact = false }: { compact?: boolean }) {
-  const { dark } = useAppearance();
-  const { session } = useAuth();
+  const { session, ready } = useAuth();
   const user = session?.user.id;
+  return <WeekContent key={user ?? 'guest'} user={user} ready={ready} compact={compact} />;
+}
+function WeekContent({user,ready,compact}:{user?:string; ready:boolean; compact:boolean}) {
+  const { dark } = useAppearance();
+
   const [week, set] = useState<Week>();
   const [error, fail] = useState(false);
   const [publish, allow] = useState(false);
@@ -36,13 +40,15 @@ export function Weekly({ compact = false }: { compact?: boolean }) {
     async (action = 'view', peer?: string, value?: number, listed = false) => {
       if (!user || !supabase || busy.size) return;
       busy.add(action);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
       try {
         const { data, error } = await supabase.rpc('rafeeq_week', {
           action,
           peer: peer ?? null,
           answer: value ?? null,
           publish: listed,
-        });
+        }).abortSignal(controller.signal);
         if (error || !data) throw Error();
         set(data);
         fail(false);
@@ -56,6 +62,7 @@ export function Weekly({ compact = false }: { compact?: boolean }) {
       } catch {
         fail(true);
       } finally {
+        clearTimeout(timeout);
         busy.clear();
       }
     },
@@ -110,7 +117,7 @@ export function Weekly({ compact = false }: { compact?: boolean }) {
             marginVertical: 6,
           }}
         >
-          <Text style={{ ...body, fontWeight: '700' }}>تحدّي الأسبوع · ١٠٠ نقطة ‹</Text>
+          <Text style={{ ...body, fontWeight: '700' }}>سؤال الأسبوع · ١٠٠ نقطة ‹</Text>
           {!!leaders.length && (
             <Text numberOfLines={1} style={{ ...body, fontSize: 14 }}>
               أبطال الأسبوع ·{' '}
@@ -130,8 +137,19 @@ export function Weekly({ compact = false }: { compact?: boolean }) {
     <AppSurface>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 100 }}>
         <Pressable onPress={() => router.back()}>
-          <Text style={{ ...body, fontSize: 24, fontWeight: '700' }}>تحدّي الأسبوع ›</Text>
+          <Text style={{ ...body, fontSize: 24, fontWeight: '700' }}>سؤال الأسبوع ›</Text>
         </Pressable>
+        {!week && (
+          <GlassPanel style={{ borderRadius: 26, padding: 18, gap: 14 }}>
+            <Text style={body}>سؤال جديد كل إثنين · ١٠٠ نقطة</Text>
+            <Text style={body}>لك محاولة واحدة مدتها ٥ دقائق تبدأ عند الضغط على «ابدأ التحدّي».</Text>
+            {!supabase ? <Text style={body}>خدمة التحدّي غير متاحة حاليًا.</Text>
+              : !user && ready ? <>
+                  <Text style={body}>سجّل دخولك لحفظ محاولتك ونقاطك، ثم ارجع لسؤال الأسبوع.</Text>
+                  {button('تسجيل الدخول', () => router.push('/sign-in'))}
+                </> : !error && <Text style={body}>جارٍ تحميل التحدّي…</Text>}
+          </GlassPanel>
+        )}
         {error && button('تعذّر الاتصال · تحديث', () => void request())}
         {week && (
           <GlassPanel style={{ borderRadius: 26, padding: 18, gap: 14 }}>
