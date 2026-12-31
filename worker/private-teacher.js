@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v30 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v31 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -372,7 +372,38 @@ function shuffled(values) {
 // and attachment extraction never pass through this text-only adapter.
 const groqPause = new WeakMap();
 const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
+// OpenRouter receives only server-assembled textbook exercises. Never route
+// chat transcripts, uploads, device identifiers or arbitrary lesson notes.
+const freeModels=['google/gemma-4-31b-it:free','nvidia/nemotron-3.5-lightning:free'];
+const routerPause=new WeakMap();
+async function bookInference(env,input,kind,accept){
+ const key=env.OPENROUTER_API_KEY?.trim();
+ if(!key||Date.now()<(routerPause.get(env.AI)||0))return;
+ const timeout=new AbortController();
+ const timer=setTimeout(()=>timeout.abort(),kind==='review'?5000:9500);
+ try{
+  const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
+   method:'POST',redirect:'error',signal:timeout.signal,
+   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+   body:JSON.stringify({model:freeModels[kind==='review'?1:0],messages:input.messages,
+     provider:{data_collection:'deny',max_price:{prompt:0,completion:0}},
+     temperature:input.temperature,max_tokens:input.max_completion_tokens,reasoning:{enabled:false}})
+  });
+  if(!response.ok){
+   if([401,402,403,429].includes(response.status))routerPause.set(env.AI,Date.now()+60000);
+   await response.body?.cancel();return;
+  }
+  const option=(await response.json()).choices?.[0];
+  const v=option?.message?.content;
+  if(option?.finish_reason==='stop'&&typeof v==='string'&&accept(v))return {response:v};
+ }catch{}finally{clearTimeout(timer)}
+}
+const levels=['متوسط: تطبيق مباشر في سياق جديد','صعب: خطوتان مترابطتان','صعب جدًا: استنتاج عكسي','المتفوقين: اختبر فرضية بمثال مضاد','الأولمبياد: اربط مفهومين وغيّر فرضية','متنوع: وازن بين التطبيق والاستنتاج والمقارنة'];
 async function textInference(env,model,input,kind='chat',accept=()=>true){
+  if(env.serverBookTask&&model===CHAT_MODEL&&kind!=='chat'){
+    const routed=await bookInference(env,input,kind,accept);
+    if(routed)return routed;
+  }
   const fallback=async()=>{
     if(!env.TEACHER_TEXT||model!==CHAT_MODEL)return env.AI.run(model,input);
     let result;
@@ -1006,13 +1037,16 @@ function preparedFor(subject,unit,competition=false){
  if(!set)return curriculumRows(subject,unit);
  return set.questions.map((question,i)=>({question,tier:i%3,source:{subject:set.subject,title:'مرشد بلاغه 3ث 2027',page:set.page}}));
 }
-async function preparedExam(db,owner,rows,avoid,count){
+async function preparedExam(db,owner,rows,avoid,count,level){
  if(!rows.length)return null;
  const subject=rows[0].source.subject;
  const previous=await examHistory(db,owner,subject);
  // Client history may contain just the leading 100 characters of a question.
  const available=shuffled(rows).filter(({question:q})=>!previous.includes(stemKey(q.prompt))&&!avoid.some(p=>stemKey(q.prompt.slice(0,100))===stemKey(p)));
- available.sort((a,b)=>b.tier-a.tier);
+ if(level!==5){
+  const target=[0,1,2,2,2][level]??2;
+  available.sort((a,b)=>Math.abs(a.tier-target)-Math.abs(b.tier-target));
+ }
  const selected=[];
  while(selected.length<count&&available.length){
   const tryRows=available.splice(0,count-selected.length);
@@ -1058,7 +1092,7 @@ async function takePool(db,scope,owner,subject,avoid,count,partial=false){
  const sources=[...new Map(won.flatMap(r=>JSON.parse(r.refs)).map(src=>[JSON.stringify(src),src])).values()];
  return {answer:JSON.stringify({questions:won.map(r=>JSON.parse(r.item))}),basis:sources.length?'book':'topic',sources};
 }
-async function fillPool(env,scope,subject,unit,chunks,locale,index){
+async function fillPool(env,scope,subject,unit,chunks,locale,index,level){
  const db=env.DB,now=Date.now(),token=crypto.randomUUID();
  const slot={slot:index};
  const claimed=await db.prepare('INSERT INTO quiz_work19(scope,slot,token,expires) VALUES(?,?,?,?) ON CONFLICT(scope,slot) DO UPDATE SET token=excluded.token,expires=excluded.expires WHERE expires<?').bind(scope,index,token,now+43000,now).run();
@@ -1068,11 +1102,14 @@ async function fillPool(env,scope,subject,unit,chunks,locale,index){
   const refs=shuffled(chunks).map(c=>c.text.slice(0,680));
   const skill=skillFor(subject);
   const instruction=`ولّد ٤ أسئلة مستقلة ومختلفة حصراً في المادة ${subject}. ${locale==='en'?'Write in English.':locale==='fr'?'Réponds en français.':'اكتب بالعربية.'}
-${examLevel} ${skill} ${templateGuide} ${styleFor(chunks)}
+${levels[level]??examLevel} ${skill} ${templateGuide} ${styleFor(chunks)}
 ${refs.length?'استند حصراً إلى المراجع.':'التزم بالمعلومات المؤكدة في الدرس ولا تنسبها إلى كتاب.'}
 نوّع المهارات وركّز على ${focus}. أعد JSON فقط {"questions":[{"prompt":"...","options":["...","...","...","..."],"answerIndex":0,"explanation":"تعليل مختصر"}]}. الفهرس يبدأ من صفر.`;
   const params={messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({unit,refs,variant:token})}],temperature:0.72,chat_template_kwargs:{enable_thinking:false},max_completion_tokens:2100};
-  const result=await bounded(tutorAnswer(env,params,true,[],4,chunks,unit,subject,true),39000);
+  const safe=subjectSkills.has(subject)&&chunks.length&&chunks.every(c=>c.id?.startsWith('page-')&&c.subject===subject)&&
+    (unit.length<=60&&/^[a-zA-Zء-ي٠-٩0-9 ]+$/u.test(unit)&&chunks.some(c=>normalized(c.text).includes(normalized(unit))));
+  const service=safe?{AI:env.AI,TEACHER_TEXT:env.TEACHER_TEXT,OPENROUTER_API_KEY:env.OPENROUTER_API_KEY,serverBookTask:true}:env;
+  const result=await bounded(tutorAnswer(service,params,true,[],4,chunks,unit,subject,true),39000);
   if(!result)return false;
   const sources=JSON.stringify(chunks.map(c=>({title:c.book_title,subject,page:c.page})));
   await db.batch(JSON.parse(result).questions.map(q=>db.prepare('INSERT OR IGNORE INTO quiz_pool19(scope,stem,item,refs,created) VALUES(?,?,?,?,?)').bind(scope,stemKey(q.prompt),JSON.stringify(q),sources,Date.now())));
@@ -1081,10 +1118,10 @@ ${refs.length?'استند حصراً إلى المراجع.':'التزم بال�
   await db.prepare('DELETE FROM quiz_work19 WHERE scope=? AND token=?').bind(scope,token).run();
  }
 }
-async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx,meter){
+async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx,meter,level){
  const db=env.DB;
  await initPool(db);
- const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([subject,unit,locale,chunks.length?'book':'topic'])));
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([subject,unit,locale,level,chunks.length?'book':'topic'])));
  const scope=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
  const read=partial=>takePool(db,scope,owner,subject,avoid,count,partial);
  const cached=await read(false);
@@ -1093,7 +1130,7 @@ async function pooledQuiz(env,owner,subject,unit,locale,avoid,count,chunks,ctx,m
  if(!busy&&meter)await meter();
  let failure;
  const start=Math.floor(Math.random()*8);
- const jobs=Array.from({length:busy?0:3},(_,i)=>fillPool(env,scope,subject,unit,chunks,locale,(start+i)%8).catch(e=>{failure=e;return false}));
+ const jobs=Array.from({length:busy?0:3},(_,i)=>fillPool(env,scope,subject,unit,chunks,locale,(start+i)%8,level).catch(e=>{failure=e;return false}));
  const done=Promise.all(jobs);
  ctx?.waitUntil(done);
  let active=true;
@@ -1177,6 +1214,7 @@ async function chat(request, env, attached = false,ctx) {
   const examCount=Number(body.examCount);
   const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
   const query = message.replace(/^(?:أجب باللغة العربية\.|Respond entirely in English, even if the source or question is Arabic\. Translate the explanation, question labels and options; preserve formulas and proper names\.)\r?\n/u,'').trim();
+  const level=Number.isInteger(body.difficulty)&&levels[body.difficulty]?body.difficulty:undefined;
   const preset=!attached&&exam&&body.quizFormat==='json'&&env.TEXTBOOKS&&(longPreset(message)||/^(?:طلب الطالب: )?أنشئ (?:امتحانًا قصيرًا من 3 أسئلة اختيار من متعدد\.|امتحان أولمبياد من 3 أسئلة\. اربط مفهومين واستنتج عكسيًا وغيّر الفرضيات\. استبعد أقرب مشتت بالتعليل\.)$/mu.test(message));
   if(preset)await rateLimit(env,'exam-read:'+identity.userId,120);
   else if(!attached)await meter();
@@ -1186,7 +1224,7 @@ async function chat(request, env, attached = false,ctx) {
   const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions .slice(-40).map(q=>text(q,100)).filter(Boolean):[];
   const structured=exam&&body.quizFormat==='json';
   if(preset&&body.locale!=='en'&&body.locale!=='fr'){
-    const ready=await preparedExam(env.DB,identity.userId,preparedFor(subject,unit),avoid,examCount);
+    const ready=await preparedExam(env.DB,identity.userId,preparedFor(subject,unit),avoid,examCount,level);
     if(ready)return json(ready);
   }
   const usePool=preset&&examCount<=3&&(subjectSkills.has(subject)||(!subject&&body.allowTopicQuiz===true&&unit.length>1));
@@ -1199,11 +1237,11 @@ async function chat(request, env, attached = false,ctx) {
   const topicOnly=structured&&!attached&&!chunks.length&&body.allowTopicQuiz===true&&unit.length>1;
   if(exam&&!attached&&!chunks.length&&!topicOnly)return json({error:'تعذّر العثور على نص من الكتاب. حدّد المادة والدرس أو أرفق الصفحة.'},422);
   if(usePool){
-    const pooled=await bounded(pooledQuiz(env,identity.userId,subject,unit,body.locale==='fr'?'fr':body.locale==='en'?'en':'ar',avoid,examCount,chunks,ctx,meter),46000);
+    const pooled=await bounded(pooledQuiz(env,identity.userId,subject,unit,body.locale==='fr'?'fr':body.locale==='en'?'en':'ar',avoid,examCount,chunks,ctx,meter,level),46000);
     return pooled?json(pooled):json({error:'يجري تجهيز دفعة أخرى من الأسئلة.'},502);
   }
   const rigor = exam || attachmentQuiz
-    ? `\nلكل سؤال حتى في الاختبار القصير: ${examLevel} ${skillFor(subject)} نوّع بين كشف فرضية خفية ومثال مضاد وتمييز تفسيرين متنافسين. بيّن في التعليل لماذا يحسم القيد الإجابة ويستبعد أقرب بديل. لا تكشف الحل في صياغة السؤال. عند وجود مرفق استخدمه حصراً ولا تخترع ما لا يُقرأ.`
+    ? `\nلكل سؤال حتى في الاختبار القصير: ${levels[level]??examLevel} ${skillFor(subject)} نوّع بين كشف فرضية خفية ومثال مضاد وتمييز تفسيرين متنافسين. بيّن في التعليل لماذا يحسم القيد الإجابة ويستبعد أقرب بديل. لا تكشف الحل في صياغة السؤال. عند وجود مرفق استخدمه حصراً ولا تخترع ما لا يُقرأ.`
     : "";
   const bank=structured&&!attached&&chunks.length&&env.TEXTBOOKS&&subject;
   const past=bank?await examHistory(env.DB,identity.userId,subject):[];
@@ -1305,7 +1343,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v30" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v31" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

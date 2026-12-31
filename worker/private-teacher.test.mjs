@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v30'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v31'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -752,4 +752,24 @@ test('Cloudflare drafts both exams and rounds, Groq checks the answer independen
  const result=await tutorAnswer(env,{messages:[{role:'user',content:'quiz'}],temperature:0.6,max_completion_tokens:1800},true,[],1,[],'هندسة','الرياضيات',true);
  assert.deepEqual(trace,['draft','review']);
  assert.equal(JSON.parse(result).questions[0].answerIndex,1);
+});
+
+test('free routing is restricted to server exercises and fails over on quota',async t=>{
+ const {textInference,CHAT_MODEL}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {textInference,CHAT_MODEL}').toString('base64'));
+ const env={OPENROUTER_API_KEY:'test',AI:{run:async()=>({response:'local'})}};
+ const input={messages:[{role:'user',content:'test'}],max_completion_tokens:500};
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  calls.push(JSON.parse(opts.body));
+  return calls.length===1?Response.json({choices:[{finish_reason:'stop',message:{content:'approved'}}]}):new Response('',{status:429});
+ });
+ const ask=kind=>textInference(env,CHAT_MODEL,input,kind);
+ assert.equal((await ask('quiz')).response,'local');
+ env.serverBookTask=true;
+ assert.equal((await ask('chat')).response,'local');
+ assert.equal((await ask('quiz')).response,'approved');
+ assert.equal((await ask('review')).response,'local');
+ assert.equal((await ask('quiz')).response,'local');
+ assert.equal(calls.length,2);
+ for(const c of calls){assert.ok(c.model.endsWith(':free'));assert.equal(c.provider.max_price.prompt,0)}
 });
