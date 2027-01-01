@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v52 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v53 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -414,16 +414,16 @@ async function bookInference(env,input,kind,accept){
  if(!pauses){pauses=new Map();routerPause.set(owner,pauses)}
  if(Date.now()<(pauses.get('*')||0))return;
  const deadline=Date.now()+({external:27000,summary:20500,review:11000,quiz:20000}[kind]||15000);
- const order=kind==='external'?[1,3,0,2]:kind==='review'?[1,0,3,2]:kind==='summary'?[1,0,2,3]:[0,1,2,3];
+ const order=kind==='external'?[-2,1,3,0,2]:kind==='review'?[1,0,3,2]:kind==='summary'?[1,0,2,3]:[0,1,2,3];
  const deepseek=await activeDeepSeek(env);
  if(deepseek)order.unshift(-1);
  for(const i of order){
-  const model=i===-1?deepseek:freeModels[i];
-  if(!model.endsWith(':free')||Date.now()<(pauses.get(model)||0))continue;
+  const model=i===-2?'openrouter/free':i===-1?deepseek:freeModels[i];
+  if((i!==-2&&!model.endsWith(':free'))||Date.now()<(pauses.get(model)||0))continue;
   const remaining=deadline-Date.now();
   if(remaining<800)return;
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),Math.min(remaining,kind==='external'?6200:kind==='quiz'?10500:kind==='review'?5500:i===0?15600:4300));
+  const timer=setTimeout(()=>controller.abort(),Math.min(remaining,kind==='external'?(i===-2?11500:4600):kind==='quiz'?10500:kind==='review'?5500:i===0?15600:4300));
   try{
    const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
     method:'POST',redirect:'manual',signal:controller.signal,
@@ -431,11 +431,11 @@ async function bookInference(env,input,kind,accept){
     body:JSON.stringify({model,messages:input.messages,
       provider:{data_collection:'deny',max_price:{prompt:0,completion:0}},
       temperature:input.temperature,max_tokens:input.max_completion_tokens,
-      ...(!model.startsWith('google/')?{reasoning:{effort:'low',exclude:true}}:{})})
+      ...(i!==-2&&!model.startsWith('google/')?{reasoning:{effort:'low',exclude:true}}:{})})
    });
    if(!response.ok){
     const status=response.status;
-    if(kind==='external')console.warn('Free text status',model,status);
+    if(kind==='external')input.statuses.push(status);
     const delay=Math.max(30,Math.min(3600,Number(response.headers.get('Retry-After'))||60));
     await response.body?.cancel();
     if(status===401||status===402||status===403||status>=300&&status<400){
@@ -447,7 +447,9 @@ async function bookInference(env,input,kind,accept){
    const option=(await response.json()).choices?.[0];
    const v=option?.message?.content?.trim().replace(/^```(?:json)?\s*|\s*```$/giu,'');
    if(option?.finish_reason==='stop'&&typeof v==='string'&&accept(v))return {response:v,model};
+   if(kind==='external')input.statuses.push('empty');
   }catch{
+   if(kind==='external')input.statuses.push(controller.signal.aborted?'timeout':'network');
    pauses.set(model,Date.now()+15000);
   }finally{clearTimeout(timer)}
  }
@@ -1615,11 +1617,15 @@ async function externalQuestion(env,question){
    .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi,'[id]')
    .replace(/(?:\+?[\d٠-٩][ -]?){9,}/g,'[number]');
  if(!clean)return json({answer:'اكتب بعد OpenRouter: سؤالًا بدون معلومات شخصية. سيُرسل هذا السؤال فقط لخدمة خارجية.',sources:[],basis:'notice'});
- const result=await bookInference(env,{messages:[
+ const statuses=[];
+ const result=await bookInference(env,{statuses,messages:[
   {role:'system',content:'أنت معلم لطلاب الثانوية. أجب عن السؤال بدقة بلغة الطالب، مع تفسير مختصر. إذا نقصت المعطيات اطلب توضيحًا. لا تدّع الوصول إلى كتب الطالب أو محادثاته.'},
   {role:'user',content:clean}
  ],temperature:0.3,max_completion_tokens:1000},'external',v=>v.length>0);
- if(!result)return json({answer:'تعذّر الحصول على رد من نماذج OpenRouter المجانية الآن. حاول لاحقًا.',sources:[],basis:'notice'});
+ if(!result){
+  const reason=statuses.includes(429)?'هناك ضغط أو حدّ استخدام مؤقت.':statuses.includes(402)?'رفض المزوّد الطلب بسبب حدّ الرصيد.':statuses.includes('timeout')?'تجاوز الطلب وقت الانتظار.':'حاول لاحقًا.';
+  return json({answer:'تعذّر الحصول على رد من نماذج OpenRouter المجانية الآن. '+reason,sources:[],basis:'notice',attempts:statuses});
+ }
  return json({answer:result.response,sources:[],basis:'free-model',model:result.model});
 }
 
@@ -1916,7 +1922,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v52" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v53" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

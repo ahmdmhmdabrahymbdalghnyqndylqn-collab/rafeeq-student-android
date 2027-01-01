@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v52'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v53'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -1039,7 +1039,7 @@ test('open question on shared quota requires explicit one-message consent and ne
  const d=await (await ask('OpenRouter: '+question+' user@example.org')).json();
  assert.match(d.answer,/الضوء/);
  assert.equal(calls.length,1);
- assert.match(calls[0].model,/:free$/);
+ assert.equal(calls[0].model,'openrouter/free');
  assert.equal(calls[0].provider.data_collection,'deny');
  assert.deepEqual(calls[0].provider.max_price,{prompt:0,completion:0});
  assert.doesNotMatch(JSON.stringify(calls),/hidden notes|private history|user@example/);
