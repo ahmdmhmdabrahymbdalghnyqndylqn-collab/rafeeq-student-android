@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v44'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v45'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -817,7 +817,7 @@ test('Arabic lesson requests handle mobile spelling without swallowing specific 
   const res=await libraryFallback({},q,'',[]);
   assert.ok(res,q);assert.match((await res.json()).answer,/int main/);
  }
- for(const q of ['سي بلس','اشرحلي لغة سي','اشرحلي الفرق بين سي بلس بلس وبايثون','اشرحلي المؤشرات في لغة سي بلس بلس'])
+ for(const q of ['سي بلس','اشرحلي لغة سي','اشرحلي الفرق بين سي بلس بلس وبايثون','اشرحلي مشكلة في كود سي بلس بلس','اشرحلي المؤشرات في لغة سي بلس بلس'])
   assert.equal(await libraryFallback({},q,'',[]),undefined);
  assert.ok(await libraryFallback({},'اشرحلى قانون أوم','الفيزياء',[]));
  assert.ok(await libraryFallback({},'اشرحلى الاستعارة','اللغة العربية',[]));
@@ -885,7 +885,7 @@ test('uncatalogued lessons use indexed material only and reuse successful public
  assert.equal(calls.length,1);assert.doesNotMatch(calls[0],/اشرحلي|اشرح المقاومة/);
 });
 
-test('comparisons return to teacher after all free providers are busy',async t=>{
+test('comparisons use saved explanations after all free providers are busy',async t=>{
  const calls=[],env=makeEnv('شرح من المعلم',calls);
  env.OPENROUTER_API_KEY='test';
  let routes=0;
@@ -894,6 +894,6 @@ test('comparisons return to teacher after all free providers are busy',async t=>
   routes++;return new Response('',{status:429});
  });
  const res=await worker.fetch(request('/chat',{message:'قارن بين الطباق والجناس',locale:'ar',subject:'اللغة العربية'},{authorization:'Bearer test'}),env);
- assert.equal((await res.json()).answer,'شرح من المعلم');
+ const reply=await res.json();assert.equal(reply.basis,'lesson-notes');assert.match(reply.answer,/الجناس/);assert.match(reply.answer,/الطباق/);
  assert.equal(routes,4);
 });
