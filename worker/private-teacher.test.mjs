@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v50'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v51'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -1019,4 +1019,29 @@ test('standalone Arabic practice serves the right subject without AI, remembers 
  assert.ok(fallback.sources.length && fallback.sources.every(r=>r.subject==='التاريخ'));
  assert.equal((await ask('حل الأسئلة','التاريخ')).answer.match(/الإجابة الصحيحة/g).length,3);
  assert.equal((await ask('بدي مسألة','الفيزياء',roomId,'الدرس الثالث')).sources?.length,0);
+});
+
+test('open question on shared quota requires explicit one-message consent and never exports history',async t=>{
+ const env=makeEnv('',[]);
+ env.OPENROUTER_API_KEY='test';
+ env.AI.run=async()=>{throw Error('daily quota')};
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  if(url.startsWith('https://test.invalid'))return Response.json({id:roomId});
+  calls.push(JSON.parse(opts.body));
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'ينكسر الضوء عند انتقاله بين الماء والهواء.'}}]});
+ });
+ const ask=message=>worker.fetch(request('/chat',{locale:'ar',message:'أجب باللغة العربية.\n'+message,history:[{role:'user',content:'private history'}],unit:'hidden notes'},{authorization:'Bearer test'}),env);
+ const question='لماذا تنكسر صورة الملعقة؟';
+ const info=await (await ask(question)).json();
+ assert.match(info.answer,/OpenRouter/);
+ assert.equal(calls.length,0);
+ const d=await (await ask('OpenRouter: '+question+' user@example.org')).json();
+ assert.match(d.answer,/الضوء/);
+ assert.equal(calls.length,1);
+ assert.match(calls[0].model,/:free$/);
+ assert.equal(calls[0].provider.data_collection,'deny');
+ assert.deepEqual(calls[0].provider.max_price,{prompt:0,completion:0});
+ assert.doesNotMatch(JSON.stringify(calls),/hidden notes|private history|user@example/);
+ assert.match(calls[0].messages.at(-1).content,/الملعقة/);
 });
