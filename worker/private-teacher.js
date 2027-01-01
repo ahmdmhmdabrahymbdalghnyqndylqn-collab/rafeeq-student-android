@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v48 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v49 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -1545,7 +1545,9 @@ async function libraryFallback(env,query,subject,chunks,alreadyTried=false){
 
 // Only match a request for one new exercise. Never replace a student's own problem.
 function practiceIntent(query,selected,unit){
- const q=stemKey(query).replace(/ى/g,'ي').replace(/ة/g,'ه')
+ // The Android client adds formatting instructions for correctly spelled plurals.
+ const request=query.replace(/^أجب باللغة العربية\. لكل سؤال استخدم سطر سؤال:[^\n]*\n/u,'');
+ const q=stemKey(request).replace(/ى/g,'ي').replace(/ة/g,'ه')
   .replace(/^(?:لو سمحت |من فضلك )/,'').replace(/ (?:لو سمحت|من فضلك)$/,'');
  if(/^(?:حل التمرين|حل (?:ال)?(?:اس[ئاي]له|تمارين|مسائل)|حل المساله السابقه|حل اخر تمرين|حل تمريني)$/.test(q))return {solution:true};
  const match=q.match(/^(?:(?:انا )?(?:بدي|عايز|عاوزه|عاوز|اريد|ممكن|اديني|اعطيني|اعطني|هات|جيبلي|جيب لي|اعمل لي|اعملي) )?(?:(اس[ئاي]له|تمارين|مسائل|تدريبات)|مساله|مسئله|مسله|سؤال|تمرين|تدريب)(?: (.*))?$/u);
@@ -1878,7 +1880,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v48" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v49" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
