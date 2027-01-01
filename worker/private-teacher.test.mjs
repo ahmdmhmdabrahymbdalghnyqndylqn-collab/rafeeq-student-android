@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v45'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v46'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -524,13 +524,13 @@ test('physics lesson one serves four different full exams, isolation and all thr
  const {preparedFor,preparedExam,verifiedQuiz}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {preparedFor,preparedExam,verifiedQuiz}').toString('base64'));
  const subject='الفيزياء';
  const rows=preparedFor(subject,'الدرس الأول');
- assert.equal(rows.length,60);
+ assert.equal(rows.length,84);
  assert.ok(preparedFor('اللغة العربية','الدرس الأول').every(r=>r.source.subject==='اللغة العربية'));
  assert.equal(preparedFor(subject,'الدرس الثاني').length,0);
  assert.equal(preparedFor('','الدرس الأول').length,0);
  assert.equal(preparedFor('','الاستعارة').length,30);
  const contest=preparedFor(subject,'الدرس الأول',true);
- assert.equal(new Set(contest.map(r=>r.question.prompt)).size,90);
+ assert.equal(new Set(contest.map(r=>r.question.prompt)).size,114);
  for(const r of [...contest,...preparedFor('','الاستعارة')]){
   assert.ok(verifiedQuiz({questions:[r.question]},[],1),r.question.prompt);
   assert.ok(!helpers.subjectConflict(r.source.subject,r.question.prompt));
@@ -553,6 +553,11 @@ test('physics lesson one serves four different full exams, isolation and all thr
    }
   }
   assert.equal(seen.size,60);
+  for(let j=0;j<8;j++){
+   const extra=await preparedExam(db,'student',rows,[],3);
+   for(const q of JSON.parse(extra.answer).questions)seen.add(q.prompt);
+  }
+  assert.equal(seen.size,84);
   assert.equal(await preparedExam(db,'student',rows,[],1),null);
  }finally{sql.close()}
  for(const difficulty of ['easy','medium','hard']){
@@ -896,4 +901,37 @@ test('comparisons use saved explanations after all free providers are busy',asyn
  const res=await worker.fetch(request('/chat',{message:'قارن بين الطباق والجناس',locale:'ar',subject:'اللغة العربية'},{authorization:'Bearer test'}),env);
  const reply=await res.json();assert.equal(reply.basis,'lesson-notes');assert.match(reply.answer,/الجناس/);assert.match(reply.answer,/الطباق/);
  assert.equal(routes,4);
+});
+
+test('DeepSeek is eligible only at zero cost with an explicit free id and no paid fallback',async t=>{
+ const {freeDeepSeek,bookInference}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {freeDeepSeek,bookInference}').toString('base64'));
+ const id='deepseek/deepseek-r1:free', pricing={prompt:'0',completion:'0'};
+ assert.equal(freeDeepSeek([{id,pricing}]),id);
+ for(const candidate of [{id:'deepseek/deepseek-r1',pricing},{id:'other/test:free',pricing},{id,pricing:{...pricing,request:'0.005'}},{id,pricing:{prompt:'0'}}])assert.equal(freeDeepSeek([candidate]),'');
+ const env={AI:{},OPENROUTER_API_KEY:'test',DB:{prepare:()=>({bind:()=>({first:async()=>({model:id})})})}};
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+   const payload=JSON.parse(opts.body);calls.push(payload.model);
+   assert.deepEqual(payload.provider.max_price,{prompt:0,completion:0});
+   if(payload.model===id)return new Response('',{status:429});
+   return Response.json({choices:[{finish_reason:'stop',message:{content:'ready'}}]});
+ });
+ const answer=await bookInference(env,{messages:[]},'quiz',()=>true);
+ assert.equal(answer.response,'ready');
+ assert.deepEqual(calls,[id,'recursive/flint-v1.1:free']);
+});
+
+test('DeepSeek exercise bank has independent numeric solutions and valid distractors',async()=>{
+ const {practiceSpecs,deepSeekPractice,verifiedQuiz}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {practiceSpecs,deepSeekPractice,verifiedQuiz}').toString('base64'));
+ const all=['الفيزياء','الرياضيات التطبيقية','الرياضيات البحتة'].flatMap(s=>deepSeekPractice(s,'الدرس الأول'));
+ assert.equal(new Set(all.map(r=>r.question.prompt)).size,72);
+ assert.equal(deepSeekPractice('الأحياء','الدرس الأول').length,0);
+ for(const [index,{question:q}] of all.entries()){
+  const group=Math.floor(index/12),[a,b,c]=practiceSpecs[group][index%12];
+  let poly=[1];
+  for(let i=0;i<a+4;i++)poly=[...poly,0].map((v,k)=>v+(group===4?-b:b)*(poly[k-1]||0));
+  const expected=[(a+c)*b-c*b,((2*a+b)*c-a*c)/c,a*b*c/b,a*b*(b+c)/b-a*b,poly[c],c*poly[c]/poly[c-1]][group];
+  assert.equal(Number(q.options[q.answerIndex]),expected);
+  assert.ok(verifiedQuiz({questions:[q]},[],1),q.prompt);
+ }
 });

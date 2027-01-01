@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v45 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v46 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -375,6 +375,32 @@ const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
 // OpenRouter receives only server-assembled textbook exercises. Never route
 // chat transcripts, uploads, device identifiers or arbitrary lesson notes.
 const freeModels=['recursive/flint-v1.1:free','google/gemma-4-26b-a4b-it:free','z-ai/glm-5.3:free','google/gemma-4-31b-it:free'];
+// No credentials or user input on the catalog fetch. Expire stale listings even if cron fails.
+function freeDeepSeek(list){
+ return list.filter(({id,pricing})=>/^deepseek\/deepseek-(?:r1|v[3-9])[a-z0-9.-]*:free$/.test(id)
+   && ['prompt','completion'].every(k=>/^0(?:\.0+)?$/.test(String(pricing?.[k])))
+   && Object.values(pricing).every(v=>Number(v)===0))
+   .map(m=>m.id).sort().reverse()[0]||'';
+}
+async function checkDeepSeek(env){
+ if(!env.OPENROUTER_API_KEY?.trim()||!env.DB)return;
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),6000);
+ try{
+  const res=await fetch('https://openrouter.ai/api/v1/models',{signal:ctrl.signal,redirect:'manual'});
+  if(!res.ok)return;
+  const model=freeDeepSeek((await res.json()).data);
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS free_catalog(id INTEGER PRIMARY KEY,model TEXT,expires INTEGER)').run();
+  await env.DB.prepare('INSERT OR REPLACE INTO free_catalog VALUES(1,?,?)').bind(model,Date.now()+4*3600000).run();
+ }finally{clearTimeout(timer)}
+}
+async function activeDeepSeek(env){
+ if(!env.DB)return;
+ try{
+  const row=await env.DB.prepare('SELECT model FROM free_catalog WHERE id=1 AND expires>?').bind(Date.now()).first();
+  if(/^deepseek\/deepseek-(?:r1|v[3-9])[a-z0-9.-]*:free$/.test(row?.model))return row.model;
+ }catch{ /* A missing catalog on the first deploy leaves existing routing intact. */ }
+}
+
 const routerPause=new WeakMap();
 async function bookInference(env,input,kind,accept){
  const key=env.OPENROUTER_API_KEY?.trim();
@@ -385,8 +411,10 @@ async function bookInference(env,input,kind,accept){
  if(Date.now()<(pauses.get('*')||0))return;
  const deadline=Date.now()+({summary:20500,review:11000,quiz:20000}[kind]||15000);
  const order=kind==='review'?[1,0,3,2]:kind==='summary'?[1,0,2,3]:[0,1,2,3];
+ const deepseek=await activeDeepSeek(env);
+ if(deepseek)order.unshift(-1);
  for(const i of order){
-  const model=freeModels[i];
+  const model=i===-1?deepseek:freeModels[i];
   if(!model.endsWith(':free')||Date.now()<(pauses.get(model)||0))continue;
   const remaining=deadline-Date.now();
   if(remaining<800)return;
@@ -549,7 +577,7 @@ async function competition(request, env) {
     const prior=Array.isArray(body.avoidQuestions)?body.avoidQuestions.filter(p=>typeof p==='string').map(stemKey):[];
     const tier={easy:0,medium:1,hard:2}[difficulty];
     const candidates=shuffled(preparedFor(subject,secondBiology?'الدرس الثاني':'الدرس الأول',true)).filter(r=>!prior.includes(stemKey(r.question.prompt)));
-    const questions=candidates.filter(r=>r.tier===tier).slice(0,count).map(({question,source,second})=>({...question,subject,sources:second?[source,second]:[source]}));
+    const questions=spreadPractice(candidates.filter(r=>r.tier===tier),prior).slice(0,count).map(({question,source,second})=>({...question,subject,sources:second?[source,second]:[source]}));
     if(questions.length)return json({questions});
   }
   const groups = await Promise.all(subjects.map(name =>
@@ -1047,7 +1075,66 @@ function curriculumRows(subject,unit){
  return rows;
 }
 
+// Parameter sets designed locally with DeepSeek R1 Distill Qwen 1.5B.
+// Only integers are imported. Calculate keys and explanations independently.
+const practiceSpecs=[[[2,3,2],[2,4,4],[3,5,2],[3,5,3],[4,5,5],[5,4,2],[6,3,2],[7,5,3],[8,5,4],[9,6,2],[9,6,4],[9,6,5]],[[4,2,3],[8,5,4],[9,7,5],[6,4,2],[7,6,3],[9,6,5],[8,7,4],[5,4,2],[2,3,5],[6,5,4],[2,4,5],[3,6,5]],[[9,5,3],[8,7,4],[6,2,4],[7,6,5],[5,3,2],[4,9,5],[3,6,2],[2,8,5],[9,4,3],[6,3,5],[7,4,2],[8,6,5]],[[5,8,3],[4,9,2],[5,7,2],[5,9,4],[7,6,3],[5,8,2],[5,6,2],[4,7,3],[5,6,3],[7,5,3],[4,8,3],[5,7,4]],[[3,2,3],[4,2,5],[5,2,3],[5,2,5],[6,2,3],[6,2,5],[7,2,3],[7,2,5],[8,2,3],[8,2,5],[9,2,3],[9,2,5]],[[2,3,4],[7,6,3],[8,2,5],[9,7,2],[6,5,4],[3,4,5],[2,3,3],[6,4,4],[7,5,5],[8,6,5],[9,7,5],[6,5,5]]];
+function deepSeekPractice(subject,unit){
+ const label=stemKey(unit);
+ const first=/^(?:(?:الدرس|درس) )?(?:الاول|1)$/u.test(label);
+ let groups=[];
+ if(subject==='الفيزياء'&&matchesPhysicsOne(subject,unit))groups=[0,1];
+ if(['الرياضيات التطبيقية','الرياضيات'].includes(subject)&&(first||['العزوم','عزم قوة'].includes(label)))groups.push(2,3);
+ if(['الرياضيات البحتة','الرياضيات'].includes(subject)&&(first||['ذات الحدين','نظرية ذات الحدين','مفكوك ذات الحدين'].includes(label)))groups.push(4,5);
+ const rows=[];
+ for(const g of groups)practiceSpecs[g].forEach(([a,b,c],j)=>{
+  const n=a+4;
+  const choose=(n,k)=>{let x=1;for(let i=1;i<=k;i++)x=x*(n+1-i)/i;return x};
+  let prompt,key,explanation;
+  if(g===0){
+   prompt=`يمر تيار مقداره ${a+c} أمبير شرقًا مدة ${b} ث، ثم ${c} أمبير غربًا للمدة نفسها. كم كولومًا انتقل صافيًا نحو الشرق؟`;
+   key=a*b;explanation=`الشحنتان متعاكستان، فنطرح التيارين ثم نضرب في زمن كل مرحلة. (${a+c} − ${c}) × ${b} = ${key} كولوم.`;
+  }else if(g===1){
+   prompt=`نبضة طولها ${2*c} ث مررت ${(2*a+b)*c} كولوم في اتجاه ثابت. تيار النصف الأول ${a} أمبير. ما شدة تيار النصف الثاني بالأمبير؟`;
+   key=a+b;explanation=`في البداية مرت ${a*c} كولوم. نقسم الشحنة المتبقية وهي ${key*c} كولوم على ${c} ثوان فنحصل على ${key} أمبير.`;
+  }else if(g===2){
+   prompt=`تتزن رافعة مهملة الوزن بحمل ${a*b} نيوتن ذراعه ${c} سم وقوة مضادة للعزم ذراعها ${b} سم. كم نيوتنًا تبلغ القوة؟`;
+   key=a*c;explanation=`نساوي مقداري العزمين فنقسم ${a*b} × ${c} على ${b}، فتكون القوة ${key} نيوتن.`;
+  }else if(g===3){
+   prompt=`قوة مقدارها ${a*b} نيوتن ذراعها ${b+c} سم. إذا نقص الذراع ${c} سم، فكم نيوتنًا نضيف إلى القوة ليبقى العزم ثابتًا؟`;
+   key=a*c;explanation=`القوة الجديدة ${a*(b+c)} نيوتن بثبات حاصل ضرب القوة في ذراعها. مقدار الزيادة ${key} نيوتن.`;
+  }else if(g===4){
+   prompt=`كم يبلغ معامل س أس ${n-c} في مفكوك (س − ${b}) أس ${n} عند ترتيب الحدود تنازليًا؟`;
+   key=choose(n,c)*(-b)**c;explanation=`نختار ${c} عوامل ثابتة من ${n} بعدد طرق ${choose(n,c)} ثم نضرب في (${-b}) أس ${c} فنحصل على ${key}.`;
+  }else{
+   prompt=`نرتب مفكوك (س + ${b}) أس ${n} تنازليًا. إذا ضربنا معامل الحد رقم ${c+1} في ${c} ثم قسمناه على معامل الحد رقم ${c} فما الناتج؟`;
+   key=(n-c+1)*b;explanation=`نسبة المعاملين تساوي (${n} − ${c} + ١) × ${b} على ${c}. بالضرب في ${c} نحصل على ${key}.`;
+  }
+  const alternatives=[a*b,a*c,b*c,(a+c)*b,(a+b)*c,a*(b+c),a,b,c,key*2,key+1,key-1];
+  const distractors=[...new Set(g===4?[-key,key*b,-key*b]:alternatives)].filter(x=>x!==key);
+  const options=shuffled([key,...distractors.slice(0,3)].map(String));
+  rows.push({family:g,source:{subject,title:'تدريبات رفيق · DeepSeek R1',page:g*12+j+1},tier:g%2?2:1,
+    question:{prompt,options,answerIndex:options.indexOf(String(key)),explanation}});
+ });
+ return rows;
+}
+
+// Keep alternate number sets behind unrelated questions until the bank is depleted.
+function spreadPractice(rows,avoid=[]){
+ const used=new Set(),first=[],rest=[];
+ for(const row of rows){
+  if(row.family===undefined){first.push(row);continue}
+  const shape=value=>stemKey(value.slice(0,85)).replace(/\d+/g,'#');
+  const shapePrefix=shape(row.question.prompt).slice(0,55);
+  if(used.has(row.family)||avoid.some(q=>shape(q).startsWith(shapePrefix)))rest.push(row);
+  else {used.add(row.family);first.push(row)}
+ }
+ return first.concat(rest);
+}
 function preparedFor(subject,unit,competition=false){
+ const rows=baseExercises(subject,unit,competition);
+ return rows.concat(deepSeekPractice(subject,unit));
+}
+function baseExercises(subject,unit,competition=false){
  if(matchesPhysicsOne(subject,unit)){
   const entries=competition?[...physicsRows,...physicsCompetitionExtras]:physicsRows;
   return entries.map(([page,prompt,correct,b,c,d,explanation],i)=>{
@@ -1066,11 +1153,12 @@ async function preparedExam(db,owner,rows,avoid,count,level){
  const subject=rows[0].source.subject;
  const previous=await examHistory(db,owner,subject);
  // Client history may contain just the leading 100 characters of a question.
- const available=shuffled(rows).filter(({question:q})=>!previous.includes(stemKey(q.prompt))&&!avoid.some(p=>stemKey(q.prompt.slice(0,100))===stemKey(p)));
+ let available=shuffled(rows).filter(({question:q})=>!previous.includes(stemKey(q.prompt))&&!avoid.some(p=>stemKey(q.prompt.slice(0,100))===stemKey(p)));
  if(level!==5){
   const target=[0,1,2,2,2][level]??2;
   available.sort((a,b)=>Math.abs(a.tier-target)-Math.abs(b.tier-target));
  }
+ available=spreadPractice(available,avoid);
  const selected=[];
  while(selected.length<count&&available.length){
   const tryRows=available.splice(0,count-selected.length);
@@ -1133,7 +1221,7 @@ ${refs.length?'استند حصراً إلى المراجع.':'التزم بال�
   const safe=subjectSkills.has(subject)&&chunks.length&&chunks.every(c=>c.id?.startsWith('page-')&&c.subject===subject)&&
     (unit.length<=60&&/^[a-zA-Zء-ي٠-٩0-9 ]+$/u.test(unit)&&chunks.some(c=>normalized(c.text).includes(normalized(unit))));
   if(freeOnly&&!safe)return false;
-  const service=safe?{AI:env.AI,TEACHER_TEXT:env.TEACHER_TEXT,OPENROUTER_API_KEY:env.OPENROUTER_API_KEY,serverBookTask:true,freeOnly}:env;
+  const service=safe?{AI:env.AI,DB:env.DB,TEACHER_TEXT:env.TEACHER_TEXT,OPENROUTER_API_KEY:env.OPENROUTER_API_KEY,serverBookTask:true,freeOnly}:env;
   const result=await bounded(tutorAnswer(service,params,true,[],4,chunks,unit,subject,true),39000);
   if(!result)return false;
   const sources=JSON.stringify(chunks.map(c=>({title:c.book_title,subject,page:c.page})));
@@ -1716,7 +1804,10 @@ async function warmBooks(env,time){
  console.log('book rotation',subject,level,added?'reviewed':'skipped');
 }
 export default {
-  async scheduled(event,env){await warmBooks(env,event.scheduledTime)},
+  async scheduled(event,env){
+    await checkDeepSeek(env).catch(()=>console.warn('Free model catalog unavailable'));
+    await warmBooks(env,event.scheduledTime);
+  },
   async fetch(request, env,ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
@@ -1724,7 +1815,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v45" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v46" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
