@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v47'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v48'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -319,6 +319,25 @@ test('upstream failure details never reach logs or the client',async t=>{
  assert.ok(log.mock.calls.every(c=>c.arguments.every(arg=>!String(arg).includes(marker))));
 });
 
+test('Arabic appreciation with physics selected has a separate cap and preserves mixed requests',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
+ const calls=[],env=makeEnv(null,calls),keys=[];
+ env.DB.prepare=()=>({bind:key=>({run:async()=>{
+   keys.push(key);
+   return {success:true,meta:{changes:Number(key==='quick:'+roomId && keys.length<=4)}};
+ }})});
+ const ask=message=>worker.fetch(request('/chat',{locale:'ar',subject:'الفيزياء',message:'أجب باللغة العربية.\n'+message},{authorization:'Bearer test'}),env);
+ for(const msg of ['انا بحبك كتير','أحبك يا معلم ❤️','بحبك أوي','شكراً كتير']){
+   const res=await ask(msg);
+   assert.equal(res.status,200);
+   assert.match((await res.json()).answer,/كلامك|العفو/);
+ }
+ assert.equal((await ask('كيفك')).status,429);
+ assert.equal((await ask('انا بحبك كتير، اشرح قانون أوم')).status,429);
+ assert.deepEqual(keys,[...Array(5).fill('quick:'+roomId),'teacher:'+roomId]);
+ assert.equal(calls.length,0);
+});
+
 test('quota cap prevents concurrent requests from reaching inference',async t=>{
  t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
  const env=makeEnv(null,[]);
@@ -329,7 +348,7 @@ test('quota cap prevents concurrent requests from reaching inference',async t=>{
    writes++;
    return {success:true,meta:{changes:0}};
  }})});
- const responses=await Promise.all([1,2].map(()=>worker.fetch(request('/chat',{message:'hello'},{authorization:'Bearer test'}),env)));
+ const responses=await Promise.all([1,2].map(()=>worker.fetch(request('/chat',{message:'Explain gravity'},{authorization:'Bearer test'}),env)));
  assert.deepEqual(responses.map(r=>r.status),[429,429]);
  assert.equal(writes,2);
 });
@@ -966,6 +985,16 @@ test('standalone Arabic practice serves the right subject without AI, remembers 
   const r=await ask('بدي تمرين مع الحل',subject);
   assert.equal(r.sources[0].subject,subject);
   assert.match(r.answer,/الإجابة الصحيحة/);
+ }
+ for(const msg of ['بدي اساله','بدي أسئلة','عايز اسئله','هات تمارين','مسائل تاريخ']){
+  const r=await ask(msg,'التاريخ');
+  assert.equal(r.sources[0]?.subject,'التاريخ',msg);
+  assert.ok(r.sources.every(src=>src.subject==='التاريخ'));
+  assert.equal((r.answer.match(/^أ\) /gm)||[]).length,3);
+  assert.doesNotMatch(r.answer,/الإجابة الصحيحة/);
+  const review=await ask('حل الأسئلة','التاريخ');
+  assert.equal((review.answer.match(/الإجابة الصحيحة/g)||[]).length,3);
+  assert.doesNotMatch((await ask('حل الأسئلة','الفيزياء')).answer,/الإجابة الصحيحة/);
  }
  assert.match((await ask('بدي مسألة فيزياء','الكيمياء')).answer,/تقصد/);
  assert.equal((await ask('بدي مسألة','الفيزياء',roomId,'الدرس الثالث')).sources?.length,0);
