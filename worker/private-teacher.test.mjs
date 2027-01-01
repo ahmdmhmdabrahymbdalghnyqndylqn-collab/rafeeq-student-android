@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v41'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v45'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -770,7 +770,8 @@ test('free routing is restricted to server exercises and fails over on quota',as
  assert.equal((await ask('quiz')).response,'approved');
  assert.equal((await ask('review')).response,'local');
  assert.equal((await ask('quiz')).response,'local');
- assert.equal(calls.length,2);
+ assert.equal(calls.length,5);
+ assert.equal(new Set(calls.slice(1).map(c=>c.model)).size,4);
  for(const c of calls){assert.ok(c.model.endsWith(':free'));assert.equal(c.provider.max_price.prompt,0)}
 });
 
@@ -816,7 +817,7 @@ test('Arabic lesson requests handle mobile spelling without swallowing specific 
   const res=await libraryFallback({},q,'',[]);
   assert.ok(res,q);assert.match((await res.json()).answer,/int main/);
  }
- for(const q of ['سي بلس','اشرحلي لغة سي','اشرحلي الفرق بين سي بلس بلس وبايثون','اشرحلي المؤشرات في لغة سي بلس بلس'])
+ for(const q of ['سي بلس','اشرحلي لغة سي','اشرحلي الفرق بين سي بلس بلس وبايثون','اشرحلي مشكلة في كود سي بلس بلس','اشرحلي المؤشرات في لغة سي بلس بلس'])
   assert.equal(await libraryFallback({},q,'',[]),undefined);
  assert.ok(await libraryFallback({},'اشرحلى قانون أوم','الفيزياء',[]));
  assert.ok(await libraryFallback({},'اشرحلى الاستعارة','اللغة العربية',[]));
@@ -841,4 +842,58 @@ test('lesson requests ask for a missing title and use the selected lesson withou
   assert.ok((await ask(s,'الدرس الأول')).length>85,s);
  }
  assert.equal(calls.length,0);
+});
+
+test('new school comparisons fail over on pressure and malformed replies without sharing private data',async t=>{
+ const calls=[],env=makeEnv('',[]);
+ env.AI.run=async()=>{throw Error('daily quota')};
+ env.OPENROUTER_API_KEY='test';
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  if(url.startsWith('https://test.invalid'))return Response.json({id:roomId});
+  assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
+  const data=JSON.parse(opts.body);calls.push(data);
+  if(calls.length===1)return new Response('',{status:429});
+  if(calls.length===2)return Response.json({choices:[]});
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'في التوصيل على التوالي يمر نفس التيار في المقاومات بينما يتوزع التيار بين فروع الدائرة في حالة التوازي.'}}]});
+ });
+ const ask=q=>worker.fetch(request('/chat',{message:'أجب باللغة العربية.\n'+q,locale:'ar',subject:'الفيزياء',history:[{role:'user',content:'private'}]},{authorization:'Bearer test'}),env);
+ const r=await ask('ما الفرق بين دوائر التوالي ودوائر التوازي؟');
+ assert.equal((await r.json()).basis,'free-model');
+ assert.equal(new Set(calls.map(c=>c.model)).size,3);
+ for(const c of calls){
+  assert.ok(c.model.endsWith(':free'));
+  assert.deepEqual(c.provider,{data_collection:'deny',max_price:{prompt:0,completion:0}});
+  assert.doesNotMatch(JSON.stringify(c),/private|ما الفرق بين/);
+ }
+ await ask('اشرح قانون لنز 0123456789');
+ assert.equal(calls.length,3);
+});
+
+test('uncatalogued lessons use indexed material only and reuse successful public explanations',async t=>{
+ const {libraryFallback}=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {libraryFallback}').toString('base64'));
+ const env={OPENROUTER_API_KEY:'test',AI:{}},calls=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  calls.push(opts.body);
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'تساعد المقاومة المتغيرة في التحكم في شدة التيار عند تثبيت فرق الجهد بين طرفي الدائرة.'}}]});
+ });
+ const chunks=[{subject:'الفيزياء',book_title:'Physics',page:9,id:'page-14-9',text:'المقاومة المتغيرة في دائرة'}];
+ for(const query of ['اشرح المقاومة المتغيرة','اشرحلي المقاومة المتغيرة']){
+   const answer=await (await libraryFallback(env,query,'الفيزياء',chunks)).json();
+   assert.equal(answer.sources[0].page,9);
+   assert.equal(answer.basis,'free-model');
+ }
+ assert.equal(calls.length,1);assert.doesNotMatch(calls[0],/اشرحلي|اشرح المقاومة/);
+});
+
+test('comparisons use saved explanations after all free providers are busy',async t=>{
+ const calls=[],env=makeEnv('شرح من المعلم',calls);
+ env.OPENROUTER_API_KEY='test';
+ let routes=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.startsWith('https://test.invalid'))return Response.json({id:roomId});
+  routes++;return new Response('',{status:429});
+ });
+ const res=await worker.fetch(request('/chat',{message:'قارن بين الطباق والجناس',locale:'ar',subject:'اللغة العربية'},{authorization:'Bearer test'}),env);
+ const reply=await res.json();assert.equal(reply.basis,'lesson-notes');assert.match(reply.answer,/الجناس/);assert.match(reply.answer,/الطباق/);
+ assert.equal(routes,4);
 });
