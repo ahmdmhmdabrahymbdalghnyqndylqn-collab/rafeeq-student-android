@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v46 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v47 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -1541,6 +1541,50 @@ async function libraryFallback(env,query,subject,chunks,alreadyTried=false){
  }
 }
 
+// Only match a request for one new exercise. Never replace a student's own problem.
+function practiceIntent(query,selected,unit){
+ const q=stemKey(query).replace(/ى/g,'ي').replace(/ة/g,'ه')
+  .replace(/^(?:لو سمحت |من فضلك )/,'').replace(/ (?:لو سمحت|من فضلك)$/,'');
+ if(/^(?:حل التمرين|حل المساله السابقه|حل اخر تمرين|حل تمريني)$/.test(q))return {solution:true};
+ const match=q.match(/^(?:(?:انا )?(?:بدي|عايز|عاوزه|عاوز|اريد|ممكن|اديني|اعطيني|اعطني|هات|جيبلي|جيب لي|اعمل لي|اعملي) )?(?:مساله|مسئلة|مسئله|مسله|سؤال|تمرين|تدريب)(?: (.*))?$/u);
+ if(!match)return;
+ const tail=' '+(match[1]||'')+' ';
+ const solved=/ (?:مع الحل|بالحل|محلوله|محلول|مع الاجابه) /.test(tail);
+ const level=/ (?:صعبه?|تحدي|للمتفوقين) /.test(tail)?2:/ سهله? /.test(tail)?0:5;
+ const name=tail.replace(/ (?:مع الحل|مع الاجابه|بالحل|محلوله?|بدون حل|بدون الحل|سهله?|صعبه?|تحدي|للمتفوقين|جديده?|واحده?|تانيه?|اخري|في|عن|علي|ماده)(?= )/gu,'').trim();
+ const key=name.replace(/^ال/,'');
+ const aliases={رياضيات:'الرياضيات',بحته:'الرياضيات البحتة',تطبيقيه:'الرياضيات التطبيقية',انجليزي:'اللغة الإنجليزية',عربي:'اللغة العربية'};
+ const named=/^في?زياء?$/.test(key)?'الفيزياء':/^كيمياء?$/.test(key)?'الكيمياء':
+  Object.keys(textbookGroups).find(s=>stemKey(s).replace(/ة/g,'ه').replace(/^ال/,'')===key)||aliases[key];
+ if(name&&!named)return;
+ if(named&&selected&&named!==selected)return {ask:'اخترت '+selected+' وطلبت تمرينًا في '+named+'. أي مادة تقصد؟'};
+ const subject=named||selected;
+ if(!subject)return {ask:'في أي مادة تريد التمرين؟ اكتب مثلًا «بدي مسألة فيزياء».'};
+ if(!Object.hasOwn(textbookGroups,subject))return;
+ return {subject,unit:unit||'الدرس الأول',solved,level};
+}
+async function singlePractice(db,owner,intent,selected){
+ const reply=(answer,sources=[])=>json({answer,sources});
+ if(intent.ask)return reply(intent.ask);
+ await db.prepare('CREATE TABLE IF NOT EXISTS tutor_practice(owner TEXT PRIMARY KEY,subject TEXT,solution TEXT,expires INTEGER)').run();
+ if(intent.solution){
+  const last=await db.prepare('SELECT subject,solution FROM tutor_practice WHERE owner=? AND expires>?').bind(owner,Date.now()).first();
+  return reply(last&&(!selected||last.subject===selected)?last.solution:'اطلب تمرينًا جديدًا أولًا، ثم اكتب «حل التمرين».');
+ }
+ const {subject,unit,level,solved}=intent;
+ const rows=preparedFor(subject,unit);
+ if(!rows.length)return;
+ const chosen=await preparedExam(db,owner,rows,[],1,level);
+ if(!chosen)return reply('عرضت لك كل التمارين الجاهزة لهذا الدرس. جرّب درسًا آخر.');
+ const [item]=JSON.parse(chosen.answer).questions;
+ const labels=['أ','ب','ج','د'];
+ const solution='الإجابة الصحيحة عن تمرين '+subject+'\n'+item.prompt+'\n'+labels[item.answerIndex]+') '+item.options[item.answerIndex]+'\n'+item.explanation;
+ await db.prepare('INSERT OR REPLACE INTO tutor_practice(owner,subject,solution,expires) VALUES(?,?,?,?)').bind(owner,subject,solution,Date.now()+86400000).run();
+ const choices=item.options.map((o,i)=>labels[i]+') '+o).join('\n');
+ const ending=solved?'الإجابة الصحيحة هي '+labels[item.answerIndex]+'\n'+item.explanation:'جرّب الحل، ثم اكتب «حل التمرين» لمراجعة الإجابة.';
+ return reply('تمرين '+subject+' · '+unit+'\n\n'+item.prompt+'\n'+choices+'\n\n'+ending,chosen.sources);
+}
+
 async function chat(request, env, attached = false,ctx) {
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
@@ -1606,6 +1650,12 @@ async function chat(request, env, attached = false,ctx) {
   const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
 
   const level=Number.isInteger(body.difficulty)&&levels[body.difficulty]?body.difficulty:undefined;
+  const practice=!attached&&!exam&&body.locale==='ar'&&practiceIntent(query,explicit,unit);
+  if(practice){
+    await rateLimit(env,'exam-read:'+identity.userId,120);
+    const response=await singlePractice(env.DB,identity.userId,practice,explicit);
+    if(response)return response;
+  }
   const preset=!attached&&exam&&body.quizFormat==='json'&&env.TEXTBOOKS&&(longPreset(message)||/^(?:طلب الطالب: )?أنشئ (?:امتحانًا قصيرًا من 3 أسئلة اختيار من متعدد\.|امتحان أولمبياد من 3 أسئلة\. اربط مفهومين واستنتج عكسيًا وغيّر الفرضيات\. استبعد أقرب مشتت بالتعليل\.)$/mu.test(message));
   if(preset)await rateLimit(env,'exam-read:'+identity.userId,120);
   else if(!attached)await meter();
@@ -1692,6 +1742,8 @@ async function chat(request, env, attached = false,ctx) {
         result=winner.value;
       }else result=await local();
     }catch(e){
+      if(practice&&['capacity','busy','timeout','unavailable'].includes(serviceCause(e)))
+        return json({answer:'ما عندي تمرين جاهز في '+practice.subject+' لهذا الدرس حاليًا. جرّب تحديد عنوان الدرس بدل رقمه أو اختر درسًا آخر.',sources:[]});
       if(!exam&&body.locale!=='fr'&&body.locale!=='en'&&['capacity','busy','timeout','unavailable'].includes(serviceCause(e))){
         const reference=await libraryFallback(env,lesson.search||query,subject,chunks,compareFirst).catch(()=>null);
         if(reference)return reference;
@@ -1815,7 +1867,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v46" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v47" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
