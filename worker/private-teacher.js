@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v50 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v51 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -376,7 +376,7 @@ function shuffled(values) {
 // and attachment extraction never pass through this text-only adapter.
 const groqPause = new WeakMap();
 const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
-// OpenRouter receives only server-assembled textbook exercises. Never route
+// Automatic OpenRouter requests are server-assembled textbook tasks. Never route
 // chat transcripts, uploads, device identifiers or arbitrary lesson notes.
 const freeModels=['recursive/flint-v1.1:free','google/gemma-4-26b-a4b-it:free','z-ai/glm-5.3:free','google/gemma-4-31b-it:free'];
 // No credentials or user input on the catalog fetch. Expire stale listings even if cron fails.
@@ -1606,6 +1606,22 @@ async function chatPractice(db,owner,intent,selected){
  return reply(notice+(multiple?'تمارين ':'تمرين ')+subject+' · '+unit+'\n\n'+exercises+ending,chosen.sources);
 }
 
+// Explicit per-message routing. No previous turns, profile, lesson, retrieval or files.
+async function externalQuestion(env,question){
+ const clean=question.trim()
+   .replace(/\bBearer\s+[^\s"]+|\b(?:sk-|gsk_|AIza)[\w-]{12,}/gi,'[token]')
+   .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[email]')
+   .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi,'[id]')
+   .replace(/(?:\+?[\d٠-٩][ -]?){9,}/g,'[number]');
+ if(!clean)return json({answer:'اكتب بعد OpenRouter: سؤالًا بدون معلومات شخصية. سيُرسل هذا السؤال فقط لخدمة خارجية.',sources:[],basis:'notice'});
+ const result=await bookInference(env,{messages:[
+  {role:'system',content:'أنت معلم لطلاب الثانوية. أجب عن السؤال بدقة بلغة الطالب، مع تفسير مختصر. إذا نقصت المعطيات اطلب توضيحًا. لا تدّع الوصول إلى كتب الطالب أو محادثاته.'},
+  {role:'user',content:clean}
+ ],temperature:0.3,max_completion_tokens:1000},'external',v=>v.length>0);
+ if(!result)return json({answer:'تعذّر الحصول على رد من نماذج OpenRouter المجانية الآن. حاول لاحقًا.',sources:[],basis:'notice'});
+ return json({answer:result.response,sources:[],basis:'free-model',model:result.model});
+}
+
 async function chat(request, env, attached = false,ctx) {
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
@@ -1671,6 +1687,11 @@ async function chat(request, env, attached = false,ctx) {
   const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
 
   const level=Number.isInteger(body.difficulty)&&levels[body.difficulty]?body.difficulty:undefined;
+  const external=!attached&&!exam&&query.match(/^OpenRouter\s*[:：]([\s\S]*)$/iu);
+  if(external){
+    await meter();
+    return externalQuestion(env,external[1]);
+  }
   const directAnswer = !attached && !exam && body.locale!=='fr' && quickReply(query, body.locale==='en'||message.startsWith('Respond entirely in English'));
   if (directAnswer) {
     await rateLimit(env,'quick:'+identity.userId,120);
@@ -1771,6 +1792,9 @@ async function chat(request, env, attached = false,ctx) {
       if(!exam&&body.locale!=='fr'&&body.locale!=='en'&&['capacity','busy','timeout','unavailable'].includes(serviceCause(e))){
         const reference=await libraryFallback(env,lesson.search||query,subject,chunks,compareFirst).catch(()=>null);
         if(reference)return reference;
+      }
+      if(!exam&&body.locale==='ar'&&env.OPENROUTER_API_KEY&&serviceCause(e)==='capacity'){
+        return json({basis:'notice',sources:[],answer:'بلغت خدمة المعلم حدّ التوليد المشترك. يمكنك إرسال سؤال واحد لنموذج مجاني خارجي بكتابة OpenRouter: ثم سؤالك دون بيانات شخصية. لن نرسل سجل المحادثة أو المرفقات.'});
       }
       throw e;
     }
@@ -1891,7 +1915,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v50" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v51" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
