@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v49 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v50 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -40,6 +40,8 @@ function quickReply(value, english) {
     .replace(/^(?:يا )?(?:معلم(?:ي|ك)?|استاذ(?:ي)?|رفيق|مستر|مس)\s+/u,'')
     .replace(/\s+(?:يا )?(?:معلم(?:ي|ك)?|استاذ(?:ي)?|رفيق|مستر|مس)$/u,'')
     .trim();
+  if (/^(?:(?:انا|والله|بصراحه|بصراحة) )*(?:حاسس |حاسه |حاسة )?(?:اني )?(?:تعبان[ةه]?|تعبت|مرهق[ةه]?|مش قادر[ةه]? (?:اذاكر|ادرس|اركز))(?: (?:كتير|كثير|جدا|اوي|قوي|شوي|اليوم))?(?: من (?:المذاكر[ةه]|الدراس[ةه]|الامتحانات))?$/u.test(normalized))
+    return english ? "That sounds exhausting. It's okay to take a break. Is it study pressure or are you feeling physically unwell?" : "سلامتك. خذ استراحة من المذاكرة، مش لازم تكمّل دلوقتي. التعب من ضغط الدراسة ولا حاسس بتعب في جسمك؟";
   if (/^(?:(?:طيب|طب|تمام|هاي|هلا|يا رفيق) )*(?:انت |انتا |حضرتك )?(?:كويس|منيح|بخير|تمام|ازيك|كيفك انت|شو اخبارك انت|كيف امورك|كيف صحتك|طمني عنك|عامل ايه انت)$/u.test(normalized))
     return english ? "I'm fine, thanks! How are you?" : "بخير الحمد لله، تسلم على سؤالك! وإنت كيفك؟";
   if (/^(?:(?:هاي|هلا|مرحبا|اهلا|اهلين|السلام عليكم|hi|hello) )?(كيف حالك|كيفك|شو اخبارك|شو الاخبار|عامل ايه|اخبارك|how are you)$/u.test(normalized))
@@ -1575,8 +1577,17 @@ async function chatPractice(db,owner,intent,selected){
   const last=await db.prepare('SELECT subject,solution FROM tutor_practice WHERE owner=? AND expires>?').bind(owner,Date.now()).first();
   return reply(last&&(!selected||last.subject===selected)?last.solution:'اطلب تمرينًا جديدًا أولًا، ثم اكتب «حل التمرين».');
  }
- const {subject,unit,level,solved,count}=intent;
- const rows=preparedFor(subject,unit);
+ const {subject,level,solved,count}=intent;
+ let unit=intent.unit;
+ let rows=preparedFor(subject,unit);
+ let notice='';
+ // A generic plural request can carry a hidden lesson from a previous screen.
+ // Label any alternative explicitly. Never change the subject or an exam.
+ if(!rows.length && count>1){
+  unit='الدرس الأول';
+  rows=preparedFor(subject,unit);
+  notice='ما عندي أسئلة جاهزة للدرس المحدد. هذه مراجعة بديلة من الدرس الأول في نفس المادة.\n\n';
+ }
  if(!rows.length)return;
  const chosen=await preparedExam(db,owner,rows,[],count,level);
  if(!chosen)return reply('عرضت لك كل التمارين الجاهزة لهذا الدرس. جرّب درسًا آخر.');
@@ -1592,7 +1603,7 @@ async function chatPractice(db,owner,intent,selected){
   return title(item,i)+'\n'+choices+(solved?'\nالإجابة الصحيحة هي '+answer(item):'');
  }).join('\n\n');
  const ending=solved?'':multiple?'\n\nجرّب الحل، ثم اكتب «حل الأسئلة» لمراجعة الإجابات.':'\n\nجرّب الحل، ثم اكتب «حل التمرين» لمراجعة الإجابة.';
- return reply((multiple?'تمارين ':'تمرين ')+subject+' · '+unit+'\n\n'+exercises+ending,chosen.sources);
+ return reply(notice+(multiple?'تمارين ':'تمرين ')+subject+' · '+unit+'\n\n'+exercises+ending,chosen.sources);
 }
 
 async function chat(request, env, attached = false,ctx) {
@@ -1880,7 +1891,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v49" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v50" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

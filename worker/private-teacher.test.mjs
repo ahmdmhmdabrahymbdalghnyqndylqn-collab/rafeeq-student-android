@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v49'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v50'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -317,6 +317,20 @@ test('upstream failure details never reach logs or the client',async t=>{
  assert.equal(result.status,503);
  assert.ok(!(await result.text()).includes(marker));
  assert.ok(log.mock.calls.every(c=>c.arguments.every(arg=>!String(arg).includes(marker))));
+});
+
+test('tired student receives support with history selected even without teacher quota',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({id:roomId}));
+ const calls=[],env=makeEnv(null,calls);
+ env.DB.prepare=()=>({bind:key=>({run:async()=>({success:true,meta:{changes:Number(key==='quick:'+roomId)}})})});
+ const ask=message=>worker.fetch(request('/chat',{locale:'ar',subject:'التاريخ',unit:'الدرس الثالث',message:'أجب باللغة العربية.\n'+message},{authorization:'Bearer test'}),env);
+ for(const q of ['معلم انا تعبان كتير','يا معلم، أنا تعبانة أوي','تعبت من الدراسة']){
+  const response=await ask(q);
+  assert.equal(response.status,200);
+  assert.match((await response.json()).answer,/استراحة/);
+ }
+ assert.equal((await ask('أنا تعبان، اشرح الثورة العرابية')).status,429);
+ assert.equal(calls.length,0);
 });
 
 test('Arabic appreciation with physics selected has a separate cap and preserves mixed requests',async t=>{
@@ -998,5 +1012,11 @@ test('standalone Arabic practice serves the right subject without AI, remembers 
   assert.doesNotMatch((await ask('حل الأسئلة','الفيزياء')).answer,/الإجابة الصحيحة/);
  }
  assert.match((await ask('بدي مسألة فيزياء','الكيمياء')).answer,/تقصد/);
+ const fallback=await ask('بدي اساله','التاريخ',roomId,'الدرس الثالث');
+ assert.equal((fallback.answer.match(/^أ\) /gm)||[]).length,3);
+ assert.match(fallback.answer,/مراجعة بديلة/);
+ assert.match(fallback.answer,/التاريخ · الدرس الأول/);
+ assert.ok(fallback.sources.length && fallback.sources.every(r=>r.subject==='التاريخ'));
+ assert.equal((await ask('حل الأسئلة','التاريخ')).answer.match(/الإجابة الصحيحة/g).length,3);
  assert.equal((await ask('بدي مسألة','الفيزياء',roomId,'الدرس الثالث')).sources?.length,0);
 });
