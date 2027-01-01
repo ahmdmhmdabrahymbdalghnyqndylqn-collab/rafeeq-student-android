@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v48'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v49'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -969,7 +969,8 @@ test('standalone Arabic practice serves the right subject without AI, remembers 
   return wrap();
  },batch:async rows=>rows.map(r=>r.run())};
  const ask=async(q,subject='',id=roomId,unit='')=>{
-  const res=await worker.fetch(request('/chat',{message:'أجب باللغة العربية.\n'+q,subject,unit,locale:'ar'},{authorization:'Bearer '+id}),env);
+  const format=/أسئلة|اسئلة/.test(q)?' لكل سؤال استخدم سطر سؤال: ثم الاختيارات أ) ب) ج) د) كل اختيار في سطر مستقل إذا كان متعدد الخيارات، ثم الإجابة الصحيحة: مع حرف الخيار الصحيح صراحةً في سطر مستقل، ثم الشرح: عند الحاجة.':'';
+  const res=await worker.fetch(request('/chat',{message:'أجب باللغة العربية.'+format+'\n'+q,subject,unit,locale:'ar'},{authorization:'Bearer '+id}),env);
   return res.json();
  };
  const seen=new Set();
