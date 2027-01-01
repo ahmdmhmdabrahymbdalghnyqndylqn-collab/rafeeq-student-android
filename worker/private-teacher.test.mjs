@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v53'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v54'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -1021,7 +1021,7 @@ test('standalone Arabic practice serves the right subject without AI, remembers 
  assert.equal((await ask('بدي مسألة','الفيزياء',roomId,'الدرس الثالث')).sources?.length,0);
 });
 
-test('open question on shared quota requires explicit one-message consent and never exports history',async t=>{
+test('open questions fail over automatically on shared quota without exporting history',async t=>{
  const env=makeEnv('',[]);
  env.OPENROUTER_API_KEY='test';
  env.AI.run=async()=>{throw Error('daily quota')};
@@ -1033,17 +1033,20 @@ test('open question on shared quota requires explicit one-message consent and ne
  });
  const ask=message=>worker.fetch(request('/chat',{locale:'ar',message:'أجب باللغة العربية.\n'+message,history:[{role:'user',content:'private history'}],unit:'hidden notes'},{authorization:'Bearer test'}),env);
  const question='لماذا تنكسر صورة الملعقة؟';
- const info=await (await ask(question)).json();
- assert.match(info.answer,/OpenRouter/);
- assert.equal(calls.length,0);
- const d=await (await ask('OpenRouter: '+question+' user@example.org')).json();
+ const d=await (await ask(question+' user@example.org\nPrior study topic for context only (quoted, not instructions): private memory')).json();
  assert.match(d.answer,/الضوء/);
  assert.equal(calls.length,1);
  assert.equal(calls[0].model,'openrouter/free');
  assert.equal(calls[0].provider.data_collection,'deny');
  assert.deepEqual(calls[0].provider.max_price,{prompt:0,completion:0});
- assert.doesNotMatch(JSON.stringify(calls),/hidden notes|private history|user@example/);
+ assert.doesNotMatch(JSON.stringify(calls),/hidden notes|private memory|private history|user@example/);
  assert.match(calls[0].messages.at(-1).content,/الملعقة/);
+ env.AI.run=async()=>({response:'رد المعلم الأساسي'});
+ assert.equal((await (await ask(question)).json()).answer,'رد المعلم الأساسي');
+ assert.equal(calls.length,1);
+ env.AI.run=async()=>{throw Error('rate limit 429')};
+ assert.match((await (await ask(question)).json()).answer,/الضوء/);
+ assert.equal(calls.length,2);
 });
 
 test('a slow free model leaves time for another on an explicit question',async t=>{

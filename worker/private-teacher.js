@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v53 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v54 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -376,7 +376,7 @@ function shuffled(values) {
 // and attachment extraction never pass through this text-only adapter.
 const groqPause = new WeakMap();
 const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
-// Automatic OpenRouter requests are server-assembled textbook tasks. Never route
+// Book tasks use server-assembled text. Chat fallback uses externalQuestion only. Never route
 // chat transcripts, uploads, device identifiers or arbitrary lesson notes.
 const freeModels=['recursive/flint-v1.1:free','google/gemma-4-26b-a4b-it:free','z-ai/glm-5.3:free','google/gemma-4-31b-it:free'];
 // No credentials or user input on the catalog fetch. Expire stale listings even if cron fails.
@@ -413,7 +413,7 @@ async function bookInference(env,input,kind,accept){
  let pauses=routerPause.get(owner);
  if(!pauses){pauses=new Map();routerPause.set(owner,pauses)}
  if(Date.now()<(pauses.get('*')||0))return;
- const deadline=Date.now()+({external:27000,summary:20500,review:11000,quiz:20000}[kind]||15000);
+ const deadline=Math.min(kind==='external'?input.deadline??Infinity:Infinity,Date.now()+({external:27000,summary:20500,review:11000,quiz:20000}[kind]||15000));
  const order=kind==='external'?[-2,1,3,0,2]:kind==='review'?[1,0,3,2]:kind==='summary'?[1,0,2,3]:[0,1,2,3];
  const deepseek=await activeDeepSeek(env);
  if(deepseek)order.unshift(-1);
@@ -1609,16 +1609,18 @@ async function chatPractice(db,owner,intent,selected){
  return reply(notice+(multiple?'تمارين ':'تمرين ')+subject+' · '+unit+'\n\n'+exercises+ending,chosen.sources);
 }
 
-// Explicit per-message routing. No previous turns, profile, lesson, retrieval or files.
-async function externalQuestion(env,question){
- const clean=question.trim()
+// Android can append saved study memory to the message itself. Strip it as well as omitting history.
+async function externalQuestion(env,question,deadline){
+ const clean=question.split('\nPrior study topic for context only')[0].trim()
+   .replace(/https?:\/\/\S+/gi,'[link]')
+   .replace(/(?:كلمة (?:المرور|السر)|password|api[_ -]?key)\s*[:=]\s*\S+/giu,'[secret]')
    .replace(/\bBearer\s+[^\s"]+|\b(?:sk-|gsk_|AIza)[\w-]{12,}/gi,'[token]')
    .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[email]')
    .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi,'[id]')
    .replace(/(?:\+?[\d٠-٩][ -]?){9,}/g,'[number]');
  if(!clean)return json({answer:'اكتب بعد OpenRouter: سؤالًا بدون معلومات شخصية. سيُرسل هذا السؤال فقط لخدمة خارجية.',sources:[],basis:'notice'});
  const statuses=[];
- const result=await bookInference(env,{statuses,messages:[
+ const result=await bookInference(env,{statuses,deadline,messages:[
   {role:'system',content:'أنت معلم لطلاب الثانوية. أجب عن السؤال بدقة بلغة الطالب، مع تفسير مختصر. إذا نقصت المعطيات اطلب توضيحًا. لا تدّع الوصول إلى كتب الطالب أو محادثاته.'},
   {role:'user',content:clean}
  ],temperature:0.3,max_completion_tokens:1000},'external',v=>v.length>0);
@@ -1630,6 +1632,7 @@ async function externalQuestion(env,question){
 }
 
 async function chat(request, env, attached = false,ctx) {
+  const deadline=Date.now()+36500;
   const identity = await verifiedIdentity(request, env);
   if (!identity) return json({ error: "سجّل الدخول أولاً" }, 401);
   async function meter(){
@@ -1766,7 +1769,9 @@ async function chat(request, env, attached = false,ctx) {
   if(!attached){
     let result;
     const canRoute=!exam&&body.locale==='ar'&&env.OPENROUTER_API_KEY&&(textbookGroups[subject]||curriculumTask(normalized(lesson.search||query),subject));
-    const local=()=>bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:canRoute?13500:35000);
+    const autoRoute=!exam&&env.OPENROUTER_API_KEY?.trim()&&!/(?:[0-9٠-٩][ -]?){9,}/u.test(query);
+    const backupQuestion=()=>externalQuestion(env,query,deadline);
+    const local=()=>bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:autoRoute?13500:35000);
     try{
       if(compareFirst){
         const routed=topicSummary(env,normalized(query),subject).catch(()=>null);
@@ -1800,9 +1805,7 @@ async function chat(request, env, attached = false,ctx) {
         const reference=await libraryFallback(env,lesson.search||query,subject,chunks,compareFirst).catch(()=>null);
         if(reference)return reference;
       }
-      if(!exam&&body.locale==='ar'&&env.OPENROUTER_API_KEY&&serviceCause(e)==='capacity'){
-        return json({basis:'notice',sources:[],answer:'بلغت خدمة المعلم حدّ التوليد المشترك. يمكنك إرسال سؤال واحد لنموذج مجاني خارجي بكتابة OpenRouter: ثم سؤالك دون بيانات شخصية. لن نرسل سجل المحادثة أو المرفقات.'});
-      }
+      if(autoRoute&&['capacity','busy','timeout','unavailable'].includes(serviceCause(e)))return backupQuestion();
       throw e;
     }
     if(bank&&result)result=await reserveExam(env.DB,identity.userId,subject,result,chunks);
@@ -1811,6 +1814,7 @@ async function chat(request, env, attached = false,ctx) {
         const fallback=await libraryFallback(env,lesson.search||query,subject,chunks,compareFirst).catch(()=>null);
         if(fallback)return fallback;
       }
+      if(autoRoute)return backupQuestion();
       throw Error('No text response');
     }
     if(!result)return json({error:'تعذّر تكوين أسئلة سليمة.'},502);
@@ -1922,7 +1926,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v53" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v54" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
