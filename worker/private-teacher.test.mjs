@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v46'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v47'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -934,4 +934,39 @@ test('DeepSeek exercise bank has independent numeric solutions and valid distrac
   assert.equal(Number(q.options[q.answerIndex]),expected);
   assert.ok(verifiedQuiz({questions:[q]},[],1),q.prompt);
  }
+});
+
+test('standalone Arabic practice serves the right subject without AI, remembers a private solution and avoids repeats',async t=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const sql=new DatabaseSync(':memory:');
+ sql.exec('CREATE TABLE rate_limits(client_key TEXT PRIMARY KEY,window_start INTEGER,count INTEGER)');
+ t.after(()=>sql.close());
+ const env=makeEnv(null,[]);
+ t.mock.method(globalThis,'fetch',async(_,opts)=>Response.json({id:opts.headers.authorization.slice(7)}));
+ env.AI.run=async()=>{throw Error('daily quota')};
+ env.DB={prepare(q){
+  const stmt=sql.prepare(q);
+  const wrap=(args=[])=>({bind:(...a)=>wrap(a),run:()=>({success:true,meta:stmt.run(...args)}),first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)})});
+  return wrap();
+ },batch:async rows=>rows.map(r=>r.run())};
+ const ask=async(q,subject='',id=roomId,unit='')=>{
+  const res=await worker.fetch(request('/chat',{message:'أجب باللغة العربية.\n'+q,subject,unit,locale:'ar'},{authorization:'Bearer '+id}),env);
+  return res.json();
+ };
+ const seen=new Set();
+ for(const q of ['بدي مسألة فزياء','بدي مسألة فيزياء','عايز مساله فيزيا','اعطيني سؤال في الفيزياء','بدي مسأله فزيا']){
+  const result=await ask(q);
+  assert.equal(result.sources?.[0]?.subject,'الفيزياء',q);
+  seen.add(result.answer.split('\n')[2]);
+ }
+ assert.equal(seen.size,5);
+ assert.match((await ask('حل التمرين')).answer,/الإجابة الصحيحة/);
+ assert.doesNotMatch((await ask('حل التمرين','',crypto.randomUUID())).answer,/الإجابة الصحيحة/);
+ for(const subject of ['الكيمياء','الأحياء','اللغة العربية','اللغة الإنجليزية','الرياضيات','الرياضيات البحتة','الرياضيات التطبيقية','الجغرافيا','التاريخ']){
+  const r=await ask('بدي تمرين مع الحل',subject);
+  assert.equal(r.sources[0].subject,subject);
+  assert.match(r.answer,/الإجابة الصحيحة/);
+ }
+ assert.match((await ask('بدي مسألة فيزياء','الكيمياء')).answer,/تقصد/);
+ assert.equal((await ask('بدي مسألة','الفيزياء',roomId,'الدرس الثالث')).sources?.length,0);
 });
