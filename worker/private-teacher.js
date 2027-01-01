@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v51 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v52 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -413,8 +413,8 @@ async function bookInference(env,input,kind,accept){
  let pauses=routerPause.get(owner);
  if(!pauses){pauses=new Map();routerPause.set(owner,pauses)}
  if(Date.now()<(pauses.get('*')||0))return;
- const deadline=Date.now()+({summary:20500,review:11000,quiz:20000}[kind]||15000);
- const order=kind==='review'?[1,0,3,2]:kind==='summary'?[1,0,2,3]:[0,1,2,3];
+ const deadline=Date.now()+({external:27000,summary:20500,review:11000,quiz:20000}[kind]||15000);
+ const order=kind==='external'?[1,3,0,2]:kind==='review'?[1,0,3,2]:kind==='summary'?[1,0,2,3]:[0,1,2,3];
  const deepseek=await activeDeepSeek(env);
  if(deepseek)order.unshift(-1);
  for(const i of order){
@@ -423,7 +423,7 @@ async function bookInference(env,input,kind,accept){
   const remaining=deadline-Date.now();
   if(remaining<800)return;
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),Math.min(remaining,kind==='quiz'?10500:kind==='review'?5500:i===0?15600:4300));
+  const timer=setTimeout(()=>controller.abort(),Math.min(remaining,kind==='external'?6200:kind==='quiz'?10500:kind==='review'?5500:i===0?15600:4300));
   try{
    const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
     method:'POST',redirect:'manual',signal:controller.signal,
@@ -435,6 +435,7 @@ async function bookInference(env,input,kind,accept){
    });
    if(!response.ok){
     const status=response.status;
+    if(kind==='external')console.warn('Free text status',model,status);
     const delay=Math.max(30,Math.min(3600,Number(response.headers.get('Retry-After'))||60));
     await response.body?.cancel();
     if(status===401||status===402||status===403||status>=300&&status<400){
@@ -1915,7 +1916,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v51" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v52" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

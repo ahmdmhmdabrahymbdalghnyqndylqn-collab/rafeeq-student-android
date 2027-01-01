@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v51'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v52'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -1044,4 +1044,19 @@ test('open question on shared quota requires explicit one-message consent and ne
  assert.deepEqual(calls[0].provider.max_price,{prompt:0,completion:0});
  assert.doesNotMatch(JSON.stringify(calls),/hidden notes|private history|user@example/);
  assert.match(calls[0].messages.at(-1).content,/الملعقة/);
+});
+
+test('a slow free model leaves time for another on an explicit question',async t=>{
+ const env=makeEnv('',[]);
+ env.OPENROUTER_API_KEY='test';
+ const models=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  if(url.startsWith('https://test.invalid'))return Response.json({id:roomId});
+  models.push(JSON.parse(opts.body).model);
+  if(models.length===1)return new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('timeout'))));
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'ثاني نموذج'}}]});
+ });
+ const res=await worker.fetch(request('/chat',{locale:'ar',message:'OpenRouter: سؤال جديد'},{authorization:'Bearer test'}),env);
+ assert.equal((await res.json()).answer,'ثاني نموذج');
+ assert.equal(new Set(models).size,2);
 });
