@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v47 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v48 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -36,7 +36,7 @@ function history(value) {
 }
 
 function quickReply(value, english) {
-  const normalized = value.replace(/[\u064b-\u065f\u0640]/gu, "").replace(/[؟?!.,،]/gu, " ").replace(/[أإآ]/gu,"ا").replace(/\s+/gu, " ").trim().toLowerCase()
+  const normalized = value.replace(/[\u064b-\u065f\u0640]/gu, "").replace(/[؟?!.,،❤♥💕🥰😍🙏😊🌹\uFE0F]/gu, " ").replace(/[أإآ]/gu,"ا").replace(/\s+/gu, " ").trim().toLowerCase()
     .replace(/^(?:يا )?(?:معلم(?:ي|ك)?|استاذ(?:ي)?|رفيق|مستر|مس)\s+/u,'')
     .replace(/\s+(?:يا )?(?:معلم(?:ي|ك)?|استاذ(?:ي)?|رفيق|مستر|مس)$/u,'')
     .trim();
@@ -46,7 +46,9 @@ function quickReply(value, english) {
     return english ? "I'm doing well, thanks! How are you?" : "الحمد لله أنا بخير، وإنت كيفك؟";
   if (/^(مرحبا|اهلا|اهلين|هلا|هاي|hi|hello|السلام عليكم)$/u.test(normalized))
     return english ? "Hi! How are you today?" : normalized==="السلام عليكم" ? "وعليكم السلام، أهلًا فيك!" : "أهلًا فيك! كيفك اليوم؟";
-  if (/^(شكرا|شكرا الك|يسلمو|تسلم|thanks|thank you)$/u.test(normalized))
+  if (/^(?:انا )?(?:ب?احبك|بحبك|بحب شرحك|شرحك جميل|انت رائع|انت ممتاز)(?: كتير| كثير| كثيرا| جدا| اوي| قوي)?$/u.test(normalized))
+    return english ? "Thanks for your kind words! I'm glad to help." : "شكرًا على كلامك الحلو! يسعدني أساعدك.";
+  if (/^(?:شكرا|شكرا الك|شكرا لك|يسلمو|تسلم|thanks|thank you)(?: كتير| كثير| كثيرا| جدا| اوي)?$/u.test(normalized))
     return english ? "You're welcome!" : "العفو، بأي وقت!";
   if (/^(مين انت|شو اسمك|من انت|who are you)$/u.test(normalized))
     return english ? "I'm Rafeeq, your AI tutor." : "أنا رفيق، معلّمك الخاص بالذكاء الاصطناعي.";
@@ -1545,10 +1547,10 @@ async function libraryFallback(env,query,subject,chunks,alreadyTried=false){
 function practiceIntent(query,selected,unit){
  const q=stemKey(query).replace(/ى/g,'ي').replace(/ة/g,'ه')
   .replace(/^(?:لو سمحت |من فضلك )/,'').replace(/ (?:لو سمحت|من فضلك)$/,'');
- if(/^(?:حل التمرين|حل المساله السابقه|حل اخر تمرين|حل تمريني)$/.test(q))return {solution:true};
- const match=q.match(/^(?:(?:انا )?(?:بدي|عايز|عاوزه|عاوز|اريد|ممكن|اديني|اعطيني|اعطني|هات|جيبلي|جيب لي|اعمل لي|اعملي) )?(?:مساله|مسئلة|مسئله|مسله|سؤال|تمرين|تدريب)(?: (.*))?$/u);
+ if(/^(?:حل التمرين|حل (?:ال)?(?:اس[ئاي]له|تمارين|مسائل)|حل المساله السابقه|حل اخر تمرين|حل تمريني)$/.test(q))return {solution:true};
+ const match=q.match(/^(?:(?:انا )?(?:بدي|عايز|عاوزه|عاوز|اريد|ممكن|اديني|اعطيني|اعطني|هات|جيبلي|جيب لي|اعمل لي|اعملي) )?(?:(اس[ئاي]له|تمارين|مسائل|تدريبات)|مساله|مسئله|مسله|سؤال|تمرين|تدريب)(?: (.*))?$/u);
  if(!match)return;
- const tail=' '+(match[1]||'')+' ';
+ const tail=' '+(match[2]||'')+' ';
  const solved=/ (?:مع الحل|بالحل|محلوله|محلول|مع الاجابه) /.test(tail);
  const level=/ (?:صعبه?|تحدي|للمتفوقين) /.test(tail)?2:/ سهله? /.test(tail)?0:5;
  const name=tail.replace(/ (?:مع الحل|مع الاجابه|بالحل|محلوله?|بدون حل|بدون الحل|سهله?|صعبه?|تحدي|للمتفوقين|جديده?|واحده?|تانيه?|اخري|في|عن|علي|ماده)(?= )/gu,'').trim();
@@ -1561,9 +1563,9 @@ function practiceIntent(query,selected,unit){
  const subject=named||selected;
  if(!subject)return {ask:'في أي مادة تريد التمرين؟ اكتب مثلًا «بدي مسألة فيزياء».'};
  if(!Object.hasOwn(textbookGroups,subject))return;
- return {subject,unit:unit||'الدرس الأول',solved,level};
+ return {subject,unit:unit||'الدرس الأول',solved,level,count:match[1]?3:1};
 }
-async function singlePractice(db,owner,intent,selected){
+async function chatPractice(db,owner,intent,selected){
  const reply=(answer,sources=[])=>json({answer,sources});
  if(intent.ask)return reply(intent.ask);
  await db.prepare('CREATE TABLE IF NOT EXISTS tutor_practice(owner TEXT PRIMARY KEY,subject TEXT,solution TEXT,expires INTEGER)').run();
@@ -1571,18 +1573,24 @@ async function singlePractice(db,owner,intent,selected){
   const last=await db.prepare('SELECT subject,solution FROM tutor_practice WHERE owner=? AND expires>?').bind(owner,Date.now()).first();
   return reply(last&&(!selected||last.subject===selected)?last.solution:'اطلب تمرينًا جديدًا أولًا، ثم اكتب «حل التمرين».');
  }
- const {subject,unit,level,solved}=intent;
+ const {subject,unit,level,solved,count}=intent;
  const rows=preparedFor(subject,unit);
  if(!rows.length)return;
- const chosen=await preparedExam(db,owner,rows,[],1,level);
+ const chosen=await preparedExam(db,owner,rows,[],count,level);
  if(!chosen)return reply('عرضت لك كل التمارين الجاهزة لهذا الدرس. جرّب درسًا آخر.');
- const [item]=JSON.parse(chosen.answer).questions;
+ const {questions}=JSON.parse(chosen.answer);
  const labels=['أ','ب','ج','د'];
- const solution='الإجابة الصحيحة عن تمرين '+subject+'\n'+item.prompt+'\n'+labels[item.answerIndex]+') '+item.options[item.answerIndex]+'\n'+item.explanation;
+ const multiple=questions.length>1;
+ const title=(item,i)=>(multiple?(i+1)+'. ':'')+item.prompt;
+ const answer=item=>labels[item.answerIndex]+') '+item.options[item.answerIndex]+'\n'+item.explanation;
+ const solution=questions.map((item,i)=>'الإجابة الصحيحة عن تمرين '+subject+'\n'+title(item,i)+'\n'+answer(item)).join('\n\n');
  await db.prepare('INSERT OR REPLACE INTO tutor_practice(owner,subject,solution,expires) VALUES(?,?,?,?)').bind(owner,subject,solution,Date.now()+86400000).run();
- const choices=item.options.map((o,i)=>labels[i]+') '+o).join('\n');
- const ending=solved?'الإجابة الصحيحة هي '+labels[item.answerIndex]+'\n'+item.explanation:'جرّب الحل، ثم اكتب «حل التمرين» لمراجعة الإجابة.';
- return reply('تمرين '+subject+' · '+unit+'\n\n'+item.prompt+'\n'+choices+'\n\n'+ending,chosen.sources);
+ const exercises=questions.map((item,i)=>{
+  const choices=item.options.map((o,k)=>labels[k]+') '+o).join('\n');
+  return title(item,i)+'\n'+choices+(solved?'\nالإجابة الصحيحة هي '+answer(item):'');
+ }).join('\n\n');
+ const ending=solved?'':multiple?'\n\nجرّب الحل، ثم اكتب «حل الأسئلة» لمراجعة الإجابات.':'\n\nجرّب الحل، ثم اكتب «حل التمرين» لمراجعة الإجابة.';
+ return reply((multiple?'تمارين ':'تمرين ')+subject+' · '+unit+'\n\n'+exercises+ending,chosen.sources);
 }
 
 async function chat(request, env, attached = false,ctx) {
@@ -1650,10 +1658,15 @@ async function chat(request, env, attached = false,ctx) {
   const exam=Number.isInteger(examCount)&&examCount>=1&&examCount<=8;
 
   const level=Number.isInteger(body.difficulty)&&levels[body.difficulty]?body.difficulty:undefined;
+  const directAnswer = !attached && !exam && body.locale!=='fr' && quickReply(query, body.locale==='en'||message.startsWith('Respond entirely in English'));
+  if (directAnswer) {
+    await rateLimit(env,'quick:'+identity.userId,120);
+    return json({ answer: directAnswer, sources: [] });
+  }
   const practice=!attached&&!exam&&body.locale==='ar'&&practiceIntent(query,explicit,unit);
   if(practice){
     await rateLimit(env,'exam-read:'+identity.userId,120);
-    const response=await singlePractice(env.DB,identity.userId,practice,explicit);
+    const response=await chatPractice(env.DB,identity.userId,practice,explicit);
     if(response)return response;
   }
   const preset=!attached&&exam&&body.quizFormat==='json'&&env.TEXTBOOKS&&(longPreset(message)||/^(?:طلب الطالب: )?أنشئ (?:امتحانًا قصيرًا من 3 أسئلة اختيار من متعدد\.|امتحان أولمبياد من 3 أسئلة\. اربط مفهومين واستنتج عكسيًا وغيّر الفرضيات\. استبعد أقرب مشتت بالتعليل\.)$/mu.test(message));
@@ -1661,8 +1674,6 @@ async function chat(request, env, attached = false,ctx) {
   else if(!attached)await meter();
   const lesson=!attached&&!exam&&body.locale==='ar'?lessonRequest(query,subject,unit):{};
   if(lesson.answer)return json({answer:lesson.answer,sources:[]});
-  const directAnswer = !attached && !exam && body.locale!=='fr' && quickReply(query, body.locale==='en'||message.startsWith('Respond entirely in English'));
-  if (directAnswer) return json({ answer: directAnswer, sources: [] });
   if(!attached&&!exam&&body.locale==='ar'&&!/بالتفصيل|بالأمثلة|بالامثلة/u.test(query)){
     const starter=starterLesson(lesson.search||query);
     if(starter)return starter;
@@ -1867,7 +1878,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v47" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v48" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);
