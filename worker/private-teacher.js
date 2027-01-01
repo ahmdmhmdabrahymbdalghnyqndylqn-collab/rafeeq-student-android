@@ -1,4 +1,4 @@
-// Deployment revision: teacher-pearl-v42 via Cloudflare Workers Builds.
+// Deployment revision: teacher-pearl-v43 via Cloudflare Workers Builds.
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const MAX_MESSAGE_LENGTH = 1100;
@@ -384,14 +384,14 @@ async function bookInference(env,input,kind,accept){
  if(!pauses){pauses=new Map();routerPause.set(owner,pauses)}
  if(Date.now()<(pauses.get('*')||0))return;
  const deadline=Date.now()+({summary:15500,review:11000,quiz:20000}[kind]||15000);
- const order=kind==='review'?[1,0,3,2]:[0,1,2,3];
+ const order=kind==='review'?[1,0,3,2]:kind==='summary'?[1,0,2,3]:[0,1,2,3];
  for(const i of order){
   const model=freeModels[i];
   if(!model.endsWith(':free')||Date.now()<(pauses.get(model)||0))continue;
   const remaining=deadline-Date.now();
   if(remaining<800)return;
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),Math.min(remaining,kind==='quiz'?10500:kind==='review'?5500:7200));
+  const timer=setTimeout(()=>controller.abort(),Math.min(remaining,kind==='quiz'?10500:kind==='review'?5500:i===0?11000:4300));
   try{
    const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
     method:'POST',redirect:'manual',signal:controller.signal,
@@ -1353,10 +1353,10 @@ function starterLesson(query){
  if(topic==='قانون اوم')
   return json({answer:'عند ثبات درجة الحرارة في موصل أومي، تتناسب شدة التيار طرديًا مع فرق الجهد. العلاقة هي V = I × R. إذا وصلنا مقاومة ٣ أوم بجهد ٦ فولت، يمر تيار شدته ٦ ÷ ٣ = ٢ أمبير. عند مضاعفة الجهد مع ثبات المقاومة يتضاعف التيار.',sources:[]});
 }
-async function libraryFallback(env,query,subject,chunks){
+async function libraryFallback(env,query,subject,chunks,alreadyTried=false){
  const starter=starterLesson(query);
  if(starter)return starter;
- const summary=await topicSummary(env,normalized(query),subject);
+ const summary=!alreadyTried&&await topicSummary(env,normalized(query),subject);
  if(summary)return summary;
  if(!textbookGroups[subject])return;
  const terms=topicWords(query).filter(w=>w.length>2&&!/^(اشرح|اشرحلي|وضح|بدي|عايز|مثال|معني|معنى|شرح|كتاب|حسب|كيف|لماذا|ماذا|ممكن|عرف|اريد|اعطني|سؤال|حلل|اعمل|عندي|صفحة|مقرر|منهج)$/.test(w));
@@ -1451,6 +1451,13 @@ async function chat(request, env, attached = false,ctx) {
     const starter=starterLesson(lesson.search||query);
     if(starter)return starter;
   }
+  // Only canonical comparisons are delegated first. Leave time for local inference.
+  const compareFirst=!!(!attached&&!exam&&body.locale==='ar'&&env.OPENROUTER_API_KEY&&
+    curriculumTask(normalized(query),subject)?.titles.length===2);
+  if(compareFirst){
+    const answer=await topicSummary(env,normalized(query),subject).catch(()=>null);
+    if(answer)return answer;
+  }
   const attachmentQuiz=attached&&/(?:اعمل|انشئ|أنشئ|سوّي|سوي|بد[يّ]|make|create|generate).{0,32}(?:اختبار|امتحان|quiz|exam)|^(?:اختبار|امتحان|quiz|exam)/iu.test(query);
   const avoid=exam&&Array.isArray(body.avoidQuestions)?body.avoidQuestions .slice(-40).map(q=>text(q,100)).filter(Boolean):[];
   const structured=exam&&body.quizFormat==='json';
@@ -1498,7 +1505,7 @@ async function chat(request, env, attached = false,ctx) {
     try{ result=await bounded(tutorAnswer(env,params,structured,[...avoid,...past],examCount,chunks,unit,subject),structured?43000:canRoute?13500:35000);
     }catch(e){
       if(!exam&&body.locale!=='fr'&&body.locale!=='en'&&['capacity','busy','timeout','unavailable'].includes(serviceCause(e))){
-        const reference=await libraryFallback(env,lesson.search||query,subject,chunks).catch(()=>null);
+        const reference=await libraryFallback(env,lesson.search||query,subject,chunks,compareFirst).catch(()=>null);
         if(reference)return reference;
       }
       throw e;
@@ -1506,7 +1513,7 @@ async function chat(request, env, attached = false,ctx) {
     if(bank&&result)result=await reserveExam(env.DB,identity.userId,subject,result,chunks);
     if(!result&&!structured){
       if(canRoute){
-        const fallback=await libraryFallback(env,lesson.search||query,subject,chunks).catch(()=>null);
+        const fallback=await libraryFallback(env,lesson.search||query,subject,chunks,compareFirst).catch(()=>null);
         if(fallback)return fallback;
       }
       throw Error('No text response');
@@ -1617,7 +1624,7 @@ export default {
       const index=await env.TEXTBOOKS.fetch('https://index.internal/coverage.json');
       return json({books:await index.json()});
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v42" });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "rafeeq-private-teacher", revision: "teacher-pearl-v43" });
     if (request.method !== "POST") return json({ error: "Not found." }, 404);
     try {
       if (url.pathname === "/ingest") return await ingest(request, env);

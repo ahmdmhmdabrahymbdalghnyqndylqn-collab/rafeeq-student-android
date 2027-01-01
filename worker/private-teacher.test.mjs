@@ -306,7 +306,7 @@ test('malformed identity and invalid privileged credentials stop before model or
  assert.equal(auth.mock.callCount(),1);
  const health=await worker.fetch(new Request('https://worker.invalid/health'),env);
  assert.equal(health.headers.get('cache-control'),'no-store');
- assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v42'});
+ assert.deepEqual(await health.json(),{ok:true,service:'rafeeq-private-teacher',revision:'teacher-pearl-v43'});
 });
 
 test('upstream failure details never reach logs or the client',async t=>{
@@ -883,4 +883,17 @@ test('uncatalogued lessons use indexed material only and reuse successful public
    assert.equal(answer.basis,'free-model');
  }
  assert.equal(calls.length,1);assert.doesNotMatch(calls[0],/اشرحلي|اشرح المقاومة/);
+});
+
+test('comparisons return to teacher after all free providers are busy',async t=>{
+ const calls=[],env=makeEnv('شرح من المعلم',calls);
+ env.OPENROUTER_API_KEY='test';
+ let routes=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.startsWith('https://test.invalid'))return Response.json({id:roomId});
+  routes++;return new Response('',{status:429});
+ });
+ const res=await worker.fetch(request('/chat',{message:'قارن بين الطباق والجناس',locale:'ar',subject:'اللغة العربية'},{authorization:'Bearer test'}),env);
+ assert.equal((await res.json()).answer,'شرح من المعلم');
+ assert.equal(routes,4);
 });
